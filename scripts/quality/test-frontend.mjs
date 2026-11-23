@@ -8,3 +8,11 @@ if (!existsSync(chrome))
 run('npm', ['--prefix', 'frontend', 'test', '--', '--watch=false', '--headless'], {
   env: { ...process.env, CHROME_BIN: chrome },
 });
+// The operations application is a second project in the same Angular workspace.
+run(
+  'npm',
+  ['--prefix', 'frontend', 'run', 'test:operations', '--', '--watch=false', '--headless'],
+  {
+    env: { ...process.env, CHROME_BIN: chrome },
+  },
+);

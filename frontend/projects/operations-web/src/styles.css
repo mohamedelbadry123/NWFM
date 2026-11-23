@@ -1,0 +1,79 @@
+@import 'tailwindcss' source('./');
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --color-primary-50: #eef2fe;
+  --color-primary-100: #dce3fd;
+  --color-primary-200: #b9c7fb;
+  --color-primary-300: #8fa6f5;
+  --color-primary-400: #5b78ec;
+  --color-primary-500: #2450de;
+  --color-primary-600: #1d42c4;
+  --color-primary-700: #1a37a0;
+  --color-primary-800: #182f80;
+  --color-primary-900: #171a56;
+  --font-sans: 'Inter', 'Segoe UI', 'Noto Sans Arabic', Tahoma, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--color-slate-50);
+  color: var(--color-slate-900);
+}
+
+.dark body {
+  background: var(--color-slate-950);
+  color: var(--color-slate-100);
+}
+
+@layer components {
+  .ops-card {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+  }
+
+  .ops-input {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition
+      focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100;
+  }
+
+  .ops-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ops-btn-primary {
+    @apply bg-primary-600 text-white hover:bg-primary-700;
+  }
+
+  .ops-btn-ghost {
+    @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-50
+      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+  }
+
+  .ops-btn-danger {
+    @apply bg-red-600 text-white hover:bg-red-700;
+  }
+
+  .ops-label {
+    @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400;
+  }
+
+  .ops-chip {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  }
+}

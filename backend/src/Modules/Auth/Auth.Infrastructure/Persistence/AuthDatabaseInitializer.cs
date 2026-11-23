@@ -158,12 +158,12 @@ public sealed class AuthDatabaseInitializer
 
     private async Task TrySeedAsync()
     {
-        // Seed order: roles → permissions → grants → lookups → admin user.
+        // Seed order: roles → permissions → grants → lookups → administrator and operator accounts.
         await SeedRolesAsync();
         await SeedPermissionsAsync();
         await SeedRolePermissionsAsync();
         await AuthLookupSeedData.SeedAsync(_context);
-        await SeedAdministratorAsync();
+        await SeedAccountsAsync();
     }
 
     private async Task SeedRolesAsync()
@@ -256,29 +256,62 @@ public sealed class AuthDatabaseInitializer
         }
     }
 
-    private async Task SeedAdministratorAsync()
+    private async Task SeedAccountsAsync()
     {
-        const string adminUserName = "administrator@localhost";
+        await SeedAccountAsync("administrator@localhost", "Administrator1!", Roles.Administrator);
+        // The operations-team account: it views, starts and acts on workflow work but administers nothing.
+        await SeedAccountAsync("operator@localhost", "Operator1!", Roles.Supervisor);
+        await SeedOperatorScopeAsync("operator@localhost");
+    }
 
-        if (await _userManager.FindByNameAsync(adminUserName) is not null)
+    /// <summary>
+    /// A non-administrator needs a territory scope to sign in. The seeded operator covers every active
+    /// cluster (all departments and activity types). Existing rows are never changed, so an administrator
+    /// can narrow the account and the next initialization keeps that.
+    /// </summary>
+    private async Task SeedOperatorScopeAsync(string userName)
+    {
+        var account = await _userManager.FindByNameAsync(userName);
+        if (account is null) return;
+
+        var ownerId = OrgScopeOwnerTypes.UserOwnerId(account.Id);
+        if (await _context.OrgScopes.AnyAsync(s => s.OwnerType == OrgScopeOwnerTypes.User && s.OwnerId == ownerId && s.IsActive))
             return;
 
-        var admin = new ApplicationUser
+        var clusters = await _context.Clusters.Where(c => c.IsActive).Select(c => c.Code).ToListAsync();
+        if (clusters.Count == 0)
         {
-            UserName = adminUserName,
-            Email = adminUserName,
+            _logger.LogWarning("No active cluster exists, so {UserName} has no territory and cannot sign in yet.", userName);
+            return;
+        }
+
+        _context.OrgScopes.AddRange(clusters.Select(code =>
+            OrgScope.Create(OrgScopeOwnerTypes.User, ownerId, OrgScopeLevels.Cluster, code)));
+        await _context.SaveChangesAsync();
+        _logger.LogInformation("Gave {UserName} territory over {Count} clusters.", userName, clusters.Count);
+    }
+
+    private async Task SeedAccountAsync(string userName, string password, string role)
+    {
+        if (await _userManager.FindByNameAsync(userName) is not null)
+            return;
+
+        var account = new ApplicationUser
+        {
+            UserName = userName,
+            Email = userName,
             EmailConfirmed = true
         };
 
-        var result = await _userManager.CreateAsync(admin, "Administrator1!");
+        var result = await _userManager.CreateAsync(account, password);
         if (result.Succeeded)
         {
-            await _userManager.AddToRoleAsync(admin, Roles.Administrator);
-            _logger.LogInformation("Seeded administrator account: {UserName}", adminUserName);
+            await _userManager.AddToRoleAsync(account, role);
+            _logger.LogInformation("Seeded {Role} account: {UserName}", role, userName);
         }
         else
         {
-            _logger.LogWarning("Failed to seed administrator: {Errors}",
+            _logger.LogWarning("Failed to seed {Role} account {UserName}: {Errors}", role, userName,
                 string.Join(", ", result.Errors.Select(e => e.Description)));
         }
     }

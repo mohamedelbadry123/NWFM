@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/operations-web-spec",
+    "types": ["vitest/globals"],
+    "paths": {
+      "@ops/*": ["projects/operations-web/src/app/*"]
+    }
+  },
+  "include": ["src/**/*.spec.ts", "src/**/*.d.ts"]
+}

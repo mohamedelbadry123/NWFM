@@ -1,0 +1,238 @@
+/** Contracts of the operations host (`/api/operations/...`). Enums arrive as strings. */
+
+export interface OrgLocation {
+  clusterCode: string | null;
+  cbuCode: string | null;
+  branchCode: string | null;
+  operationAreaCode: string | null;
+}
+
+export interface OperationsWorkflowCount {
+  definitionId: string;
+  name: string;
+  nameAr: string | null;
+  active: number;
+  completed: number;
+}
+
+export interface OperationsSummary {
+  activeInstances: number;
+  completedInstances: number;
+  startedByMe: number;
+  openTasks: number;
+  availableToMe: number;
+  claimedByMe: number;
+  overdue: number;
+  workflows: OperationsWorkflowCount[];
+}
+
+export interface OperationsStartLocation {
+  level: string;
+  code: string;
+  nameEn: string | null;
+  nameAr: string | null;
+  location: OrgLocation;
+}
+
+export interface OperationsWorkflow {
+  id: string;
+  name: string;
+  nameAr: string | null;
+  definitionKey: string | null;
+  versionId: string;
+  versionNumber: number;
+  canStart: boolean;
+  startLocations: OperationsStartLocation[];
+}
+
+export type InstanceStatusFilter = 'active' | 'completed' | 'closed' | 'all';
+
+export interface OperationsCurrentStep {
+  workItemId: string;
+  instanceId: string;
+  stepName: string;
+  phase: string | null;
+  status: string;
+  assignedGroup: string | null;
+  claimedByUserId: string | null;
+  claimedByName: string | null;
+  dueAt: string | null;
+  overdue: boolean;
+  claimedByMe: boolean;
+  eligible: boolean;
+}
+
+export interface OperationsInstanceRow {
+  id: string;
+  definitionId: string;
+  workflowName: string;
+  status: string;
+  reference: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  startedByUserId: string | null;
+  startedByName: string | null;
+  location: OrgLocation;
+  activeSteps: string[];
+  currentSteps: OperationsCurrentStep[];
+}
+
+export interface OperationsCandidate {
+  userId: string | null;
+  name: string;
+  source: string;
+}
+
+export interface OperationsTaskAudience {
+  workItemId: string;
+  instanceId: string;
+  stepName: string;
+  status: string;
+  assignedGroup: string | null;
+  claimedByUserId: string | null;
+  claimedByName: string | null;
+  candidates: OperationsCandidate[];
+}
+
+export interface TaskOutcome {
+  outcomeKey: string;
+  name: string;
+  nameAr: string | null;
+  description: string | null;
+  sortOrder: number;
+  requiresComment: boolean;
+  isDefault: boolean;
+  isActive: boolean;
+}
+
+export interface TaskField {
+  key: string;
+  labelEn: string;
+  labelAr: string;
+  type:
+    'text' | 'textarea' | 'number' | 'date' | 'email' | 'checkbox' | 'boolean' | 'select' | 'yesno';
+  required: boolean;
+  options: string[] | null;
+  /** Labelled options of a Form Engine choice field; `options` holds the same values. */
+  choices?: { value: string; labelEn: string; labelAr: string }[];
+}
+
+export interface WorkItem {
+  id: string;
+  workflowInstanceId: string;
+  activityInstanceId: string;
+  assignmentGroupId: string;
+  assignmentGroupName: string | null;
+  claimedByUserId: string | null;
+  claimedAt: string | null;
+  completedByUserId: string | null;
+  completedAt: string | null;
+  dueAt: string | null;
+  status: string;
+  actionTaken: string | null;
+  commentText: string | null;
+  createdAt: string;
+  currentStepNameEn: string | null;
+  currentStepNameAr: string | null;
+  remainingSlaMinutes: number | null;
+  availableOutcomes: TaskOutcome[] | null;
+  formFields: TaskField[] | null;
+  formValues: Record<string, unknown> | null;
+  instructionsEn: string | null;
+  instructionsAr: string | null;
+  selectedForm: {
+    formId: string;
+    versionNo: number;
+    schemaJson: string | null;
+    visitId: string | null;
+    stepId: string | null;
+  } | null;
+  formVisitId: string | null;
+}
+
+export interface WorkspaceTask {
+  task: WorkItem;
+  canAct: boolean;
+  disabledReason: string | null;
+  completionBlocked: boolean;
+}
+
+export interface WorkspaceActivity {
+  id: string;
+  nodeKey: string;
+  name: string;
+  type: string;
+  status: string;
+  phase: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  dueAt: string | null;
+  departmentCode: string | null;
+  fieldActivityCode: string | null;
+  tasks: WorkspaceTask[];
+  assignedGroup: string | null;
+}
+
+export interface WorkspaceExecution {
+  id: string;
+  parentInstanceId: string | null;
+  parentActivityInstanceId: string | null;
+  name: string;
+  status: string;
+  activities: WorkspaceActivity[];
+}
+
+export interface WorkspaceHistory {
+  id: string;
+  instanceId: string;
+  type: string;
+  nodeKey: string | null;
+  actorId: string | null;
+  actorName: string | null;
+  occurredAt: string;
+  payloadJson: string | null;
+}
+
+export interface WorkspaceLocationPart {
+  level: string;
+  code: string;
+  nameEn: string | null;
+  nameAr: string | null;
+}
+
+export interface InstanceDetail {
+  id: string;
+  location: WorkspaceLocationPart[];
+  tree: WorkspaceExecution[];
+  history: WorkspaceHistory[];
+}
+
+export type LiveGraphRuntimeStatus = 'Completed' | 'Active' | 'Failed' | 'Pending';
+
+export interface LiveGraphNode {
+  nodeKey: string;
+  activityType: string;
+  name: string;
+  x: number;
+  y: number;
+  runtimeStatus: LiveGraphRuntimeStatus;
+}
+
+export interface LiveGraphEdge {
+  fromNodeKey: string;
+  toNodeKey: string;
+  isDefault: boolean;
+}
+
+export interface LiveGraph {
+  currentNodeKey: string;
+  instanceStatus: string;
+  nodes: LiveGraphNode[];
+  edges: LiveGraphEdge[];
+}
+
+/** The `{ code, message }` body every failed operations call returns. */
+export interface ApiError {
+  code?: string;
+  message?: string;
+}

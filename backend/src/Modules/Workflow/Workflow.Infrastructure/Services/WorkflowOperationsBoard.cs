@@ -1,0 +1,226 @@
+using Microsoft.EntityFrameworkCore;
+using NWFM.Shared.Abstractions;
+using NWFM.Shared.Integration.Organization;
+using NWFM.Shared.Organization;
+using NWFM.Shared.Results;
+using Workflow.Application.Abstractions;
+using Workflow.Application.Workspace;
+using Workflow.Domain.Entities;
+using Workflow.Domain.Enums;
+using Workflow.Domain.Repositories;
+using Workflow.Infrastructure.Persistence;
+
+namespace Workflow.Infrastructure.Services;
+
+/// <summary>
+/// Read model for the operations application. It answers "what is waiting, where, and for whom" over
+/// the same persisted runtime the workspace drives, narrowed by the same coverage rule.
+/// </summary>
+internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTenant tenant, IOrgScopeProvider scopes,
+    IWorkflowWorkspace workspace, IWorkflowAssignmentGroupRepository groupRepository,
+    IWorkflowRoleAssignments? roleAssignments = null) : IWorkflowOperationsBoard
+{
+    /// <summary>The engine's own nesting limit; deeper trees are rejected at publication.</summary>
+    private const int MaxDepth = 16;
+    private const int MaxRows = 500;
+
+    private static readonly WorkflowInstanceStatus[] ActiveStatuses =
+        [WorkflowInstanceStatus.Pending, WorkflowInstanceStatus.Running, WorkflowInstanceStatus.Suspended];
+    private static readonly WorkflowInstanceStatus[] ClosedStatuses =
+        [WorkflowInstanceStatus.Cancelled, WorkflowInstanceStatus.Failed];
+
+    private OrgScopeSet? _scope;
+    private async Task<OrgScopeSet> ScopeAsync(CancellationToken ct) => _scope ??= await scopes.GetCurrentUserScopeAsync(ct);
+
+    private async Task<IQueryable<WorkflowInstance>> VisibleAsync(CancellationToken ct) =>
+        db.WorkflowInstances.AsNoTracking().Where(WorkflowScopeFilter.ForScope(await ScopeAsync(ct)));
+
+    public async Task<OperationsSummary> SummaryAsync(Guid actor, CancellationToken ct)
+    {
+        var visible = await VisibleAsync(ct);
+        var counts = await (from i in visible
+                            where i.ParentInstanceId == null
+                            join v in db.WorkflowVersions on i.PinnedWorkflowVersionId equals v.Id
+                            group i by new { v.WorkflowDefinitionId, i.Status } into g
+                            select new { g.Key.WorkflowDefinitionId, g.Key.Status, Count = g.Count() }).ToListAsync(ct);
+        var startedByMe = await visible.CountAsync(i => i.ParentInstanceId == null && i.StartedByUserId == actor
+            && ActiveStatuses.Contains(i.Status), ct);
+
+        var open = await (from w in db.WorkItems.AsNoTracking()
+                          join i in visible on w.WorkflowInstanceId equals i.Id
+                          where w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed
+                          select new { w.Id, w.AssignmentGroupId, w.Status, w.ClaimedByUserId, w.DueAt }).ToListAsync(ct);
+        var myGroups = (await groupRepository.GetGroupIdsForUserAsync(actor, tenant.OrganizationId, ct)).ToHashSet();
+        var byRole = roleAssignments is null ? [] :
+            (await roleAssignments.AvailableAsync(tenant.OrganizationId, actor, false, ct)).Select(w => w.Id).ToHashSet();
+        var now = DateTime.UtcNow;
+
+        var workflows = (await workspace.CatalogAsync(ct)).Select(w => new OperationsWorkflowCount(w.Id, w.Name, w.NameAr,
+            counts.Where(c => c.WorkflowDefinitionId == w.Id && ActiveStatuses.Contains(c.Status)).Sum(c => c.Count),
+            counts.Where(c => c.WorkflowDefinitionId == w.Id && c.Status == WorkflowInstanceStatus.Completed).Sum(c => c.Count))).ToList();
+
+        return new OperationsSummary(
+            counts.Where(c => ActiveStatuses.Contains(c.Status)).Sum(c => c.Count),
+            counts.Where(c => c.Status == WorkflowInstanceStatus.Completed).Sum(c => c.Count),
+            startedByMe,
+            open.Count,
+            open.Count(w => w.Status == WorkItemStatus.Pending && (myGroups.Contains(w.AssignmentGroupId) || byRole.Contains(w.Id))),
+            open.Count(w => w.Status == WorkItemStatus.Claimed && w.ClaimedByUserId == actor),
+            open.Count(w => w.DueAt < now),
+            workflows);
+    }
+
+    public async Task<IReadOnlyList<OperationsInstanceRow>> InstancesAsync(Guid definitionId, OperationsInstanceQuery query, Guid actor, CancellationToken ct)
+    {
+        var visible = await VisibleAsync(ct);
+        var roots = from i in visible
+                    where i.ParentInstanceId == null
+                    join v in db.WorkflowVersions on i.PinnedWorkflowVersionId equals v.Id
+                    where v.WorkflowDefinitionId == definitionId
+                    select i;
+        roots = (query.Status ?? "active").ToLowerInvariant() switch
+        {
+            "all" => roots,
+            "completed" => roots.Where(i => i.Status == WorkflowInstanceStatus.Completed),
+            "closed" => roots.Where(i => ClosedStatuses.Contains(i.Status)),
+            _ => roots.Where(i => ActiveStatuses.Contains(i.Status)),
+        };
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim();
+            roots = roots.Where(i => i.CorrelationId != null && i.CorrelationId.Contains(search));
+        }
+        var rootRows = await roots.OrderByDescending(i => i.StartedAt).Take(Math.Clamp(query.Take, 1, MaxRows)).ToListAsync(ct);
+        if (rootRows.Count == 0) return [];
+
+        var name = await db.WorkflowDefinitions.AsNoTracking().Where(d => d.Id == definitionId).Select(d => d.Name).FirstAsync(ct);
+        var rootOf = await TreeAsync(rootRows.Select(r => r.Id), ct);
+        var steps = await OpenStepsAsync(rootOf, actor, ct);
+        var ids = rootOf.Keys.ToList();
+        var active = await db.ActivityInstances.AsNoTracking()
+            .Where(a => ids.Contains(a.WorkflowInstanceId) && a.Status == ActivityInstanceStatus.Active)
+            .Select(a => new { a.WorkflowInstanceId, a.Name, a.StartedAt }).ToListAsync(ct);
+        var starters = await NamesAsync(rootRows.Where(r => r.StartedByUserId != null).Select(r => r.StartedByUserId!.Value), ct);
+
+        var rows = rootRows.Select(root => new OperationsInstanceRow(root.Id, definitionId, name, root.Status.ToString(), root.CorrelationId,
+            root.StartedAt, root.CompletedAt, root.StartedByUserId,
+            root.StartedByUserId is Guid starter ? starters.GetValueOrDefault(starter) : null, root.Location,
+            active.Where(a => rootOf[a.WorkflowInstanceId] == root.Id).OrderBy(a => a.StartedAt).Select(a => a.Name).Distinct().ToList(),
+            steps.Where(s => rootOf[s.InstanceId] == root.Id).ToList())).ToList();
+        return query.OnlyMine
+            ? rows.Where(r => r.CurrentSteps.Any(s => s.ClaimedByMe || s.Eligible && s.Status == nameof(WorkItemStatus.Pending))).ToList()
+            : rows;
+    }
+
+    public async Task<Result<IReadOnlyList<OperationsTaskAudience>>> AudienceAsync(Guid instanceId, CancellationToken ct)
+    {
+        if (!await CanViewAsync(instanceId, ct))
+            return Result.Failure<IReadOnlyList<OperationsTaskAudience>>(new Error("Workflow.Workspace.Invalid", "Instance not found."));
+        var rootOf = await TreeAsync([instanceId], ct);
+        var ids = rootOf.Keys.ToList();
+        var items = await (from w in db.WorkItems.AsNoTracking()
+                           where ids.Contains(w.WorkflowInstanceId) && (w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed)
+                           join a in db.ActivityInstances on w.ActivityInstanceId equals a.Id
+                           orderby w.CreatedAt
+                           select new { Item = w, a.Name }).ToListAsync(ct);
+        if (items.Count == 0) return Result.Success<IReadOnlyList<OperationsTaskAudience>>([]);
+
+        var groupIds = items.Select(i => i.Item.AssignmentGroupId).Where(g => g != Guid.Empty).Distinct().ToList();
+        var groupNames = await db.AssignmentGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
+        var now = DateTime.UtcNow;
+        // The same active-membership rule the claim check applies, listed instead of tested.
+        var members = await (from gm in db.GroupMembers.AsNoTracking()
+                             join p in db.Participants on gm.ParticipantId equals p.Id
+                             join g in db.AssignmentGroups on gm.AssignmentGroupId equals g.Id
+                             where groupIds.Contains(gm.AssignmentGroupId) && p.IsActive && g.IsActive
+                                && (gm.ValidFrom == null || gm.ValidFrom <= now) && (gm.ValidTo == null || gm.ValidTo >= now)
+                             orderby p.DisplayName
+                             select new { gm.AssignmentGroupId, p.UserId, p.DisplayName }).ToListAsync(ct);
+        var itemIds = items.Select(i => i.Item.Id).ToList();
+        var candidates = await db.WorkItemCandidates.AsNoTracking().Where(c => itemIds.Contains(c.WorkItemId))
+            .Select(c => new { c.WorkItemId, c.CandidateType, c.ReferenceId, c.ReferenceKey, c.DisplayName }).ToListAsync(ct);
+        var roleNames = roleAssignments is null ? new Dictionary<Guid, string>() : await roleAssignments.NamesAsync(itemIds, ct);
+        var claimers = await NamesAsync(items.Where(i => i.Item.ClaimedByUserId != null).Select(i => i.Item.ClaimedByUserId!.Value), ct);
+
+        return Result.Success<IReadOnlyList<OperationsTaskAudience>>(items.Select(row =>
+        {
+            var item = row.Item;
+            var people = item.AssignmentGroupId != Guid.Empty
+                ? members.Where(m => m.AssignmentGroupId == item.AssignmentGroupId)
+                    .Select(m => new OperationsCandidate(m.UserId, m.DisplayName, "Group")).ToList()
+                : candidates.Where(c => c.WorkItemId == item.Id)
+                    .Select(c => new OperationsCandidate(c.CandidateType == WorkItemCandidateType.User ? c.ReferenceId : null,
+                        c.DisplayName ?? c.ReferenceKey ?? c.CandidateType.ToString(), c.CandidateType.ToString())).ToList();
+            return new OperationsTaskAudience(item.Id, item.WorkflowInstanceId, row.Name, item.Status.ToString(),
+                AssignedTo(item, groupNames, roleNames), item.ClaimedByUserId,
+                item.ClaimedByUserId is Guid claimer ? claimers.GetValueOrDefault(claimer) : null, people);
+        }).ToList());
+    }
+
+    public async Task<bool> CanViewAsync(Guid instanceId, CancellationToken ct)
+    {
+        var instance = await db.WorkflowInstances.AsNoTracking().FirstOrDefaultAsync(i => i.Id == instanceId, ct);
+        return instance is not null && WorkflowScopeFilter.Allows(instance, await ScopeAsync(ct));
+    }
+
+    /// <summary>Every instance in the given trees, mapped to the root it belongs to.</summary>
+    private async Task<Dictionary<Guid, Guid>> TreeAsync(IEnumerable<Guid> rootIds, CancellationToken ct)
+    {
+        var rootOf = rootIds.Distinct().ToDictionary(id => id, id => id);
+        var frontier = rootOf.Keys.ToList();
+        for (var depth = 0; frontier.Count > 0 && depth < MaxDepth; depth++)
+        {
+            var parents = frontier;
+            var children = await db.WorkflowInstances.AsNoTracking()
+                .Where(i => i.ParentInstanceId != null && parents.Contains(i.ParentInstanceId.Value))
+                .Select(i => new { i.Id, Parent = i.ParentInstanceId!.Value }).ToListAsync(ct);
+            foreach (var child in children) rootOf[child.Id] = rootOf[child.Parent];
+            frontier = children.Select(c => c.Id).ToList();
+        }
+        return rootOf;
+    }
+
+    private async Task<List<OperationsCurrentStep>> OpenStepsAsync(Dictionary<Guid, Guid> rootOf, Guid actor, CancellationToken ct)
+    {
+        var ids = rootOf.Keys.ToList();
+        var items = await (from w in db.WorkItems.AsNoTracking()
+                           where ids.Contains(w.WorkflowInstanceId) && (w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed)
+                           join a in db.ActivityInstances on w.ActivityInstanceId equals a.Id
+                           orderby w.CreatedAt
+                           select new { Item = w, a.Name, a.Phase }).ToListAsync(ct);
+        if (items.Count == 0) return [];
+
+        var groupIds = items.Select(i => i.Item.AssignmentGroupId).Where(g => g != Guid.Empty).Distinct().ToList();
+        var groupNames = await db.AssignmentGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
+        var roleNames = roleAssignments is null ? new Dictionary<Guid, string>() : await roleAssignments.NamesAsync(items.Select(i => i.Item.Id).ToList(), ct);
+        var myGroups = (await groupRepository.GetGroupIdsForUserAsync(actor, tenant.OrganizationId, ct)).ToHashSet();
+        var claimers = await NamesAsync(items.Where(i => i.Item.ClaimedByUserId != null).Select(i => i.Item.ClaimedByUserId!.Value), ct);
+        var now = DateTime.UtcNow;
+
+        var steps = new List<OperationsCurrentStep>(items.Count);
+        foreach (var row in items)
+        {
+            var item = row.Item;
+            var eligible = item.AssignmentGroupId != Guid.Empty
+                ? myGroups.Contains(item.AssignmentGroupId)
+                : roleAssignments is not null && await roleAssignments.CanAccessAsync(item, actor, ct);
+            steps.Add(new OperationsCurrentStep(item.Id, item.WorkflowInstanceId, row.Name, row.Phase, item.Status.ToString(),
+                AssignedTo(item, groupNames, roleNames), item.ClaimedByUserId,
+                item.ClaimedByUserId is Guid claimer ? claimers.GetValueOrDefault(claimer) : null,
+                item.DueAt, item.DueAt < now, item.ClaimedByUserId == actor, eligible));
+        }
+        return steps;
+    }
+
+    private static string? AssignedTo(WorkItem item, IReadOnlyDictionary<Guid, string> groups, IReadOnlyDictionary<Guid, string> roles) =>
+        item.AssignmentGroupId != Guid.Empty ? groups.GetValueOrDefault(item.AssignmentGroupId) : roles.GetValueOrDefault(item.Id);
+
+    private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid> userIds, CancellationToken ct)
+    {
+        var ids = userIds.Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return (await db.Participants.AsNoTracking().Where(p => ids.Contains(p.UserId))
+                .Select(p => new { p.UserId, p.DisplayName }).ToListAsync(ct))
+            .GroupBy(p => p.UserId).ToDictionary(g => g.Key, g => g.First().DisplayName);
+    }
+}
