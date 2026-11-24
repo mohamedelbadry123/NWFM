@@ -10,6 +10,8 @@ using Workflow.Application.Workspace;
 
 namespace NWFM.Operations.Api.Controllers;
 
+public sealed record OperationsCancelRequest(Guid RequestId, string Reason);
+
 [ApiController]
 [Route("api/operations/instances")]
 [Authorize(Policy = OperationsPolicies.Operators)]
@@ -39,6 +41,35 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
                 }).ToList()
             };
         return Ok(detail);
+    }
+
+    /// <summary>The request's main data: reference, location, department, priority, due date, notes and map point.</summary>
+    [HttpGet("{instanceId:guid}/main-data")]
+    [ProducesResponseType(typeof(OperationsMainData), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MainData(Guid instanceId, CancellationToken ct)
+    {
+        var result = await board.MainDataAsync(instanceId, ct);
+        if (result.IsFailure) return Failure(result.Error);
+        var canManage = (await authorization.AuthorizeAsync(User, NwfmPolicies.ManageInstances)).Succeeded;
+        return Ok(result.Value with { Editable = result.Value.Editable && canManage });
+    }
+
+    /// <summary>Replaces the request's main data. Its location follows the start rules and the caller's coverage.</summary>
+    [HttpPut("{instanceId:guid}")]
+    [Authorize(Policy = NwfmPolicies.ManageInstances)]
+    public async Task<IActionResult> Update(Guid instanceId, OperationsMainDataInput input, CancellationToken ct)
+    {
+        var result = await board.UpdateMainDataAsync(instanceId, input, ActorId, ct);
+        return result.IsSuccess ? NoContent() : Failure(result.Error);
+    }
+
+    /// <summary>Cancels the request and its running sub-workflows, recording why.</summary>
+    [HttpPost("{instanceId:guid}/cancel")]
+    [Authorize(Policy = NwfmPolicies.ManageInstances)]
+    public async Task<IActionResult> Cancel(Guid instanceId, OperationsCancelRequest input, CancellationToken ct)
+    {
+        var result = await board.CancelAsync(instanceId, input.RequestId, input.Reason, ActorId, ct);
+        return result.IsSuccess ? NoContent() : Failure(result.Error);
     }
 
     /// <summary>Who holds each open task and who else is eligible to take it.</summary>

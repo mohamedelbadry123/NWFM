@@ -27,8 +27,8 @@ public sealed class OperationsEndpointBoundaryTests
     public void OnlyOperationsControllersAndSignInAreExposed()
     {
         Assert.Equal(
-            new[] { "AppContextController", "AuthController", "OperationsDashboardController", "OperationsInstancesController",
-                "OperationsTasksController", "OperationsWorkflowsController" },
+            new[] { "AppContextController", "AuthController", "OperationsDashboardController", "OperationsFormFilesController",
+                "OperationsInstancesController", "OperationsLookupsController", "OperationsTasksController", "OperationsWorkflowsController" },
             ExposedControllers().Select(c => c.Name).Order());
     }
 

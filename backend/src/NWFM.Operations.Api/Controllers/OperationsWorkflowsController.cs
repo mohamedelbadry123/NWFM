@@ -15,7 +15,14 @@ public sealed record OperationsStartLocation(string Level, string Code, string? 
 public sealed record OperationsWorkflow(Guid Id, string Name, string? NameAr, string? DefinitionKey, Guid VersionId, int VersionNumber,
     bool CanStart, IReadOnlyList<OperationsStartLocation> StartLocations);
 
-public sealed record OperationsStartRequest(Guid RequestId, string? Reference, OrgLocation? Location = null);
+public sealed record OperationsStartRequest(Guid RequestId, string? Reference, OrgLocation? Location = null,
+    string? DepartmentCode = null, string? Priority = null, DateTime? DueAt = null, string? Notes = null,
+    decimal? Latitude = null, decimal? Longitude = null, string? Address = null);
+
+/// <summary>The instance-list filters a workflow tab sends.</summary>
+public sealed record OperationsInstanceFilter(string? Status = null, string? Search = null, bool Mine = false, int Take = 100,
+    string? Priority = null, string? DepartmentCode = null, string? ClusterCode = null, string? CbuCode = null,
+    string? BranchCode = null, string? OperationAreaCode = null, DateOnly? StartedFrom = null, DateOnly? StartedTo = null);
 
 [ApiController]
 [Route("api/operations/workflows")]
@@ -46,16 +53,18 @@ public sealed class OperationsWorkflowsController(IWorkflowWorkspace workspace, 
 
     [HttpGet("{definitionId:guid}/instances")]
     [ProducesResponseType(typeof(IReadOnlyList<OperationsInstanceRow>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Instances(Guid definitionId, [FromQuery] string? status, [FromQuery] string? search,
-        [FromQuery] bool mine = false, [FromQuery] int take = 100, CancellationToken ct = default) =>
-        Ok(await board.InstancesAsync(definitionId, new OperationsInstanceQuery(status, search, mine, take), ActorId, ct));
+    public async Task<IActionResult> Instances(Guid definitionId, [FromQuery] OperationsInstanceFilter filter, CancellationToken ct = default) =>
+        Ok(await board.InstancesAsync(definitionId, new OperationsInstanceQuery(filter.Status, filter.Search, filter.Mine, filter.Take,
+            filter.Priority, filter.DepartmentCode, filter.ClusterCode, filter.CbuCode, filter.BranchCode, filter.OperationAreaCode,
+            filter.StartedFrom, filter.StartedTo), ActorId, ct));
 
     /// <summary>Starts an instance. The request ID makes a repeated submission return the same instance.</summary>
     [HttpPost("{definitionId:guid}/instances")]
     [Authorize(Policy = NwfmPolicies.StartWorkflows)]
     public async Task<IActionResult> Start(Guid definitionId, OperationsStartRequest input, CancellationToken ct)
     {
-        var result = await workspace.StartAsync(definitionId, new WorkspaceStartInput(input.RequestId, input.Reference, IsDemo: false, input.Location),
+        var result = await workspace.StartAsync(definitionId, new WorkspaceStartInput(input.RequestId, input.Reference, IsDemo: false, input.Location,
+                new WorkspaceMainData(input.DepartmentCode, input.Priority, input.DueAt, input.Notes, input.Latitude, input.Longitude, input.Address)),
             ActorId, administrator: false, ct);
         return result.IsSuccess ? Ok(new { instanceId = result.Value }) : Failure(result.Error);
     }

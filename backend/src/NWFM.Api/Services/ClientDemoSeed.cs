@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Xml.Linq;
+using Auth.Application.Teams.Commands.CreateTeam;
+using Auth.Application.Users.Models;
 using Auth.Domain.Entities.Lookups;
 using Auth.Infrastructure.Persistence;
 using FormEngine.Application.Common.Interfaces;
@@ -29,7 +31,8 @@ public sealed record ClientDemoSeedResult(
     string Name,
     bool Created,
     IReadOnlyList<Guid> StartedInstanceIds,
-    string Location);
+    string Location,
+    IReadOnlyList<string>? Teams = null);
 
 /// <summary>
 /// A complete, realistic flow for client demonstrations, built from configuration up: a department and
@@ -159,7 +162,8 @@ public sealed class ClientDemoSeed(
 
         WorkflowWorkspaceDefinition ChildSettings(Guid taskTypeId, string node) => new(WorkflowWorkspaceDefinition.ChildKind, DesignerVersion: 3)
         { SchemaVersion = 2, OrganizationScopes = scopes, TaskTypeId = taskTypeId, ParentDefinitionId = main.Id, ParentNodeKey = node };
-        XElement Step(string key, string name, FormDefinition form, Guid taskTypeId, string reworkTo, int order, string instructionsEn, string instructionsAr) =>
+        XElement Step(string key, string name, FormDefinition form, Guid taskTypeId, string reworkTo, int order, string instructionsEn, string instructionsAr,
+            object[]? rules = null) =>
             Node(key, "UserTask", name, new
             {
                 taskTypeId,
@@ -169,7 +173,7 @@ public sealed class ClientDemoSeed(
                 instructionsEn,
                 instructionsAr,
                 outputMappingJson = "{}",
-                formSteps = new[] { new { id = key + "-form", formId = form.Id, versionNo = form.CurrentVersionNo, name = form.NameEn, rules = Array.Empty<object>(), otherwise = new { kind = "Next" } } }
+                formSteps = new[] { new { id = key + "-form", formId = form.Id, versionNo = form.CurrentVersionNo, name = form.NameEn, rules = rules ?? [], otherwise = new { kind = "Next" } } }
             }, order, group.Id);
 
         var inspectionVersion = await PublishAsync(inspectionChild, ChildSettings(inspectionType.Id, "inspection"),
@@ -178,11 +182,19 @@ public sealed class ClientDemoSeed(
             Step("register", "1.1 Register the complaint", complaint, inspectionType.Id, "register", 1,
                 "Record the customer's details and where the leak is.", "سجّل بيانات العميل وموقع التسرب."),
             Step("inspect", "1.2 Inspect the site", inspection, inspectionType.Id, "register", 2,
-                "Visit the site, confirm the leak and note the pipe size.", "قم بزيارة الموقع وتأكيد التسرب وتسجيل قطر الأنبوب."),
+                "Visit the site, confirm the leak and note the pipe size.", "قم بزيارة الموقع وتأكيد التسرب وتسجيل قطر الأنبوب.",
+                [new
+                {
+                    id = NoLeakRule,
+                    name = "No leak found on site",
+                    when = new { match = "All", conditions = new[] { new { field = "leak_confirmed", @operator = "equal", value = false } }, groups = Array.Empty<object>() },
+                    destination = new { kind = "Activity", target = "end" }
+                }]),
             Step("review", "1.3 Supervisor review", review, inspectionType.Id, "inspect", 3,
                 "Check the inspection and approve the repair.", "راجع المعاينة واعتمد الإصلاح."),
             Node("end", "End", "Inspection complete", null, 4)
-        ], Chain("start", "register", "inspect", "review", "end"), actor, ct);
+        ], Chain("start", "register", "inspect", "review", "end"), actor, ct,
+            isCurrent: version => ConfigOf(version, "inspect").Contains(NoLeakRule, StringComparison.Ordinal));
         var repairVersion = await PublishAsync(repairChild, ChildSettings(repairType.Id, "repair"),
         [
             Node("start", "Start", "Start", null, 0),
@@ -212,7 +224,9 @@ public sealed class ClientDemoSeed(
             MainActivity("inspection", "1 Leak Inspection", inspectionType.Id, inspectionChild, inspectionVersion, 1),
             MainActivity("repair", "2 Leak Repair Works", repairType.Id, repairChild, repairVersion, 2),
             Node("end", "End", "Leak repaired", null, 3)
-        ], Chain("start", "inspection", "repair", "end"), actor, ct);
+        ], Chain("start", "inspection", "repair", "end"), actor, ct,
+            isCurrent: version => ConfigOf(version, "inspection").Contains(inspectionVersion.ToString(), StringComparison.OrdinalIgnoreCase)
+                && ConfigOf(version, "repair").Contains(repairVersion.ToString(), StringComparison.OrdinalIgnoreCase));
 
         // 7. A few requests so every screen has something to show.
         var location = new OrgLocation(territory.Cluster, territory.Cbu, null, null);
@@ -220,12 +234,69 @@ public sealed class ClientDemoSeed(
         for (var i = 0; i < Math.Clamp(sampleInstances, 0, 10); i++)
         {
             var reference = $"LEAK-{now:yyMMdd}-{Random.Shared.Next(1000, 9999)}";
-            var result = await workspace.StartAsync(main.Id, new WorkspaceStartInput(Guid.NewGuid(), reference, IsDemo: false, location), actor, administrator: true, ct);
+            var place = SamplePlaces[i % SamplePlaces.Length];
+            var mainData = new WorkspaceMainData(DepartmentCode, SamplePriorities[i % SamplePriorities.Length], now.AddDays(2 + i).Date.AddHours(13),
+                $"Reported by a customer near {place.Address}.", place.Lat, place.Lng, place.Address);
+            var result = await workspace.StartAsync(main.Id, new WorkspaceStartInput(Guid.NewGuid(), reference, IsDemo: false, location, mainData), actor, administrator: true, ct);
             if (result.IsFailure) throw new InvalidOperationException($"Starting a sample request failed: {result.Error.Message}");
             started.Add(result.Value);
         }
-        return new(main.Id, mainVersion, main.Name, created, started, $"{territory.Cluster} / {territory.Cbu}");
+        var teams = await TeamsAsync(territory.Cluster, territory.Cbu, ct);
+        return new(main.Id, mainVersion, main.Name, created, started, $"{territory.Cluster} / {territory.Cbu}", teams);
     }
+
+    private const string NoLeakRule = "no-leak-on-site";
+    private static readonly string[] SamplePriorities = ["NORMAL", "HIGH", "URGENT", "LOW"];
+    private static readonly (decimal Lat, decimal Lng, string Address)[] SamplePlaces =
+    [
+        (24.6617m, 46.7383m, "Al Malaz, Riyadh"),
+        (24.6908m, 46.6855m, "Al Olaya, Riyadh"),
+        (24.7743m, 46.7386m, "Al Nakheel, Riyadh"),
+        (24.6372m, 46.7116m, "Al Murabba, Riyadh"),
+    ];
+
+    /// <summary>
+    /// Field crews to hand steps to: two whose territory covers the demo location, department and
+    /// activity type, and one elsewhere so the eligible-team list visibly leaves it out. Each crew signs
+    /// in with its code (e.g. <c>crew-a</c>) and the demo password. Existing crews are left alone.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> TeamsAsync(string cluster, string cbu, CancellationToken ct)
+    {
+        var elsewhere = await (from other in auth.Cbus
+                               join c in auth.Clusters on other.ClusterCode equals c.Code
+                               where other.IsActive && c.IsActive && c.Code != cluster
+                               orderby c.Code, other.Code
+                               select other.Code).FirstOrDefaultAsync(ct);
+        var crews = new List<(string Name, string Code, string Cbu)>
+        {
+            ("Network crew A", "crew-a", cbu),
+            ("Network crew B", "crew-b", cbu),
+        };
+        if (elsewhere is not null) crews.Add(("Network crew — other region", "crew-other", elsewhere));
+        var made = new List<string>();
+        foreach (var crew in crews)
+        {
+            if (await auth.Teams.AnyAsync(t => t.Name == crew.Name, ct) || await auth.Users.AnyAsync(u => u.UserName == crew.Code, ct)) continue;
+            var created = await sender.Send(new CreateTeamCommand
+            {
+                Name = crew.Name,
+                UserCode = crew.Code,
+                Password = DemoCrewPassword,
+                IsActive = true,
+                Scopes = [new OrgScopeAssignmentDto { Level = OrgLevels.Cbu, Code = crew.Cbu, DepartmentCodes = [DepartmentCode], ActivityTypeCodes = [ActivityCode] }],
+            }, ct);
+            if (created.IsFailure) throw new InvalidOperationException($"{crew.Name}: {created.Error.Message}");
+            made.Add(crew.Code);
+        }
+        return made;
+    }
+
+    /// <summary>The demo crews' sign-in password, for local demonstrations only.</summary>
+    public const string DemoCrewPassword = "FieldCrew1!";
+
+    private string ConfigOf(WorkflowVersion version, string nodeKey) =>
+        db.ActivityDefinitions.AsNoTracking().Where(d => d.WorkflowVersionId == version.Id && d.NodeKey == nodeKey)
+            .Select(d => d.ConfigurationJson).FirstOrDefault() ?? "";
 
     private async Task<FormDefinition> FormAsync(string code, string nameEn, string nameAr, DateTime now, CancellationToken ct, params Field[] fields)
     {
@@ -283,11 +354,17 @@ public sealed class ClientDemoSeed(
     }
 
     /// <summary>Returns the published version, publishing the given design only when none exists yet.</summary>
-    private async Task<Guid> PublishAsync(WorkflowDefinition definition, WorkflowWorkspaceDefinition settings, List<XElement> nodes, List<XElement> edges, Guid actor, CancellationToken ct)
+    /// <remarks>
+    /// <paramref name="isCurrent"/> lets a later seed upgrade an older published design (a new routing
+    /// rule, a new child version): when it says no, the design is published again as the next version.
+    /// Running requests stay pinned to the version they started on.
+    /// </remarks>
+    private async Task<Guid> PublishAsync(WorkflowDefinition definition, WorkflowWorkspaceDefinition settings, List<XElement> nodes, List<XElement> edges, Guid actor, CancellationToken ct,
+        Func<WorkflowVersion, bool>? isCurrent = null)
     {
         var published = await db.WorkflowVersions.Where(v => v.WorkflowDefinitionId == definition.Id && v.Status == WorkflowVersionStatus.Published)
             .OrderByDescending(v => v.VersionNumber).FirstOrDefaultAsync(ct);
-        if (published is not null) return published.Id;
+        if (published is not null && (isCurrent is null || isCurrent(published))) return published.Id;
         var draft = await db.WorkflowVersions.Where(v => v.WorkflowDefinitionId == definition.Id && v.Status == WorkflowVersionStatus.Draft)
             .OrderByDescending(v => v.VersionNumber).FirstOrDefaultAsync(ct);
         if (draft is null)

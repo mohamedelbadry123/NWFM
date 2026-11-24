@@ -60,6 +60,11 @@ export interface OperationsCurrentStep {
   overdue: boolean;
   claimedByMe: boolean;
   eligible: boolean;
+  /** A field team holding the step; only its users may act while it is set. */
+  assignedTeamId?: string | null;
+  assignedTeamName?: string | null;
+  /** The step is completed through a Form Engine form. */
+  hasForm?: boolean;
 }
 
 export interface OperationsInstanceRow {
@@ -75,6 +80,65 @@ export interface OperationsInstanceRow {
   location: OrgLocation;
   activeSteps: string[];
   currentSteps: OperationsCurrentStep[];
+  priority: InstancePriority;
+  departmentCode: string | null;
+  dueAt: string | null;
+}
+
+export type InstancePriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+
+/** The filters a workflow tab sends; empty values are left out. Dates are local `yyyy-MM-dd`. */
+export interface InstanceFilter {
+  status: InstanceStatusFilter;
+  search?: string;
+  mine?: boolean;
+  priority?: InstancePriority | null;
+  departmentCode?: string | null;
+  clusterCode?: string | null;
+  cbuCode?: string | null;
+  branchCode?: string | null;
+  operationAreaCode?: string | null;
+  startedFrom?: string | null;
+  startedTo?: string | null;
+}
+
+/** A request's main data, as shown and edited. */
+export interface OperationsMainData {
+  instanceId: string;
+  status: string;
+  reference: string | null;
+  location: OrgLocation;
+  departmentCode: string | null;
+  departmentNameEn: string | null;
+  departmentNameAr: string | null;
+  priority: InstancePriority;
+  dueAt: string | null;
+  notes: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  address: string | null;
+  /** Active, the main request, and the caller may manage requests. */
+  editable: boolean;
+}
+
+/** What starting or editing a request sends beyond its location. */
+export interface MainDataFields {
+  reference: string | null;
+  departmentCode: string | null;
+  priority: InstancePriority;
+  dueAt: string | null;
+  notes: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  address: string | null;
+}
+
+/** A field team that may hold a step. */
+export interface OperationsEligibleTeam {
+  id: string;
+  name: string;
+  mobile: string | null;
+  openTasks: number;
 }
 
 export interface OperationsCandidate {
@@ -92,6 +156,8 @@ export interface OperationsTaskAudience {
   claimedByUserId: string | null;
   claimedByName: string | null;
   candidates: OperationsCandidate[];
+  assignedTeamId?: string | null;
+  assignedTeamName?: string | null;
 }
 
 export interface TaskOutcome {
@@ -148,6 +214,41 @@ export interface WorkItem {
     stepId: string | null;
   } | null;
   formVisitId: string | null;
+  /** Multi-step forms: every submitted visit, with the schema it was filled against. */
+  formHistory?: FormVisit[] | null;
+  formSteps?: { id: string; formId: string; versionNo: number; name: string }[] | null;
+  activeFormStepId?: string | null;
+  mappingSnapshot?: StepMappingSnapshot | null;
+}
+
+/** One submitted visit of a step's form. */
+export interface FormVisit {
+  visitId: string;
+  stepId: string;
+  formId: string;
+  versionNo: number;
+  submissionId: string;
+  submittedAt: string;
+  ruleId: string | null;
+  destination: { kind: string; target: string | null } | null;
+  answers: Record<string, unknown>;
+  schemaJson: string | null;
+}
+
+export interface StepMappingValue {
+  formStepId: string;
+  formId: string;
+  formVersion: number;
+  fieldKey: string;
+  mode: 'ReadOnly' | 'Prefill' | string;
+  value: unknown;
+}
+
+export interface StepMappingSnapshot {
+  invocationId: string;
+  visitId: string;
+  status: string;
+  values: StepMappingValue[];
 }
 
 export interface WorkspaceTask {

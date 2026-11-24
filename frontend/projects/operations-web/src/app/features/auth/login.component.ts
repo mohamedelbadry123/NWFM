@@ -1,102 +1,177 @@
+import { NgClass } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { ButtonModule } from 'primeng/button';
+import { InputText } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
+import { Password } from 'primeng/password';
+import { apiErrorMessage } from '@ops/core/api/operations-api.service';
 import { AuthService } from '@ops/core/auth/auth.service';
 import { AuthStore } from '@ops/core/auth/auth.store';
 import { LocaleService } from '@ops/core/i18n/locale.service';
-import { apiErrorMessage } from '@ops/core/api/operations-api.service';
 
+/** The management app's split sign-in screen: the water hero on one side, the form on the other. */
 @Component({
   selector: 'ops-login',
   standalone: true,
-  imports: [FormsModule],
+  imports: [ReactiveFormsModule, NgClass, InputText, Password, ButtonModule, MessageModule],
+  styleUrl: './login.component.scss',
   template: `
-    <div
-      class="grid min-h-screen place-items-center bg-gradient-to-br from-primary-50 via-white to-slate-100 p-4 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950"
-    >
-      <div class="w-full max-w-md">
-        <div class="mb-6 flex items-center justify-between">
-          <div class="flex items-center gap-3">
-            <span
-              class="grid h-11 w-11 place-items-center rounded-2xl bg-primary-600 text-sm font-bold text-white"
-              >OPS</span
-            >
-            <div>
-              <p class="text-lg font-bold">NWFM {{ t('Operations', 'العمليات') }}</p>
-              <p class="text-sm text-slate-500 dark:text-slate-400">
-                {{ t('Work your tasks and follow every request.', 'أنجز مهامك وتابع كل طلب.') }}
-              </p>
-            </div>
-          </div>
-          <button type="button" class="ops-btn ops-btn-ghost px-3" (click)="locale.toggle()">
-            {{ locale.isRtl() ? 'EN' : 'ع' }}
+    <div class="login-page">
+      <section class="hero-pane animate-slide-in-start">
+        <div class="hero-overlay"></div>
+        <span class="droplet droplet-1"></span>
+        <span class="droplet droplet-2"></span>
+        <span class="droplet droplet-3"></span>
+        <span class="droplet droplet-4"></span>
+
+        <div class="hero-content">
+          <h1 class="hero-title">
+            {{ t('Field workflow, in one place', 'سير عمل الميدان في مكان واحد') }}
+          </h1>
+          <p class="hero-subtitle">
+            {{
+              t(
+                'Work your tasks and follow every request through its workflow.',
+                'أنجز مهامك وتابع كل طلب خلال مسار عمله.'
+              )
+            }}
+          </p>
+          <ul class="hero-points">
+            <li><i class="pi pi-check-square"></i>{{ t('Tasks', 'المهام') }}</li>
+            <li><i class="pi pi-inbox"></i>{{ t('Requests', 'الطلبات') }}</li>
+            <li><i class="pi pi-sitemap"></i>{{ t('Workflow progress', 'تقدم سير العمل') }}</li>
+          </ul>
+        </div>
+
+        <div class="waves">
+          <svg class="wave wave-back" viewBox="0 0 1440 120" preserveAspectRatio="none">
+            <path d="M0,64 C240,120 480,0 720,48 C960,96 1200,24 1440,64 L1440,120 L0,120 Z"></path>
+          </svg>
+          <svg class="wave wave-front" viewBox="0 0 1440 120" preserveAspectRatio="none">
+            <path
+              d="M0,80 C240,32 480,120 720,72 C960,24 1200,96 1440,56 L1440,120 L0,120 Z"
+            ></path>
+          </svg>
+        </div>
+      </section>
+
+      <section class="form-pane animate-slide-in-end">
+        <div class="form-topbar">
+          <button
+            type="button"
+            class="lang-toggle"
+            (click)="locale.toggle()"
+            [attr.aria-label]="t('Language', 'اللغة')"
+          >
+            <i class="pi pi-globe"></i>
+            <span>{{ locale.isRtl() ? 'English' : 'العربية' }}</span>
           </button>
         </div>
 
-        <form class="ops-card space-y-4 p-6" (ngSubmit)="submit()">
-          <h1 class="text-xl font-bold">{{ t('Sign in', 'تسجيل الدخول') }}</h1>
-          <label class="block">
-            <span class="ops-label">{{ t('User name', 'اسم المستخدم') }}</span>
-            <input
-              class="ops-input"
-              name="userName"
-              autocomplete="username"
-              required
-              [(ngModel)]="userName"
-            />
-          </label>
-          <label class="block">
-            <span class="ops-label">{{ t('Password', 'كلمة المرور') }}</span>
-            <input
-              class="ops-input"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              required
-              [(ngModel)]="password"
-            />
-          </label>
-          @if (error()) {
-            <p
-              role="alert"
-              class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200"
-            >
-              {{ error() }}
+        <div class="form-wrapper">
+          <div class="form-heading animate-fade-in-up">
+            <span class="login-wordmark">NWFM</span>
+            <h2>{{ t('Welcome back', 'مرحباً بعودتك') }}</h2>
+            <p>
+              {{
+                t('Sign in to continue to NWFM Operations', 'سجّل الدخول للمتابعة إلى عمليات NWFM')
+              }}
             </p>
+          </div>
+
+          @if (error()) {
+            <p-message severity="error" [text]="error()" styleClass="mb-4 w-full" />
           }
-          <button
-            type="submit"
-            class="ops-btn ops-btn-primary w-full"
-            [disabled]="busy() || !userName.trim() || !password"
-          >
-            {{ busy() ? t('Signing in…', 'جارٍ تسجيل الدخول…') : t('Sign in', 'تسجيل الدخول') }}
-          </button>
-        </form>
-      </div>
+
+          <form [formGroup]="form" (ngSubmit)="submit()" class="login-form">
+            <div class="field animate-fade-in-up">
+              <label for="userName">{{ t('Username', 'اسم المستخدم') }}</label>
+              <input
+                pInputText
+                id="userName"
+                formControlName="userName"
+                [placeholder]="t('Enter your username', 'أدخل اسم المستخدم')"
+                autocomplete="username"
+                [ngClass]="{ 'ng-invalid ng-dirty': f.userName.invalid && f.userName.touched }"
+              />
+              @if (f.userName.invalid && f.userName.touched) {
+                <small class="error">{{ t('Username is required.', 'اسم المستخدم مطلوب.') }}</small>
+              }
+            </div>
+
+            <div class="field animate-fade-in-up">
+              <label for="password">{{ t('Password', 'كلمة المرور') }}</label>
+              <p-password
+                inputId="password"
+                formControlName="password"
+                [feedback]="false"
+                [toggleMask]="true"
+                styleClass="w-full"
+                [inputStyleClass]="'w-full'"
+                autocomplete="current-password"
+                [placeholder]="t('Enter your password', 'أدخل كلمة المرور')"
+              />
+              @if (f.password.invalid && f.password.touched) {
+                <small class="error">{{ t('Password is required.', 'كلمة المرور مطلوبة.') }}</small>
+              }
+            </div>
+
+            <button
+              pButton
+              type="submit"
+              class="submit-btn animate-fade-in-up"
+              [disabled]="busy()"
+              [label]="
+                busy() ? t('Signing in…', 'جارٍ تسجيل الدخول…') : t('Sign in', 'تسجيل الدخول')
+              "
+            ></button>
+          </form>
+
+          <p class="form-footer">
+            {{ t('National Water Field Management', 'إدارة أعمال الميدان الوطنية') }}
+          </p>
+        </div>
+      </section>
     </div>
   `,
 })
 export class LoginComponent {
   protected readonly locale = inject(LocaleService);
+  private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly store = inject(AuthStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected userName = '';
-  protected password = '';
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+
+  protected readonly form = this.fb.nonNullable.group({
+    userName: ['', [Validators.required]],
+    password: ['', [Validators.required]],
+  });
+
+  protected get f() {
+    return this.form.controls;
+  }
 
   protected t(en: string, ar: string): string {
     return this.locale.t(en, ar);
   }
 
   protected submit(): void {
-    if (this.busy() || !this.userName.trim() || !this.password) return;
+    if (this.busy()) return;
+    const userName = this.form.controls.userName.value.trim();
+    const password = this.form.controls.password.value;
+    if (!userName || !password) {
+      this.form.markAllAsTouched();
+      return;
+    }
     this.busy.set(true);
     this.error.set('');
-    this.auth.login(this.userName.trim(), this.password).subscribe({
+    this.auth.login(userName, password).subscribe({
       next: (response) => {
         if (!response.isSuccess) {
           this.busy.set(false);

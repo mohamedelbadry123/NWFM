@@ -16,6 +16,7 @@ public sealed class WorkItemConfiguration : IEntityTypeConfiguration<WorkItem>
         builder.Property(x => x.WorkflowInstanceId).IsRequired();
         builder.Property(x => x.ActivityInstanceId).IsRequired();
         builder.Property(x => x.AssignmentGroupId).IsRequired();
+        builder.Property(x => x.AssignedTeamId);
         builder.Property(x => x.ClaimedByUserId);
         builder.Property(x => x.ClaimedAt);
         builder.Property(x => x.CompletedByUserId);
@@ -34,5 +35,6 @@ public sealed class WorkItemConfiguration : IEntityTypeConfiguration<WorkItem>
         builder.HasIndex(x => x.WorkflowInstanceId);
         builder.HasIndex(x => new { x.OrganizationId, x.AssignmentGroupId, x.Status });
         builder.HasIndex(x => new { x.OrganizationId, x.ClaimedByUserId, x.Status });
+        builder.HasIndex(x => new { x.OrganizationId, x.AssignedTeamId, x.Status });
     }
 }

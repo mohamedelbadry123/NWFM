@@ -38,6 +38,9 @@ public static class NwfmPolicies
     public const string ReviewTasks = nameof(ReviewTasks);
     public const string ManageTaskTypes = nameof(ManageTaskTypes);
 
+    /// <summary>Edit a running request's main data (reference, location, department, priority, due, notes) and cancel it.</summary>
+    public const string ManageInstances = nameof(ManageInstances);
+
     /// <summary>
     /// Prefix of a composite policy satisfied by holding any one of the listed permissions,
     /// e.g. <c>Permissions.Any:SubmitForms,ViewSubmissions</c>. Understood by both the ASP.NET policy
@@ -107,6 +110,7 @@ public static class NwfmPolicies
         AssignTasks,
         SubmitTasks,
         ReviewTasks,
-        ManageTaskTypes
+        ManageTaskTypes,
+        ManageInstances
     ];
 }

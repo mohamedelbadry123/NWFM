@@ -1,11 +1,35 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
+import { PrimeTemplate } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
+import { Checkbox } from 'primeng/checkbox';
+import { InputText } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
+import { ProgressSpinner } from 'primeng/progressspinner';
+import { Select } from 'primeng/select';
+import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'primeng/tabs';
+import { Tag } from 'primeng/tag';
+import { Textarea } from 'primeng/textarea';
+import { Timeline } from 'primeng/timeline';
 import { forkJoin } from 'rxjs';
+import { GeoMapComponent } from '@nwfm/shared/components/geo-map/geo-map.component';
+import type { GeoPoint } from '@nwfm/shared/components/geo-map/google-maps.types';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
 import {
+  FormVisit,
   InstanceDetail,
+  OperationsMainData,
   OperationsTaskAudience,
   TaskField,
   TaskOutcome,
@@ -14,468 +38,189 @@ import {
   WorkspaceExecution,
   WorkspaceTask,
 } from '@ops/core/api/operations.models';
+import { AuthStore } from '@ops/core/auth/auth.store';
+import { PERMISSIONS, mayDo } from '@ops/core/auth/permissions';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 import { ToastService } from '@ops/core/notifications/toast.service';
+import { AssignTeamDialogComponent } from './assign-team-dialog.component';
+import { CancelInstanceDialogComponent } from './cancel-instance-dialog.component';
+import { EditInstanceDialogComponent } from './edit-instance-dialog.component';
+import { PRIORITIES } from './instance-fields.component';
 import { LiveGraphComponent } from './live-graph.component';
 import {
-  TONE_CLASSES,
+  StepFormDialogComponent,
+  StepFormResult,
+  StepFormView,
+} from './step-form-dialog.component';
+import { resolveStepMapping } from './step-mapping';
+import {
+  TagSeverity,
+  answerText,
   historyDetail,
   historyLabel,
   isKeyHistoryEvent,
-  formSchemaFields,
   newRequestId,
   orderedExecutions,
+  schemaFields,
+  statusSeverity,
   statusView,
+  submitOutcome,
 } from './task-display';
 
-/** An open task with the step and execution it belongs to. */
-interface OpenTask {
+/** A task with the step and execution it belongs to. */
+interface StepTask {
   item: WorkspaceTask;
   activity: WorkspaceActivity;
   execution: WorkspaceExecution;
 }
 
-/** What the operator is entering for one task. The request ID is kept until the action succeeds. */
+/** One submitted form of a step, ready to summarize and preview. */
+interface SubmittedForm {
+  key: string;
+  formId: string;
+  versionNo: number;
+  schemaJson: string | null;
+  contextId: string;
+  answers: Record<string, unknown>;
+  submittedAt: string | null;
+  routedTo: string | null;
+}
+
+/** What a legacy (non Form Engine) step is being filled with. The request ID is kept until it succeeds. */
 interface TaskDraft {
   requestId: string;
   comment: string;
   values: Record<string, unknown>;
 }
 
+/**
+ * A request's details, laid out like the management app's task details: an identity banner, fact
+ * cards, the open steps with their actions, the completed steps with what was submitted, and tabs
+ * for the timeline, the live graph and every step.
+ */
 @Component({
   selector: 'ops-instance-detail',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink, LiveGraphComponent],
-  template: `
-    <div class="space-y-5">
-      <a routerLink="/tasks" class="text-sm font-semibold text-primary-600 hover:underline"
-        >← {{ t('Back to tasks', 'العودة إلى المهام') }}</a
-      >
-
-      @if (error()) {
-        <p role="alert" class="ops-card p-4 text-sm text-red-600">{{ error() }}</p>
-      } @else if (!detail()) {
-        <p class="text-sm text-slate-500">{{ t('Loading…', 'جارٍ التحميل…') }}</p>
-      } @else {
-        @let root = executions()[0]!.execution;
-        <section class="ops-card p-5">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 class="text-2xl font-bold">{{ root.name }}</h1>
-              <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                #{{ detail()!.id.slice(0, 8) }}
-                @if (started(); as s) {
-                  · {{ t('Started', 'بدأت') }} {{ s.occurredAt | date: 'medium' }}
-                  @if (s.actorName) {
-                    {{ t('by', 'بواسطة') }} {{ s.actorName }}
-                  }
-                }
-              </p>
-            </div>
-            <span class="ops-chip text-sm" [class]="tone(root.status)">{{
-              label(root.status)
-            }}</span>
-          </div>
-          <dl class="mt-5 grid gap-4 sm:grid-cols-3">
-            <div>
-              <dt class="ops-label">{{ t('Current step', 'الخطوة الحالية') }}</dt>
-              <dd class="font-semibold">{{ currentSteps() || '—' }}</dd>
-            </div>
-            <div>
-              <dt class="ops-label">{{ t('Assigned to', 'مسندة إلى') }}</dt>
-              <dd class="font-semibold">{{ currentHolders() || '—' }}</dd>
-            </div>
-            <div>
-              <dt class="ops-label">{{ t('Location', 'الموقع') }}</dt>
-              <dd class="font-semibold">{{ locationLabel() || '—' }}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section class="ops-card p-5">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 class="font-semibold">{{ t('Workflow progress', 'تقدم سير العمل') }}</h2>
-            @if (executions().length > 1) {
-              <select
-                class="ops-input w-auto"
-                [ngModel]="graphExecutionId()"
-                (ngModelChange)="graphExecutionId.set($event)"
-                [attr.aria-label]="t('Execution', 'التنفيذ')"
-              >
-                @for (entry of executions(); track entry.execution.id) {
-                  <option [ngValue]="entry.execution.id">
-                    {{ '— '.repeat(entry.depth) }}{{ entry.execution.name }} ({{
-                      label(entry.execution.status)
-                    }})
-                  </option>
-                }
-              </select>
-            }
-          </div>
-          <ops-live-graph [instanceId]="graphExecutionId() ?? detail()!.id" />
-        </section>
-
-        <section class="space-y-3">
-          <h2 class="text-lg font-semibold">{{ t('Open tasks', 'المهام المفتوحة') }}</h2>
-          @if (openTasks().length === 0) {
-            <p class="ops-card p-5 text-sm text-slate-500">
-              {{
-                t('No task is waiting for a person right now.', 'لا توجد مهمة بانتظار شخص حالياً.')
-              }}
-            </p>
-          }
-          @for (open of openTasks(); track open.item.task.id) {
-            @let task = open.item.task;
-            @let audience = audienceFor(task.id);
-            <article class="ops-card p-5">
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 class="font-semibold">{{ open.activity.name }}</h3>
-                  @if (open.execution.id !== detail()!.id) {
-                    <p class="text-xs text-slate-500">
-                      {{ t('In', 'ضمن') }} {{ open.execution.name }}
-                    </p>
-                  }
-                </div>
-                <span class="ops-chip" [class]="tone(task.status)">{{ label(task.status) }}</span>
-              </div>
-
-              <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-3">
-                <div>
-                  <dt class="ops-label">{{ t('Assigned group', 'المجموعة المسندة') }}</dt>
-                  <dd>
-                    {{
-                      audience?.assignedGroup ||
-                        task.assignmentGroupName ||
-                        open.activity.assignedGroup ||
-                        '—'
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="ops-label">{{ t('Held by', 'لدى') }}</dt>
-                  <dd>
-                    {{
-                      audience?.claimedByName ||
-                        (task.claimedByUserId
-                          ? t('Another user', 'مستخدم آخر')
-                          : t('Nobody yet', 'لا أحد بعد'))
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="ops-label">{{ t('Due', 'الاستحقاق') }}</dt>
-                  <dd
-                    [class.text-red-600]="isOverdue(task.dueAt)"
-                    [class.font-semibold]="isOverdue(task.dueAt)"
-                  >
-                    {{ task.dueAt ? (task.dueAt | date: 'medium') : '—' }}
-                  </dd>
-                </div>
-              </dl>
-
-              <div class="mt-4">
-                <p class="ops-label">{{ t('Who can act', 'من يمكنه التنفيذ') }}</p>
-                @if (audience?.candidates?.length) {
-                  <ul class="flex flex-wrap gap-2">
-                    @for (person of audience!.candidates; track person.name + person.source) {
-                      <li
-                        class="ops-chip bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        {{ person.name }}
-                        <span class="opacity-60">· {{ sourceLabel(person.source) }}</span>
-                      </li>
-                    }
-                  </ul>
-                } @else {
-                  <p class="text-sm text-slate-500">
-                    {{
-                      t(
-                        'No eligible people are listed for this task.',
-                        'لا يوجد أشخاص مؤهلون مدرجون لهذه المهمة.'
-                      )
-                    }}
-                  </p>
-                }
-              </div>
-
-              @if (instructions(task); as text) {
-                <p
-                  class="mt-4 rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-900 dark:bg-primary-900/30 dark:text-primary-100"
-                >
-                  {{ text }}
-                </p>
-              }
-
-              @if (open.item.canAct) {
-                @let draft = draftFor(task.id);
-                @let fields = fieldsFor(task);
-                <div class="mt-5 space-y-4 border-t border-slate-200 pt-4 dark:border-slate-800">
-                  @if (fields === null) {
-                    <p
-                      class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100"
-                    >
-                      {{
-                        t(
-                          'This step is completed through its form, which the operations application does not open yet. Complete it in the management application.',
-                          'تُنجز هذه الخطوة عبر نموذجها، ولا يفتحه تطبيق العمليات بعد. أنجزها من تطبيق الإدارة.'
-                        )
-                      }}
-                    </p>
-                  } @else {
-                    @if (fields.length) {
-                      <div class="grid gap-3 sm:grid-cols-2">
-                        @for (field of fields; track field.key) {
-                          <label class="block" [class.sm:col-span-2]="field.type === 'textarea'">
-                            <span class="ops-label"
-                              >{{ locale.name(field.labelEn, field.labelAr) }}
-                              @if (field.required) {
-                                <span class="text-red-600">*</span>
-                              }
-                            </span>
-                            @switch (field.type) {
-                              @case ('textarea') {
-                                <textarea
-                                  class="ops-input"
-                                  rows="3"
-                                  [ngModel]="draft.values[field.key]"
-                                  (ngModelChange)="draft.values[field.key] = $event"
-                                ></textarea>
-                              }
-                              @case ('select') {
-                                <select
-                                  class="ops-input"
-                                  [ngModel]="draft.values[field.key]"
-                                  (ngModelChange)="draft.values[field.key] = $event"
-                                >
-                                  <option [ngValue]="undefined">—</option>
-                                  @if (field.choices) {
-                                    @for (choice of field.choices; track choice.value) {
-                                      <option [ngValue]="choice.value">
-                                        {{ locale.name(choice.labelEn, choice.labelAr) }}
-                                      </option>
-                                    }
-                                  } @else {
-                                    @for (option of field.options ?? []; track option) {
-                                      <option [ngValue]="option">{{ option }}</option>
-                                    }
-                                  }
-                                </select>
-                              }
-                              @case ('yesno') {
-                                <select
-                                  class="ops-input"
-                                  [ngModel]="draft.values[field.key]"
-                                  (ngModelChange)="draft.values[field.key] = $event"
-                                >
-                                  <option [ngValue]="undefined">—</option>
-                                  <option [ngValue]="true">{{ t('Yes', 'نعم') }}</option>
-                                  <option [ngValue]="false">{{ t('No', 'لا') }}</option>
-                                </select>
-                              }
-                              @case ('checkbox') {
-                                <input
-                                  type="checkbox"
-                                  class="h-4 w-4 accent-primary-600"
-                                  [ngModel]="draft.values[field.key] === true"
-                                  (ngModelChange)="draft.values[field.key] = $event"
-                                />
-                              }
-                              @case ('boolean') {
-                                <input
-                                  type="checkbox"
-                                  class="h-4 w-4 accent-primary-600"
-                                  [ngModel]="draft.values[field.key] === true"
-                                  (ngModelChange)="draft.values[field.key] = $event"
-                                />
-                              }
-                              @default {
-                                <input
-                                  class="ops-input"
-                                  [type]="inputType(field)"
-                                  [ngModel]="draft.values[field.key]"
-                                  (ngModelChange)="
-                                    draft.values[field.key] =
-                                      field.type === 'number' ? toNumber($event) : $event
-                                  "
-                                />
-                              }
-                            }
-                          </label>
-                        }
-                      </div>
-                    }
-                  }
-
-                  <label class="block">
-                    <span class="ops-label">{{ t('Comment', 'تعليق') }}</span>
-                    <textarea
-                      class="ops-input"
-                      rows="2"
-                      maxlength="4000"
-                      [(ngModel)]="draft.comment"
-                      [placeholder]="
-                        t(
-                          'Required when rejecting or when the outcome asks for it',
-                          'مطلوب عند الرفض أو عندما تتطلبه النتيجة'
-                        )
-                      "
-                    ></textarea>
-                  </label>
-
-                  @if (open.item.completionBlocked) {
-                    <p class="text-sm text-amber-700 dark:text-amber-300">
-                      {{
-                        t(
-                          'Required integrations of this step are still running; completion may be refused until they finish.',
-                          'لا تزال تكاملات مطلوبة لهذه الخطوة قيد التنفيذ؛ قد يُرفض الإنجاز حتى تنتهي.'
-                        )
-                      }}
-                    </p>
-                  }
-
-                  <div class="flex flex-wrap gap-2">
-                    @for (outcome of outcomes(task.availableOutcomes); track outcome.outcomeKey) {
-                      <button
-                        type="button"
-                        [class]="outcomeClass(outcome)"
-                        [disabled]="busyTask() === task.id || fields === null"
-                        (click)="act(task, outcome, fields)"
-                      >
-                        {{ locale.name(outcome.name, outcome.nameAr) }}
-                      </button>
-                    }
-                    <button
-                      type="button"
-                      class="ops-btn ops-btn-ghost"
-                      [disabled]="busyTask() === task.id || !draft.comment.trim()"
-                      (click)="comment(task.id)"
-                    >
-                      {{ t('Add comment only', 'إضافة تعليق فقط') }}
-                    </button>
-                  </div>
-                </div>
-              } @else if (open.item.disabledReason) {
-                <p class="mt-4 text-sm text-slate-500">{{ open.item.disabledReason }}</p>
-              }
-            </article>
-          }
-        </section>
-
-        <section class="ops-card">
-          <h2 class="border-b border-slate-200 px-5 py-4 font-semibold dark:border-slate-800">
-            {{ t('Steps', 'الخطوات') }}
-          </h2>
-          <div class="overflow-x-auto">
-            <table class="w-full min-w-[44rem] text-sm">
-              <thead
-                class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/50 dark:text-slate-400"
-              >
-                <tr>
-                  <th class="px-4 py-3 text-start">{{ t('Step', 'الخطوة') }}</th>
-                  <th class="px-4 py-3 text-start">{{ t('Status', 'الحالة') }}</th>
-                  <th class="px-4 py-3 text-start">
-                    {{ t('Assigned group', 'المجموعة المسندة') }}
-                  </th>
-                  <th class="px-4 py-3 text-start">{{ t('Started', 'البدء') }}</th>
-                  <th class="px-4 py-3 text-start">{{ t('Finished', 'الانتهاء') }}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
-                @for (entry of executions(); track entry.execution.id) {
-                  @for (activity of entry.execution.activities; track activity.id) {
-                    <tr>
-                      <td
-                        class="px-4 py-3"
-                        [style.padding-inline-start.rem]="1 + entry.depth * 1.25"
-                      >
-                        <span class="font-medium">{{ activity.name }}</span>
-                        @if (entry.depth > 0) {
-                          <span class="text-xs text-slate-500"> · {{ entry.execution.name }}</span>
-                        }
-                      </td>
-                      <td class="px-4 py-3">
-                        <span class="ops-chip" [class]="tone(activity.status)">{{
-                          label(activity.status)
-                        }}</span>
-                      </td>
-                      <td class="px-4 py-3">{{ activity.assignedGroup || '—' }}</td>
-                      <td class="px-4 py-3">{{ activity.startedAt | date: 'short' }}</td>
-                      <td class="px-4 py-3">
-                        {{ activity.completedAt ? (activity.completedAt | date: 'short') : '—' }}
-                      </td>
-                    </tr>
-                  }
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="ops-card p-5">
-          <div class="mb-4 flex items-center justify-between gap-3">
-            <h2 class="font-semibold">{{ t('History', 'السجل') }}</h2>
-            <label class="flex items-center gap-2 text-sm">
-              <input type="checkbox" class="h-4 w-4 accent-primary-600" [(ngModel)]="allHistory" />
-              {{ t('Show system events', 'إظهار أحداث النظام') }}
-            </label>
-          </div>
-          <ol class="space-y-3 border-s border-slate-200 ps-5 dark:border-slate-700">
-            @for (event of history(); track event.id) {
-              <li class="relative">
-                <span
-                  class="absolute -start-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-primary-500"
-                ></span>
-                <p class="text-sm font-medium">
-                  {{ historyLabel(event.type) }}
-                  @if (event.nodeKey) {
-                    <span class="text-slate-500">· {{ stepName(event.nodeKey) }}</span>
-                  }
-                </p>
-                @if (historyDetail(event.payloadJson); as text) {
-                  <p class="text-sm text-slate-600 dark:text-slate-300">{{ text }}</p>
-                }
-                <p class="text-xs text-slate-500">
-                  {{ event.occurredAt | date: 'medium' }}
-                  @if (event.actorName) {
-                    · {{ event.actorName }}
-                  }
-                </p>
-              </li>
-            }
-          </ol>
-        </section>
-      }
-    </div>
+  imports: [
+    DatePipe,
+    FormsModule,
+    PrimeTemplate,
+    ButtonModule,
+    Checkbox,
+    InputText,
+    MessageModule,
+    ProgressSpinner,
+    Select,
+    Tabs,
+    TabList,
+    Tab,
+    TabPanels,
+    TabPanel,
+    Tag,
+    Textarea,
+    Timeline,
+    GeoMapComponent,
+    LiveGraphComponent,
+    StepFormDialogComponent,
+    EditInstanceDialogComponent,
+    CancelInstanceDialogComponent,
+    AssignTeamDialogComponent,
+  ],
+  templateUrl: './instance-detail.component.html',
+  styles: `
+    :host {
+      display: block;
+    }
+    .ops-section-title {
+      margin-bottom: 0.375rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.025em;
+      color: var(--p-text-muted-color);
+    }
+    .ops-fact {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.375rem 0;
+      border-bottom: 1px dashed var(--app-border);
+    }
+    .ops-fact > span:first-child {
+      flex-shrink: 0;
+      color: var(--p-text-muted-color);
+    }
+    .ops-fact > span:last-child {
+      text-align: end;
+      font-weight: 500;
+    }
+    .ops-fact-last {
+      border-bottom: 0;
+    }
   `,
 })
 export class InstanceDetailComponent {
   protected readonly locale = inject(LocaleService);
   private readonly api = inject(OperationsApiService);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
+  private readonly store = inject(AuthStore);
 
-  /** Bound from the `instances/:instanceId` route. */
   readonly instanceId = input.required<string>();
+  /** The reference the grid showed, when known, until the main data arrives. */
+  readonly reference = input<string | null>(null);
+  /** Inside the tasks dialog: offers the full-page view. */
+  readonly embedded = input(false);
+  /** Open the current step's form as soon as the request loads (from the grid's row menu). */
+  readonly openForm = input<'fill' | 'preview' | null>(null);
+  /** Something was recorded: an outcome, a comment, a team, an edit or a cancellation. */
+  readonly changed = output<void>();
 
   protected readonly detail = signal<InstanceDetail | null>(null);
+  protected readonly mainData = signal<OperationsMainData | null>(null);
   protected readonly audiences = signal<OperationsTaskAudience[]>([]);
   protected readonly error = signal('');
   protected readonly graphExecutionId = signal<string | null>(null);
   protected readonly busyTask = signal<string | null>(null);
   protected allHistory = false;
   private readonly drafts = new Map<string, TaskDraft>();
-  private readonly formFieldCache = new Map<string, TaskField[] | null>();
+  private pendingOpen: 'fill' | 'preview' | null = null;
+  /** After a submit that opened the step's next form, reopen the popup on it. */
+  private followVisit: { workItemId: string; previousVisit: string | null } | null = null;
+
+  protected readonly formVisible = signal(false);
+  protected readonly formView = signal<StepFormView | null>(null);
+  protected readonly editVisible = signal(false);
+  protected readonly cancelVisible = signal(false);
+  protected readonly assignVisible = signal(false);
+  protected readonly assignTarget = signal<{ id: string; name: string } | null>(null);
+
+  protected readonly canAssign = computed(() => mayDo(this.store, PERMISSIONS.assignTasks));
 
   protected readonly executions = computed(() => orderedExecutions(this.detail()?.tree ?? []));
 
-  protected readonly openTasks = computed<OpenTask[]>(() =>
+  private readonly allTasks = computed<StepTask[]>(() =>
     this.executions().flatMap(({ execution }) =>
       execution.activities.flatMap((activity) =>
-        activity.tasks
-          .filter((item) => item.task.status === 'Pending' || item.task.status === 'Claimed')
-          .map((item) => ({ item, activity, execution })),
+        activity.tasks.map((item) => ({ item, activity, execution })),
       ),
     ),
+  );
+
+  protected readonly openTasks = computed(() =>
+    this.allTasks().filter(
+      (t) => t.item.task.status === 'Pending' || t.item.task.status === 'Claimed',
+    ),
+  );
+
+  protected readonly completedSteps = computed(() =>
+    this.allTasks()
+      .filter((t) => t.item.task.status === 'Completed')
+      .sort((a, b) => (a.item.task.completedAt ?? '').localeCompare(b.item.task.completedAt ?? '')),
   );
 
   protected readonly currentSteps = computed(() => {
@@ -492,20 +237,65 @@ export class InstanceDetailComponent {
     [
       ...new Set(
         this.audiences()
-          .map((a) => a.claimedByName || a.assignedGroup)
+          .map((a) => a.claimedByName || a.assignedTeamName || a.assignedGroup)
           .filter((n): n is string => !!n),
       ),
     ].join(', '),
   );
 
-  protected readonly locationLabel = computed(() =>
-    (this.detail()?.location ?? [])
-      .map((p) => this.locale.name(p.nameEn, p.nameAr) || p.code)
-      .join(' / '),
-  );
-
   protected readonly started = computed(
     () => this.detail()?.history.find((h) => h.type === 'InstanceStarted') ?? null,
+  );
+
+  protected readonly finished = computed(
+    () =>
+      this.detail()?.history.find(
+        (h) =>
+          h.type === 'InstanceCompleted' ||
+          h.type === 'InstanceCancelled' ||
+          h.type === 'InstanceFailed',
+      ) ?? null,
+  );
+
+  protected readonly referenceText = computed(
+    () =>
+      this.mainData()?.reference ||
+      this.reference() ||
+      '#' + (this.detail()?.id ?? this.instanceId()).slice(0, 8),
+  );
+
+  protected readonly point = computed<GeoPoint | null>(() => {
+    const main = this.mainData();
+    return main?.latitude != null && main.longitude != null
+      ? { lat: main.latitude, lng: main.longitude, address: main.address }
+      : null;
+  });
+
+  /** The earliest due time among the open tasks. */
+  protected readonly nextDue = computed(
+    () =>
+      this.openTasks()
+        .map((o) => o.item.task.dueAt)
+        .filter((d): d is string => !!d)
+        .sort()[0] ?? null,
+  );
+
+  protected readonly overdue = computed(() =>
+    this.openTasks().some((o) => this.isOverdue(o.item.task.dueAt)),
+  );
+
+  protected readonly waitingForMe = computed(() => this.openTasks().some((o) => o.item.canAct));
+
+  protected readonly executionOptions = computed(() =>
+    this.executions().map((entry) => ({
+      label:
+        '— '.repeat(entry.depth) +
+        entry.execution.name +
+        ' (' +
+        this.label(entry.execution.status) +
+        ')',
+      value: entry.execution.id,
+    })),
   );
 
   constructor() {
@@ -513,8 +303,10 @@ export class InstanceDetailComponent {
       const id = this.instanceId();
       untracked(() => {
         this.detail.set(null);
+        this.mainData.set(null);
         this.graphExecutionId.set(null);
         this.drafts.clear();
+        this.pendingOpen = this.openForm();
         this.load(id);
       });
     });
@@ -528,8 +320,67 @@ export class InstanceDetailComponent {
     return statusView(status, this.locale.locale()).label;
   }
 
-  protected tone(status: string): string {
-    return TONE_CLASSES[statusView(status, this.locale.locale()).tone];
+  protected severity(status: string): TagSeverity {
+    return statusSeverity(status);
+  }
+
+  protected priorityLabel(priority: string): string {
+    const known = PRIORITIES.find((p) => p.value === priority);
+    return known ? this.t(known.en, known.ar) : priority;
+  }
+
+  protected prioritySeverity(priority: string): TagSeverity {
+    return (PRIORITIES.find((p) => p.value === priority)?.severity ?? 'secondary') as TagSeverity;
+  }
+
+  protected outcomeSeverity(action: string): TagSeverity {
+    return /reject|return|decline|cancel/i.test(action) ? 'danger' : 'success';
+  }
+
+  protected outcomeName(task: WorkItem): string {
+    const outcome = (task.availableOutcomes ?? []).find((o) => o.outcomeKey === task.actionTaken);
+    return outcome ? this.locale.name(outcome.name, outcome.nameAr) : (task.actionTaken ?? '');
+  }
+
+  /** Who completed a step: the actor of the completion recorded closest to it. */
+  protected completedBy(task: WorkItem, activity: WorkspaceActivity): string | null {
+    if (!task.completedAt) return null;
+    const at = Date.parse(task.completedAt);
+    const match = (this.detail()?.history ?? [])
+      .filter((e) => e.type === 'WorkItemCompleted' && e.nodeKey === activity.nodeKey)
+      .sort(
+        (a, b) => Math.abs(Date.parse(a.occurredAt) - at) - Math.abs(Date.parse(b.occurredAt) - at),
+      )[0];
+    return match?.actorName ?? null;
+  }
+
+  protected refresh(): void {
+    this.error.set('');
+    this.load(this.instanceId());
+  }
+
+  protected openFullPage(): void {
+    this.router.navigate(['/instances', this.instanceId()]);
+  }
+
+  protected levelLabel(level: string): string {
+    const labels: Record<string, [string, string]> = {
+      Cluster: ['Cluster', 'القطاع'],
+      Cbu: ['CBU', 'وحدة الأعمال'],
+      Branch: ['Branch', 'الفرع'],
+      OperationArea: ['Operation area', 'منطقة التشغيل'],
+    };
+    const known = labels[level];
+    return known ? this.t(known[0], known[1]) : level;
+  }
+
+  protected choiceOptions(field: TaskField): { label: string; value: string }[] {
+    return field.choices
+      ? field.choices.map((c) => ({
+          label: this.locale.name(c.labelEn, c.labelAr),
+          value: c.value,
+        }))
+      : (field.options ?? []).map((o) => ({ label: o, value: o }));
   }
 
   protected history() {
@@ -562,6 +413,7 @@ export class InstanceDetailComponent {
       Role: ['role', 'دور'],
       User: ['user', 'مستخدم'],
       Department: ['department', 'إدارة'],
+      Team: ['team', 'فريق'],
     };
     const known = labels[source];
     return known ? this.t(known[0], known[1]) : source;
@@ -584,9 +436,8 @@ export class InstanceDetailComponent {
     return (list ?? []).filter((o) => o.isActive).sort((a, b) => a.sortOrder - b.sortOrder);
   }
 
-  protected outcomeClass(outcome: TaskOutcome): string {
-    const negative = /reject|return|decline|cancel/i.test(outcome.outcomeKey);
-    return `ops-btn ${negative ? 'ops-btn-danger' : 'ops-btn-primary'}`;
+  protected isNegative(outcome: TaskOutcome): boolean {
+    return /reject|return|decline|cancel/i.test(outcome.outcomeKey);
   }
 
   protected inputType(field: TaskField): string {
@@ -603,6 +454,194 @@ export class InstanceDetailComponent {
     return value === '' || value === null || value === undefined ? null : Number(value);
   }
 
+  protected formTitle(schemaJson: string | null): string {
+    if (!schemaJson) return this.t('Form', 'النموذج');
+    try {
+      const schema = JSON.parse(schemaJson) as { name_en?: string; name_ar?: string };
+      return this.locale.name(schema.name_en, schema.name_ar);
+    } catch {
+      return this.t('Form', 'النموذج');
+    }
+  }
+
+  /** Every form a task has submitted: each visit of a multi-step form, or its single form's answers. */
+  protected submittedFormsOf(task: WorkItem): SubmittedForm[] {
+    if (task.formHistory?.length) {
+      return task.formHistory.map((visit: FormVisit) => ({
+        key: visit.visitId,
+        formId: visit.formId,
+        versionNo: visit.versionNo,
+        schemaJson: visit.schemaJson,
+        contextId: `${task.id}:${visit.visitId}`,
+        answers: visit.answers ?? {},
+        submittedAt: visit.submittedAt,
+        routedTo: this.routeText(task, visit),
+      }));
+    }
+    if (
+      task.status === 'Completed' &&
+      task.selectedForm &&
+      task.formValues &&
+      Object.keys(task.formValues).length
+    ) {
+      return [
+        {
+          key: task.id,
+          formId: task.selectedForm.formId,
+          versionNo: task.selectedForm.versionNo,
+          schemaJson: task.selectedForm.schemaJson,
+          contextId: task.id,
+          answers: task.formValues,
+          submittedAt: task.completedAt,
+          routedTo: null,
+        },
+      ];
+    }
+    return [];
+  }
+
+  protected lastSubmittedForm(
+    activity: WorkspaceActivity,
+  ): { task: WorkItem; form: SubmittedForm } | null {
+    for (const item of [...activity.tasks].reverse()) {
+      const forms = this.submittedFormsOf(item.task);
+      if (forms.length) return { task: item.task, form: forms[forms.length - 1]! };
+    }
+    return null;
+  }
+
+  /** Label/value pairs of an answer set, in the form's own order; unknown keys last. */
+  protected answerEntries(form: SubmittedForm): { key: string; label: string; value: string }[] {
+    const lang = this.locale.locale();
+    const fields = schemaFields(form.schemaJson);
+    const known = new Set(fields.map((f) => f.key));
+    return [
+      ...fields
+        .filter((f) => f.key in form.answers)
+        .map((f) => ({
+          key: f.key,
+          label: this.locale.name(f.labelEn, f.labelAr),
+          value: answerText(form.answers[f.key], lang),
+        })),
+      ...Object.keys(form.answers)
+        .filter((k) => !known.has(k))
+        .map((k) => ({ key: k, label: k, value: answerText(form.answers[k], lang) })),
+    ];
+  }
+
+  protected openFill(open: StepTask): void {
+    const task = open.item.task;
+    const selected = task.selectedForm;
+    if (!selected) return;
+    const visitId = selected.visitId ?? task.formVisitId ?? null;
+    this.formView.set({
+      mode: 'fill',
+      workItemId: task.id,
+      stepName: open.activity.name,
+      formId: selected.formId,
+      versionNo: selected.versionNo,
+      schemaJson: selected.schemaJson,
+      contextId: visitId ? `${task.id}:${visitId}` : task.id,
+      visitId,
+      answers: task.formValues ?? null,
+      mapping: resolveStepMapping(
+        {
+          formId: selected.formId,
+          versionNo: selected.versionNo,
+          visitId,
+          stepId: selected.stepId,
+        },
+        task.mappingSnapshot,
+      ),
+      outcome: submitOutcome(task.availableOutcomes),
+    });
+    this.formVisible.set(true);
+  }
+
+  /** The active form read-only: what is already there, before anyone fills it. */
+  protected openPreviewActive(open: StepTask): void {
+    const task = open.item.task;
+    const selected = task.selectedForm;
+    if (!selected) return;
+    const visitId = selected.visitId ?? task.formVisitId ?? null;
+    this.formView.set({
+      mode: 'preview',
+      workItemId: task.id,
+      stepName: open.activity.name,
+      formId: selected.formId,
+      versionNo: selected.versionNo,
+      schemaJson: selected.schemaJson,
+      contextId: visitId ? `${task.id}:${visitId}` : task.id,
+      visitId,
+      answers: task.formValues ?? null,
+      mapping: null,
+      outcome: null,
+    });
+    this.formVisible.set(true);
+  }
+
+  protected openPreview(task: WorkItem, stepName: string, form: SubmittedForm): void {
+    this.formView.set({
+      mode: 'preview',
+      workItemId: task.id,
+      stepName,
+      formId: form.formId,
+      versionNo: form.versionNo,
+      schemaJson: form.schemaJson,
+      contextId: form.contextId,
+      visitId: null,
+      answers: form.answers,
+      mapping: null,
+      outcome: null,
+      submittedAt: form.submittedAt,
+    });
+    this.formVisible.set(true);
+  }
+
+  protected formSubmitted(result: StepFormResult): void {
+    this.formVisible.set(false);
+    this.followVisit = { workItemId: result.workItemId, previousVisit: result.visitId };
+    this.toast.success(this.t('Form submitted.', 'أُرسل النموذج.'));
+    this.load(this.instanceId());
+    this.changed.emit();
+  }
+
+  protected openAssign(open: StepTask): void {
+    this.assignTarget.set({ id: open.item.task.id, name: open.activity.name });
+    this.assignVisible.set(true);
+  }
+
+  protected teamChanged(): void {
+    this.toast.success(this.t('Assigned to the team.', 'أُسندت إلى الفريق.'));
+    this.load(this.instanceId());
+    this.changed.emit();
+  }
+
+  protected clearTeam(workItemId: string): void {
+    if (this.busyTask()) return;
+    this.busyTask.set(workItemId);
+    this.api.clearTeam(workItemId, newRequestId()).subscribe({
+      next: () => {
+        this.busyTask.set(null);
+        this.toast.success(this.t('Returned to its pool.', 'أعيدت إلى مجموعتها.'));
+        this.load(this.instanceId());
+        this.changed.emit();
+      },
+      error: (e) => {
+        this.busyTask.set(null);
+        this.toast.error(
+          apiErrorMessage(e, this.t('The task could not be returned.', 'تعذرت إعادة المهمة.')),
+        );
+      },
+    });
+  }
+
+  protected mainChanged(): void {
+    this.toast.success(this.t('Request updated.', 'تم تحديث الطلب.'));
+    this.load(this.instanceId());
+    this.changed.emit();
+  }
+
   protected draftFor(workItemId: string): TaskDraft {
     let draft = this.drafts.get(workItemId);
     if (!draft) {
@@ -612,19 +651,8 @@ export class InstanceDetailComponent {
     return draft;
   }
 
-  /**
-   * The fields to fill for a task: its step's Form Engine form when it has one, else the simple
-   * fields configured on the activity. Null when the form needs the management application.
-   */
-  protected fieldsFor(task: WorkItem): TaskField[] | null {
-    if (!task.selectedForm) return task.formFields ?? [];
-    const key = task.id + ':' + (task.selectedForm.visitId ?? task.formVisitId ?? '');
-    if (!this.formFieldCache.has(key))
-      this.formFieldCache.set(key, formSchemaFields(task.selectedForm.schemaJson));
-    return this.formFieldCache.get(key)!;
-  }
-
-  protected act(task: WorkItem, outcome: TaskOutcome, fields: TaskField[] | null): void {
+  /** Completes a step without a Form Engine form, with its legacy simple fields if it has any. */
+  protected act(task: WorkItem, outcome: TaskOutcome): void {
     const workItemId = task.id;
     const draft = this.draftFor(workItemId);
     const needsComment = outcome.requiresComment || /reject/i.test(outcome.outcomeKey);
@@ -632,7 +660,8 @@ export class InstanceDetailComponent {
       this.toast.error(this.t('Add a comment for this outcome.', 'أضف تعليقاً لهذه النتيجة.'));
       return;
     }
-    const missing = (fields ?? []).filter(
+    const fields = task.formFields ?? [];
+    const missing = fields.filter(
       (f) =>
         f.required &&
         f.type !== 'checkbox' &&
@@ -658,7 +687,7 @@ export class InstanceDetailComponent {
         action: outcome.outcomeKey,
         comment: draft.comment.trim() || null,
         formValues: Object.keys(values).length ? values : null,
-        formVisitId: task.selectedForm ? (task.selectedForm.visitId ?? task.formVisitId) : null,
+        formVisitId: null,
       }),
       this.t('Task completed.', 'اكتملت المهمة.'),
     );
@@ -674,6 +703,18 @@ export class InstanceDetailComponent {
     );
   }
 
+  private routeText(task: WorkItem, visit: FormVisit): string | null {
+    const destination = visit.destination;
+    if (!destination || !visit.ruleId) return null;
+    if (destination.kind === 'Form') {
+      const step = task.formSteps?.find((s) => s.id === destination.target);
+      return step ? this.t('Routed to ', 'وُجّه إلى ') + step.name : null;
+    }
+    if (destination.kind === 'Activity' && destination.target)
+      return this.t('Routed to ', 'وُجّه إلى ') + this.stepName(destination.target);
+    return null;
+  }
+
   private run(
     workItemId: string,
     request: ReturnType<OperationsApiService['comment']>,
@@ -687,6 +728,7 @@ export class InstanceDetailComponent {
         this.drafts.delete(workItemId);
         this.toast.success(success);
         this.load(this.instanceId());
+        this.changed.emit();
       },
       error: (e) => {
         this.busyTask.set(null);
@@ -698,14 +740,20 @@ export class InstanceDetailComponent {
   }
 
   private load(id: string): void {
-    forkJoin({ detail: this.api.instance(id), audiences: this.api.assignees(id) }).subscribe({
-      next: ({ detail, audiences }) => {
+    forkJoin({
+      detail: this.api.instance(id),
+      audiences: this.api.assignees(id),
+      main: this.api.mainData(id),
+    }).subscribe({
+      next: ({ detail, audiences, main }) => {
         if (id !== this.instanceId()) return;
         this.error.set('');
         this.detail.set(detail);
         this.audiences.set(audiences);
+        this.mainData.set(main);
         if (!this.graphExecutionId())
           this.graphExecutionId.set(this.currentExecutionId(detail) ?? detail.id);
+        this.afterLoad();
       },
       error: (e) => {
         if (id !== this.instanceId()) return;
@@ -720,6 +768,31 @@ export class InstanceDetailComponent {
         );
       },
     });
+  }
+
+  /** Reopens the popup on a step's next form, or opens the form the grid asked for. */
+  private afterLoad(): void {
+    const follow = this.followVisit;
+    this.followVisit = null;
+    if (follow) {
+      const open = this.openTasks().find((o) => o.item.task.id === follow.workItemId);
+      const visit = open?.item.task.selectedForm?.visitId ?? null;
+      if (open && open.item.canAct && visit && visit !== follow.previousVisit) {
+        this.toast.success(
+          this.t('The next form of this step is ready.', 'النموذج التالي لهذه الخطوة جاهز.'),
+        );
+        this.openFill(open);
+      }
+      return;
+    }
+    const wanted = this.pendingOpen;
+    this.pendingOpen = null;
+    if (!wanted) return;
+    const withForm = this.openTasks().filter((o) => o.item.task.selectedForm);
+    const target = withForm.find((o) => o.item.canAct) ?? withForm[0];
+    if (!target) return;
+    if (wanted === 'fill' && target.item.canAct) this.openFill(target);
+    else this.openPreviewActive(target);
   }
 
   /** The deepest execution with an open task, so the graph opens where the work is. */

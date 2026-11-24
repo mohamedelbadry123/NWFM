@@ -12,6 +12,7 @@ public sealed class ClaimWorkItemCommandHandler
     : IRequestHandler<ClaimWorkItemCommand, Result<WorkItemDto>>
 {
     private readonly IWorkflowRoleAssignments? _roles;
+    private readonly NWFM.Shared.Integration.Workflow.IWorkflowRoleDirectory? _directory;
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkItemRepository _workItemRepo;
     private readonly IWorkflowAssignmentGroupRepository _groupRepo;
@@ -27,9 +28,11 @@ public sealed class ClaimWorkItemCommandHandler
         IWorkflowParticipantRepository participantRepo,
         IWorkflowEventAppender events,
         IWorkItemDtoAssembler assembler,
-        IWorkflowRequestProjector projector, IWorkflowRoleAssignments? roles = null)
+        IWorkflowRequestProjector projector, IWorkflowRoleAssignments? roles = null,
+        NWFM.Shared.Integration.Workflow.IWorkflowRoleDirectory? directory = null)
     {
         _roles = roles;
+        _directory = directory;
         _gate = gate;
         _workItemRepo = workItemRepo;
         _groupRepo = groupRepo;
@@ -57,11 +60,11 @@ public sealed class ClaimWorkItemCommandHandler
         if (!isActiveParticipant)
             return Result.Failure<WorkItemDto>(WorkflowErrors.Participant.NotFound);
 
-        var isMember = item.AssignmentGroupId == Guid.Empty
-            ? _roles is not null && await _roles.CanAccessAsync(item, request.UserId, cancellationToken)
-            : await _groupRepo.IsUserMemberOfGroupAsync(item.AssignmentGroupId, request.UserId, request.OrganizationId, cancellationToken);
-        if (!isMember)
-            return Result.Failure<WorkItemDto>(item.AssignmentGroupId == Guid.Empty ? WorkflowErrors.WorkItem.NotAssignedRole : WorkflowErrors.WorkItem.NotGroupMember);
+        var eligible = await Helpers.WorkItemEligibility.CheckAsync(item, request.UserId,
+            (groupId, ct) => _groupRepo.IsUserMemberOfGroupAsync(groupId, request.UserId, request.OrganizationId, ct),
+            _roles, _directory, cancellationToken);
+        if (eligible.IsFailure)
+            return Result.Failure<WorkItemDto>(eligible.Error);
 
         var now = DateTime.UtcNow;
         try

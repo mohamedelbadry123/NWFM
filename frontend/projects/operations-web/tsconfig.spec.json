@@ -4,7 +4,8 @@
     "outDir": "../../out-tsc/operations-web-spec",
     "types": ["vitest/globals"],
     "paths": {
-      "@ops/*": ["projects/operations-web/src/app/*"]
+      "@ops/*": ["projects/operations-web/src/app/*"],
+      "@nwfm/*": ["src/app/*"]
     }
   },
   "include": ["src/**/*.spec.ts", "src/**/*.d.ts"]

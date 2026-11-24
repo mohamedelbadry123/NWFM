@@ -21,25 +21,16 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {
         path: 'dashboard',
+        data: {
+          title: { en: 'Dashboard', ar: 'لوحة المعلومات' },
+          subtitle: { en: 'Your work at a glance.', ar: 'نظرة سريعة على عملك.' },
+        },
         loadComponent: () =>
           import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
       },
       {
-        path: 'tasks',
-        loadComponent: () =>
-          import('./features/tasks/tasks-page.component').then((m) => m.TasksPageComponent),
-      },
-      {
-        path: 'tasks/:workflowId',
-        loadComponent: () =>
-          import('./features/tasks/tasks-page.component').then((m) => m.TasksPageComponent),
-      },
-      {
-        path: 'instances/:instanceId',
-        loadComponent: () =>
-          import('./features/tasks/instance-detail.component').then(
-            (m) => m.InstanceDetailComponent,
-          ),
+        path: '',
+        loadChildren: () => import('./features/tasks/tasks.routes').then((m) => m.TASK_ROUTES),
       },
     ],
   },

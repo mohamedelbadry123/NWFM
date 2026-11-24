@@ -1,3 +1,4 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { DatePipe } from '@angular/common';
 import {
   Component,
@@ -8,235 +9,143 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { MenuItem, PrimeTemplate } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
+import { Checkbox } from 'primeng/checkbox';
+import { ContextMenu } from 'primeng/contextmenu';
+import { DatePicker } from 'primeng/datepicker';
+import { IconField } from 'primeng/iconfield';
+import { InputIcon } from 'primeng/inputicon';
+import { InputText } from 'primeng/inputtext';
+import { Menu } from 'primeng/menu';
+import { MessageModule } from 'primeng/message';
+import { ProgressSpinner } from 'primeng/progressspinner';
+import { Select } from 'primeng/select';
+import { TableModule } from 'primeng/table';
+import { Tab, TabList, Tabs } from 'primeng/tabs';
+import { Tag } from 'primeng/tag';
+import { LookupItem, LookupsService } from '@nwfm/core/lookups/lookups.service';
+import { OrgFilterDialogComponent } from '@nwfm/shared/components/org-scope/org-filter-dialog.component';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
 import {
+  InstanceFilter,
+  InstancePriority,
   InstanceStatusFilter,
   OperationsInstanceRow,
   OperationsWorkflow,
+  OrgLocation,
 } from '@ops/core/api/operations.models';
+import { AuthStore } from '@ops/core/auth/auth.store';
+import { PERMISSIONS, mayDo } from '@ops/core/auth/permissions';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 import { ToastService } from '@ops/core/notifications/toast.service';
+import { AssignTeamDialogComponent } from './assign-team-dialog.component';
+import { CancelInstanceDialogComponent } from './cancel-instance-dialog.component';
+import { EditInstanceDialogComponent } from './edit-instance-dialog.component';
+import { InstanceDetailDialogComponent } from './instance-detail-dialog.component';
+import { EMPTY_LOCATION, PRIORITIES } from './instance-fields.component';
 import { StartInstanceDialogComponent } from './start-instance-dialog.component';
 import {
-  TONE_CLASSES,
+  TagSeverity,
   currentStepName,
   locationText,
   needsMe,
+  newRequestId,
+  statusSeverity,
   statusView,
   stepHolder,
 } from './task-display';
 
+/** One grid row, with the values the columns show and sort on worked out once. */
+interface GridRow {
+  row: OperationsInstanceRow;
+  reference: string;
+  statusLabel: string;
+  severity: TagSeverity;
+  priority: InstancePriority;
+  priorityLabel: string;
+  prioritySeverity: TagSeverity;
+  department: string;
+  step: string;
+  extraSteps: number;
+  holder: string;
+  dueAt: string | null;
+  overdue: boolean;
+  startedAt: string;
+  startedBy: string;
+  location: string;
+  needsMe: boolean;
+  active: boolean;
+}
+
+const ACTIVE = ['Pending', 'Running', 'Suspended'];
+
+/** A calendar day as the API filters on it: the local date the person picked, `yyyy-MM-dd`. */
+export function dayParam(date: Date | null): string | null {
+  if (!date) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** The narrowest organization level a filter names, for the filter button's badge. */
+export function narrowestCode(location: OrgLocation): string | null {
+  return (
+    location.operationAreaCode ??
+    location.branchCode ??
+    location.cbuCode ??
+    location.clusterCode ??
+    null
+  );
+}
+
 /**
- * One tab per published main workflow in the operator's coverage. Each tab lists that workflow's
- * instances with the step they wait at and who holds it; the operator can start a new one.
+ * The management app's field-tasks grid for workflow requests: one tab per published main workflow,
+ * the filter bar in the table caption, a row menu (right-click or ⋮), and the details in a dialog.
  */
 @Component({
   selector: 'ops-tasks-page',
   standalone: true,
-  imports: [FormsModule, DatePipe, StartInstanceDialogComponent],
-  template: `
-    <div class="space-y-5">
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 class="text-2xl font-bold">{{ t('Tasks', 'المهام') }}</h1>
-          <p class="text-sm text-slate-500 dark:text-slate-400">
-            {{
-              t(
-                'Instances of each main workflow and the step each one is at.',
-                'نسخ كل مسار عمل رئيسي والخطوة التي وصلت إليها.'
-              )
-            }}
-          </p>
-        </div>
-        @if (selected(); as workflow) {
-          @if (workflow.canStart) {
-            <button type="button" class="ops-btn ops-btn-primary" (click)="starting.set(true)">
-              + {{ t('Start new', 'بدء جديد') }}
-            </button>
-          }
-        }
-      </div>
-
-      @if (workflowsError()) {
-        <p role="alert" class="ops-card p-4 text-sm text-red-600">{{ workflowsError() }}</p>
-      } @else if (!workflows()) {
-        <p class="text-sm text-slate-500">{{ t('Loading…', 'جارٍ التحميل…') }}</p>
-      } @else if (workflows()!.length === 0) {
-        <div class="ops-card p-8 text-center text-sm text-slate-500">
-          {{
-            t(
-              'No published main workflows are available in your coverage yet.',
-              'لا توجد مسارات عمل رئيسية منشورة ضمن نطاقك بعد.'
-            )
-          }}
-        </div>
-      } @else {
-        <div class="ops-card overflow-hidden">
-          <div
-            role="tablist"
-            class="flex gap-1 overflow-x-auto border-b border-slate-200 px-2 pt-2 dark:border-slate-800"
-          >
-            @for (workflow of workflows(); track workflow.id) {
-              <button
-                type="button"
-                role="tab"
-                [attr.aria-selected]="workflow.id === selected()?.id"
-                class="shrink-0 rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-semibold transition"
-                [class]="
-                  workflow.id === selected()?.id
-                    ? 'border-primary-600 text-primary-700 dark:text-primary-200'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                "
-                (click)="select(workflow.id)"
-              >
-                {{ locale.name(workflow.name, workflow.nameAr) }}
-              </button>
-            }
-          </div>
-
-          <div
-            class="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4 dark:border-slate-800"
-          >
-            <select
-              class="ops-input w-auto"
-              [ngModel]="status()"
-              (ngModelChange)="status.set($event)"
-              [attr.aria-label]="t('Status', 'الحالة')"
-            >
-              <option value="active">{{ t('Active', 'النشطة') }}</option>
-              <option value="completed">{{ t('Completed', 'المكتملة') }}</option>
-              <option value="closed">{{ t('Cancelled or failed', 'الملغاة أو الفاشلة') }}</option>
-              <option value="all">{{ t('All', 'الكل') }}</option>
-            </select>
-            <input
-              class="ops-input max-w-xs"
-              type="search"
-              [placeholder]="t('Search by reference', 'البحث بالمرجع')"
-              [ngModel]="search()"
-              (ngModelChange)="search.set($event)"
-            />
-            <label class="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                class="h-4 w-4 accent-primary-600"
-                [ngModel]="mine()"
-                (ngModelChange)="mine.set($event)"
-              />
-              {{ t('Only work for me', 'المهام الخاصة بي فقط') }}
-            </label>
-            <button type="button" class="ops-btn ops-btn-ghost ms-auto" (click)="reload()">
-              {{ t('Refresh', 'تحديث') }}
-            </button>
-          </div>
-
-          @if (rowsError()) {
-            <p role="alert" class="p-6 text-sm text-red-600">{{ rowsError() }}</p>
-          } @else if (loading()) {
-            <p class="p-6 text-sm text-slate-500">{{ t('Loading…', 'جارٍ التحميل…') }}</p>
-          } @else if (rows().length === 0) {
-            <p class="p-8 text-center text-sm text-slate-500">
-              {{ t('No instances match these filters.', 'لا توجد نسخ مطابقة لهذه المرشحات.') }}
-            </p>
-          } @else {
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[56rem] text-sm">
-                <thead
-                  class="bg-slate-50 text-start text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/50 dark:text-slate-400"
-                >
-                  <tr>
-                    <th class="px-4 py-3 text-start">{{ t('Reference', 'المرجع') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('Status', 'الحالة') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('Current step', 'الخطوة الحالية') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('Assigned to', 'مسندة إلى') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('Due', 'الاستحقاق') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('Started', 'البدء') }}</th>
-                    <th class="px-4 py-3 text-start">{{ t('Location', 'الموقع') }}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
-                  @for (row of rows(); track row.id) {
-                    <tr
-                      class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                      tabindex="0"
-                      (click)="open(row)"
-                      (keydown.enter)="open(row)"
-                    >
-                      <td class="px-4 py-3">
-                        <div class="flex items-center gap-2">
-                          @if (needsMe(row)) {
-                            <span
-                              class="h-2 w-2 shrink-0 rounded-full bg-primary-600"
-                              [attr.title]="t('Waiting for you', 'بانتظارك')"
-                            ></span>
-                          }
-                          <span class="font-semibold">{{
-                            row.reference || '#' + row.id.slice(0, 8)
-                          }}</span>
-                        </div>
-                      </td>
-                      <td class="px-4 py-3">
-                        <span class="ops-chip" [class]="tone(row.status)">{{
-                          label(row.status)
-                        }}</span>
-                      </td>
-                      <td class="px-4 py-3">
-                        {{ currentStepName(row) ?? '—' }}
-                        @if (row.currentSteps.length > 1) {
-                          <span class="text-xs text-slate-500"
-                            >+{{ row.currentSteps.length - 1 }}</span
-                          >
-                        }
-                      </td>
-                      <td class="px-4 py-3">
-                        @if (row.currentSteps[0]; as step) {
-                          {{ holder(step) }}
-                        } @else {
-                          —
-                        }
-                      </td>
-                      <td class="px-4 py-3">
-                        @if (row.currentSteps[0]?.dueAt; as due) {
-                          <span
-                            [class.text-red-600]="row.currentSteps[0]!.overdue"
-                            [class.font-semibold]="row.currentSteps[0]!.overdue"
-                            >{{ due | date: 'short' }}</span
-                          >
-                        } @else {
-                          —
-                        }
-                      </td>
-                      <td class="px-4 py-3">
-                        <div>{{ row.startedAt | date: 'short' }}</div>
-                        <div class="text-xs text-slate-500">{{ row.startedByName ?? '' }}</div>
-                      </td>
-                      <td class="px-4 py-3 text-slate-500">{{ locationText(row.location) }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
-        </div>
-      }
-    </div>
-
-    @if (starting() && selected(); as workflow) {
-      <ops-start-instance-dialog
-        [workflow]="workflow"
-        (closed)="starting.set(false)"
-        (started)="started($event)"
-      />
-    }
-  `,
+  imports: [
+    FormsModule,
+    DatePipe,
+    PrimeTemplate,
+    TableModule,
+    Tabs,
+    TabList,
+    Tab,
+    Tag,
+    ButtonModule,
+    Checkbox,
+    ContextMenu,
+    DatePicker,
+    IconField,
+    InputIcon,
+    InputText,
+    Menu,
+    MessageModule,
+    ProgressSpinner,
+    Select,
+    OrgFilterDialogComponent,
+    StartInstanceDialogComponent,
+    InstanceDetailDialogComponent,
+    EditInstanceDialogComponent,
+    CancelInstanceDialogComponent,
+    AssignTeamDialogComponent,
+  ],
+  templateUrl: './tasks-page.component.html',
 })
 export class TasksPageComponent implements OnInit {
   protected readonly locale = inject(LocaleService);
   private readonly api = inject(OperationsApiService);
+  private readonly lookups = inject(LookupsService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly store = inject(AuthStore);
+  private readonly clipboard = inject(Clipboard);
 
   /** Bound from the `tasks/:workflowId` route; absent on `/tasks`. */
   readonly workflowId = input<string>();
@@ -246,10 +155,36 @@ export class TasksPageComponent implements OnInit {
   protected readonly rows = signal<OperationsInstanceRow[]>([]);
   protected readonly rowsError = signal('');
   protected readonly loading = signal(false);
-  protected readonly status = signal<InstanceStatusFilter>('active');
-  protected readonly search = signal('');
-  protected readonly mine = signal(false);
   protected readonly starting = signal(false);
+  private readonly departments = signal<LookupItem[]>([]);
+
+  // What the caption shows; Apply (or a select's change) copies it into `applied`.
+  protected search = '';
+  protected status: InstanceStatusFilter = 'active';
+  protected priority: InstancePriority | null = null;
+  protected departmentCode: string | null = null;
+  protected startedFrom: Date | null = null;
+  protected startedTo: Date | null = null;
+  protected mine = false;
+  protected readonly orgFilter = signal<OrgLocation>({ ...EMPTY_LOCATION });
+  protected readonly orgFilterVisible = signal(false);
+  private readonly applied = signal<InstanceFilter>({ status: 'active' });
+
+  protected readonly detailVisible = signal(false);
+  protected readonly detailId = signal<string | null>(null);
+  protected readonly detailReference = signal<string | null>(null);
+  protected readonly detailOpenForm = signal<'fill' | 'preview' | null>(null);
+  protected readonly editVisible = signal(false);
+  protected readonly cancelVisible = signal(false);
+  protected readonly assignVisible = signal(false);
+  protected readonly target = signal<GridRow | null>(null);
+
+  protected menuItems: MenuItem[] = [];
+  protected contextRow: GridRow | null = null;
+  private readonly rowMenu = viewChild<Menu>('rowMenu');
+
+  protected readonly canManage = computed(() => mayDo(this.store, PERMISSIONS.manageInstances));
+  protected readonly canAssign = computed(() => mayDo(this.store, PERMISSIONS.assignTasks));
 
   protected readonly selected = computed(() => {
     const list = this.workflows();
@@ -257,28 +192,69 @@ export class TasksPageComponent implements OnInit {
     return list.find((w) => w.id === this.workflowId()) ?? list[0]!;
   });
 
-  protected readonly needsMe = needsMe;
-  protected readonly currentStepName = currentStepName;
-  protected readonly locationText = locationText;
+  protected readonly orgBadge = computed(() => narrowestCode(this.orgFilter()));
 
-  private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  protected readonly statusOptions = computed(() => [
+    { label: this.t('Active', 'النشطة'), value: 'active' },
+    { label: this.t('Completed', 'المكتملة'), value: 'completed' },
+    { label: this.t('Cancelled or failed', 'الملغاة أو الفاشلة'), value: 'closed' },
+    { label: this.t('All', 'الكل'), value: 'all' },
+  ]);
+
+  protected readonly priorityOptions = computed(() =>
+    PRIORITIES.map((p) => ({ label: this.t(p.en, p.ar), value: p.value })),
+  );
+
+  protected readonly departmentOptions = computed(() =>
+    this.departments().map((d) => ({
+      label: `${d.code} — ${this.locale.name(d.nameEn, d.nameAr)}`,
+      value: d.code,
+    })),
+  );
+
+  private readonly departmentNames = computed(
+    () => new Map(this.departments().map((d) => [d.code, this.locale.name(d.nameEn, d.nameAr)])),
+  );
+
+  protected readonly gridRows = computed<GridRow[]>(() => {
+    const lang = this.locale.locale();
+    const names = this.departmentNames();
+    return this.rows().map((row) => {
+      const first = row.currentSteps[0];
+      const view = statusView(row.status, lang);
+      const priority = PRIORITIES.find((p) => p.value === row.priority) ?? PRIORITIES[1]!;
+      return {
+        row,
+        reference: row.reference || '#' + row.id.slice(0, 8),
+        statusLabel: view.label,
+        severity: statusSeverity(row.status),
+        priority: priority.value,
+        priorityLabel: lang === 'ar' ? priority.ar : priority.en,
+        prioritySeverity: priority.severity as TagSeverity,
+        department: row.departmentCode ? (names.get(row.departmentCode) ?? row.departmentCode) : '',
+        step: currentStepName(row) ?? '',
+        extraSteps: Math.max(0, row.currentSteps.length - 1),
+        holder: first ? stepHolder(first, lang) : '',
+        dueAt: first?.dueAt ?? null,
+        overdue: row.currentSteps.some((s) => s.overdue),
+        startedAt: row.startedAt,
+        startedBy: row.startedByName ?? '',
+        location: locationText(row.location),
+        needsMe: needsMe(row),
+        active: ACTIVE.includes(row.status),
+      };
+    });
+  });
+
   private loadToken = 0;
 
   constructor() {
-    // Reload whenever the tab or a filter changes; typing in the search box waits for a pause.
+    // Reload whenever the tab or the applied filters change.
     effect(() => {
       const workflow = this.selected();
-      const status = this.status();
-      const mine = this.mine();
-      const search = this.search();
+      const filter = this.applied();
       if (!workflow) return;
-      untracked(() => {
-        if (this.searchTimer) clearTimeout(this.searchTimer);
-        this.searchTimer = setTimeout(
-          () => this.load(workflow.id, status, search, mine),
-          search ? 300 : 0,
-        );
-      });
+      untracked(() => this.load(workflow.id, filter));
     });
   }
 
@@ -290,53 +266,206 @@ export class TasksPageComponent implements OnInit {
           apiErrorMessage(e, this.t('Workflows could not be loaded.', 'تعذر تحميل مسارات العمل.')),
         ),
     });
+    this.lookups.listAll('Department', { isActive: true }).subscribe({
+      next: (items) => this.departments.set(items),
+      error: () => this.departments.set([]),
+    });
   }
 
   protected t(en: string, ar: string): string {
     return this.locale.t(en, ar);
   }
 
-  protected label(status: string): string {
-    return statusView(status, this.locale.locale()).label;
-  }
-
-  protected tone(status: string): string {
-    return TONE_CLASSES[statusView(status, this.locale.locale()).tone];
-  }
-
-  protected holder(step: OperationsInstanceRow['currentSteps'][number]): string {
-    return stepHolder(step, this.locale.locale());
-  }
-
-  protected select(id: string): void {
+  protected select(id: string | number | undefined): void {
+    if (typeof id !== 'string' || !id || id === this.selected()?.id) return;
     this.router.navigate(['/tasks', id], { replaceUrl: true });
+  }
+
+  /** Copies what the caption shows into the query, which reloads the grid. */
+  protected applyFilters(): void {
+    const org = this.orgFilter();
+    this.applied.set({
+      status: this.status,
+      search: this.search,
+      mine: this.mine,
+      priority: this.priority,
+      departmentCode: this.departmentCode,
+      clusterCode: org.clusterCode,
+      cbuCode: org.cbuCode,
+      branchCode: org.branchCode,
+      operationAreaCode: org.operationAreaCode,
+      startedFrom: dayParam(this.startedFrom),
+      startedTo: dayParam(this.startedTo),
+    });
+  }
+
+  protected hasFilters(): boolean {
+    return (
+      this.status !== 'active' ||
+      !!this.search.trim() ||
+      this.mine ||
+      !!this.priority ||
+      !!this.departmentCode ||
+      !!this.startedFrom ||
+      !!this.startedTo ||
+      !!this.orgBadge()
+    );
+  }
+
+  protected clearFilters(): void {
+    this.search = '';
+    this.status = 'active';
+    this.priority = null;
+    this.departmentCode = null;
+    this.startedFrom = null;
+    this.startedTo = null;
+    this.mine = false;
+    this.orgFilter.set({ ...EMPTY_LOCATION });
+    this.applyFilters();
+  }
+
+  protected onOrgFilterApplied(location: OrgLocation): void {
+    this.orgFilter.set({ ...location });
+    this.applyFilters();
   }
 
   protected reload(): void {
     const workflow = this.selected();
-    if (workflow) this.load(workflow.id, this.status(), this.search(), this.mine());
+    if (workflow) this.load(workflow.id, this.applied());
   }
 
-  protected open(row: OperationsInstanceRow): void {
-    this.router.navigate(['/instances', row.id]);
+  protected toggleMenu(event: Event, item: GridRow): void {
+    this.menuItems = this.buildMenu(item);
+    this.rowMenu()?.toggle(event);
+  }
+
+  protected onContextMenu(event: { data?: GridRow }): void {
+    if (event.data) this.menuItems = this.buildMenu(event.data);
+  }
+
+  /** The row's actions, shown when they apply and the account may take them. */
+  protected buildMenu(item: GridRow): MenuItem[] {
+    const step = item.row.currentSteps[0];
+    const formStep = item.row.currentSteps.find((s) => s.hasForm);
+    const canFill = !!item.row.currentSteps.find(
+      (s) => s.hasForm && (s.claimedByMe || (s.eligible && s.status === 'Pending')),
+    );
+    const editable = this.canManage() && item.active;
+    const assignable = this.canAssign() && item.active && !!step;
+    return [
+      {
+        label: this.t('View details', 'عرض التفاصيل'),
+        icon: 'pi pi-eye',
+        command: () => this.openDetail(item),
+      },
+      {
+        label: this.t('Open full page', 'فتح في صفحة كاملة'),
+        icon: 'pi pi-external-link',
+        command: () => this.router.navigate(['/instances', item.row.id]),
+      },
+      {
+        label: this.t('Copy reference', 'نسخ المرجع'),
+        icon: 'pi pi-copy',
+        command: () => this.copyReference(item),
+      },
+      { separator: true },
+      {
+        label: this.t('Fill form', 'تعبئة النموذج'),
+        icon: 'pi pi-pencil',
+        visible: !!formStep,
+        disabled: !canFill,
+        command: () => this.openDetail(item, 'fill'),
+      },
+      {
+        label: this.t('Preview form', 'معاينة النموذج'),
+        icon: 'pi pi-file',
+        visible: !!formStep,
+        command: () => this.openDetail(item, 'preview'),
+      },
+      {
+        label: this.t('Edit request', 'تعديل الطلب'),
+        icon: 'pi pi-map-marker',
+        visible: this.canManage(),
+        disabled: !editable,
+        command: () => this.openRowDialog(item, 'edit'),
+      },
+      { separator: true, visible: this.canAssign() },
+      {
+        label: this.t('Assign to team', 'إسناد إلى فريق'),
+        icon: 'pi pi-users',
+        visible: this.canAssign() && !step?.assignedTeamId,
+        disabled: !assignable,
+        command: () => this.openRowDialog(item, 'assign'),
+      },
+      {
+        label: this.t('Return to pool', 'إعادة إلى المجموعة'),
+        icon: 'pi pi-replay',
+        visible: this.canAssign() && !!step?.assignedTeamId,
+        command: () => this.clearTeam(item),
+      },
+      { separator: true, visible: this.canManage() },
+      {
+        label: this.t('Cancel request', 'إلغاء الطلب'),
+        icon: 'pi pi-ban',
+        styleClass: 'text-red-600',
+        visible: this.canManage(),
+        disabled: !editable,
+        command: () => this.openRowDialog(item, 'cancel'),
+      },
+    ];
+  }
+
+  protected openDetail(item: GridRow, openForm: 'fill' | 'preview' | null = null): void {
+    this.detailId.set(item.row.id);
+    this.detailReference.set(item.reference);
+    this.detailOpenForm.set(openForm);
+    this.detailVisible.set(true);
   }
 
   protected started(instanceId: string): void {
     this.starting.set(false);
     this.toast.success(this.t('Instance started.', 'بدأت النسخة.'));
-    this.router.navigate(['/instances', instanceId]);
+    this.reload();
+    this.detailId.set(instanceId);
+    this.detailReference.set(null);
+    this.detailOpenForm.set(null);
+    this.detailVisible.set(true);
   }
 
-  private load(
-    definitionId: string,
-    status: InstanceStatusFilter,
-    search: string,
-    mine: boolean,
-  ): void {
+  protected changedFromRow(message: string): void {
+    this.toast.success(message);
+    this.reload();
+  }
+
+  private openRowDialog(item: GridRow, dialog: 'edit' | 'cancel' | 'assign'): void {
+    this.target.set(item);
+    if (dialog === 'edit') this.editVisible.set(true);
+    else if (dialog === 'cancel') this.cancelVisible.set(true);
+    else this.assignVisible.set(true);
+  }
+
+  private copyReference(item: GridRow): void {
+    if (this.clipboard.copy(item.reference))
+      this.toast.success(this.t('Reference copied.', 'تم نسخ المرجع.'));
+  }
+
+  private clearTeam(item: GridRow): void {
+    const step = item.row.currentSteps.find((s) => s.assignedTeamId);
+    if (!step) return;
+    this.api.clearTeam(step.workItemId, newRequestId()).subscribe({
+      next: () => this.changedFromRow(this.t('Returned to its pool.', 'أعيدت إلى مجموعتها.')),
+      error: (e) =>
+        this.toast.error(
+          apiErrorMessage(e, this.t('The task could not be returned.', 'تعذرت إعادة المهمة.')),
+        ),
+    });
+  }
+
+  private load(definitionId: string, filter: InstanceFilter): void {
     const token = ++this.loadToken;
     this.loading.set(true);
     this.rowsError.set('');
-    this.api.instances(definitionId, { status, search, mine }).subscribe({
+    this.api.instances(definitionId, filter).subscribe({
       next: (rows) => {
         if (token !== this.loadToken) return;
         this.rows.set(rows);
@@ -345,6 +474,7 @@ export class TasksPageComponent implements OnInit {
       error: (e) => {
         if (token !== this.loadToken) return;
         this.loading.set(false);
+        this.rows.set([]);
         this.rowsError.set(
           apiErrorMessage(e, this.t('Instances could not be loaded.', 'تعذر تحميل النسخ.')),
         );

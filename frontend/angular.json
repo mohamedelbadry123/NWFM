@@ -142,6 +142,21 @@
               {
                 "glob": "**/*",
                 "input": "projects/operations-web/public"
+              },
+              {
+                "glob": "**/*",
+                "input": "public/assets/fonts",
+                "output": "assets/fonts"
+              },
+              {
+                "glob": "*.json",
+                "input": "public/assets/i18n",
+                "output": "assets/i18n"
+              },
+              {
+                "glob": "*.json",
+                "input": "public/config",
+                "output": "config"
               }
             ],
             "styles": ["projects/operations-web/src/styles.css"],
@@ -157,8 +172,8 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "8kB",
-                  "maximumError": "16kB"
+                  "maximumWarning": "20kB",
+                  "maximumError": "32kB"
                 }
               ],
               "outputHashing": "all"

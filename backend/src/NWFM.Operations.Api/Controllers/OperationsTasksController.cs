@@ -12,6 +12,8 @@ public sealed record OperationsTaskAction(Guid RequestId, string Action, string?
 
 public sealed record OperationsTaskComment(Guid RequestId, string Comment);
 
+public sealed record OperationsTeamAssignment(Guid RequestId, Guid TeamId, string? Comment = null);
+
 /// <summary>
 /// Task actions run through the workspace runtime, which checks the operator's real group or role
 /// membership, coverage, task state and the request ID's idempotency under the instance lock.
@@ -19,8 +21,36 @@ public sealed record OperationsTaskComment(Guid RequestId, string Comment);
 [ApiController]
 [Route("api/operations/tasks")]
 [Authorize(Policy = NwfmPolicies.ClaimTasks)]
-public sealed class OperationsTasksController(IWorkflowWorkspace workspace) : OperationsControllerBase
+public sealed class OperationsTasksController(IWorkflowWorkspace workspace, IWorkflowOperationsBoard board) : OperationsControllerBase
 {
+    /// <summary>Field teams that may hold this task: their territory covers the request and the step, and overlaps yours.</summary>
+    [HttpGet("{workItemId:guid}/eligible-teams")]
+    [Authorize(Policy = NwfmPolicies.AssignTasks)]
+    [ProducesResponseType(typeof(IReadOnlyList<OperationsEligibleTeam>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> EligibleTeams(Guid workItemId, CancellationToken ct)
+    {
+        var result = await board.EligibleTeamsAsync(workItemId, ct);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
+    }
+
+    /// <summary>Hands the task to a field team; only that team's users can then take it.</summary>
+    [HttpPost("{workItemId:guid}/team")]
+    [Authorize(Policy = NwfmPolicies.AssignTasks)]
+    public async Task<IActionResult> AssignTeam(Guid workItemId, OperationsTeamAssignment input, CancellationToken ct)
+    {
+        var result = await board.AssignTeamAsync(workItemId, input.RequestId, input.TeamId, input.Comment, ActorId, ct);
+        return result.IsSuccess ? NoContent() : Failure(result.Error);
+    }
+
+    /// <summary>Returns the task from its team to the configured roles or group.</summary>
+    [HttpDelete("{workItemId:guid}/team")]
+    [Authorize(Policy = NwfmPolicies.AssignTasks)]
+    public async Task<IActionResult> ClearTeam(Guid workItemId, [FromQuery] Guid requestId, CancellationToken ct)
+    {
+        var result = await board.ClearTeamAsync(workItemId, requestId, ActorId, ct);
+        return result.IsSuccess ? NoContent() : Failure(result.Error);
+    }
+
     [HttpPost("{workItemId:guid}/actions")]
     public async Task<IActionResult> Act(Guid workItemId, OperationsTaskAction input, CancellationToken ct)
     {

@@ -324,7 +324,7 @@ public sealed class AuthDatabaseInitializer
             [
                 NwfmPolicies.ViewWorkflows, NwfmPolicies.StartWorkflows, NwfmPolicies.ClaimTasks,
                 NwfmPolicies.ManageDefinitions, NwfmPolicies.ManageBindings, NwfmPolicies.ManageCalendars,
-                NwfmPolicies.ManageSlaPolicies, NwfmPolicies.ViewInstances, NwfmPolicies.ManageIncidents,
+                NwfmPolicies.ManageSlaPolicies, NwfmPolicies.ViewInstances, NwfmPolicies.ManageInstances, NwfmPolicies.ManageIncidents,
                 NwfmPolicies.ManageDeadLetters, NwfmPolicies.ManageParticipants, NwfmPolicies.ManageGroups,
                 NwfmPolicies.ViewWorkload, NwfmPolicies.ManageLookups,
                 NwfmPolicies.ViewForms, NwfmPolicies.ManageForms, NwfmPolicies.SubmitForms,
@@ -337,7 +337,7 @@ public sealed class AuthDatabaseInitializer
             [Roles.Supervisor] =
             [
                 NwfmPolicies.ViewWorkflows, NwfmPolicies.StartWorkflows, NwfmPolicies.ClaimTasks,
-                NwfmPolicies.ViewInstances, NwfmPolicies.ManageIncidents,
+                NwfmPolicies.ViewInstances, NwfmPolicies.ManageInstances, NwfmPolicies.ManageIncidents,
                 NwfmPolicies.ViewWorkload,
                 NwfmPolicies.ViewForms, NwfmPolicies.SubmitForms, NwfmPolicies.ViewSubmissions,
                 NwfmPolicies.ViewTasks, NwfmPolicies.AssignTasks, NwfmPolicies.ReviewTasks,
@@ -384,6 +384,7 @@ public sealed class AuthDatabaseInitializer
         (NwfmPolicies.ManageCalendars, "Workflow", "Manage calendars", "إدارة التقويم"),
         (NwfmPolicies.ManageSlaPolicies, "Workflow", "Manage SLA policies", "إدارة سياسات الخدمة"),
         (NwfmPolicies.ViewInstances, "Workflow", "View instances", "عرض التنفيذ"),
+        (NwfmPolicies.ManageInstances, "Workflow", "Edit and cancel requests", "تعديل الطلبات وإلغاؤها"),
         (NwfmPolicies.ManageIncidents, "Workflow", "Manage incidents", "إدارة الحوادث"),
         (NwfmPolicies.ManageDeadLetters, "Workflow", "Manage dead letters", "إدارة الرسائل المتعثرة"),
         (NwfmPolicies.ManageParticipants, "Workflow", "Manage participants", "إدارة المشاركين"),

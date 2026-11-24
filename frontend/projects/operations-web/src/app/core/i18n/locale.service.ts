@@ -1,4 +1,5 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { LocaleService as SharedLocaleService } from '@nwfm/core/i18n/locale.service';
 
 export type Locale = 'en' | 'ar';
 
@@ -18,6 +19,8 @@ function stored(): Locale {
  */
 @Injectable({ providedIn: 'root' })
 export class LocaleService {
+  /** The management app's locale, which the shared form, map and org components read. */
+  private readonly shared = inject(SharedLocaleService);
   private readonly _locale = signal<Locale>(stored());
 
   readonly locale = this._locale.asReadonly();
@@ -42,6 +45,7 @@ export class LocaleService {
 
   private apply(lang: Locale): void {
     this._locale.set(lang);
+    this.shared.setLocale(lang);
     try {
       localStorage.setItem(LOCALE_KEY, lang);
     } catch {

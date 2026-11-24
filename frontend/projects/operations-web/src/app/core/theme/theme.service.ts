@@ -31,5 +31,8 @@ export class ThemeService {
       /* storage unavailable */
     }
     document.documentElement.classList.toggle('dark', dark);
+    // The --app-* surface tokens shared with the management app switch on this attribute.
+    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
   }
 }

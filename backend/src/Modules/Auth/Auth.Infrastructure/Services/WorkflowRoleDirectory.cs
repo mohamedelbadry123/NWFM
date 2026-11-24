@@ -41,6 +41,27 @@ internal sealed class WorkflowRoleDirectory(AuthDbContext db, IOrgScopeProvider?
                       select role.Id).Distinct().ToListAsync(ct);
     }
 
+    public async Task<Guid?> GetTeamIdForUserAsync(Guid userId, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId && u.TeamId != null && (!u.LockoutEnabled || u.LockoutEnd == null || u.LockoutEnd <= now)
+                && db.Teams.Any(t => t.Id == u.TeamId && t.IsActive))
+            .Select(u => u.TeamId)
+            .SingleOrDefaultAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<WorkflowTeamMember>> GetTeamMembersAsync(Guid teamId, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!await db.Teams.AnyAsync(t => t.Id == teamId && t.IsActive, ct)) return [];
+        return await db.Users.AsNoTracking()
+            .Where(u => u.TeamId == teamId && (!u.LockoutEnabled || u.LockoutEnd == null || u.LockoutEnd <= now))
+            .OrderBy(u => u.UserName)
+            .Select(u => new WorkflowTeamMember(u.Id, u.UserName ?? u.Email ?? u.Id.ToString()))
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<Guid>> GetUserIdsForRolesAsync(IReadOnlyCollection<Guid> roleIds, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;

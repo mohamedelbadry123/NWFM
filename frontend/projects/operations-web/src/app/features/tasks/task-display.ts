@@ -1,20 +1,23 @@
 import type {
   OperationsCurrentStep,
-  TaskField,
   OperationsInstanceRow,
   OrgLocation,
+  TaskOutcome,
   WorkspaceExecution,
 } from '@ops/core/api/operations.models';
 
 export type Tone = 'blue' | 'green' | 'amber' | 'red' | 'slate' | 'violet';
 
-export const TONE_CLASSES: Record<Tone, string> = {
-  blue: 'bg-primary-50 text-primary-700 dark:bg-primary-900/40 dark:text-primary-200',
-  green: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200',
-  amber: 'bg-amber-50 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
-  red: 'bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-200',
-  slate: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  violet: 'bg-violet-50 text-violet-700 dark:bg-violet-900/40 dark:text-violet-200',
+/** PrimeNG tag severities, as the management app colours its status tags. */
+export type TagSeverity = 'success' | 'info' | 'warn' | 'danger' | 'secondary' | 'contrast';
+
+const TONE_SEVERITY: Record<Tone, TagSeverity> = {
+  blue: 'info',
+  green: 'success',
+  amber: 'warn',
+  red: 'danger',
+  slate: 'secondary',
+  violet: 'contrast',
 };
 
 const STATUS: Record<string, { en: string; ar: string; tone: Tone }> = {
@@ -38,10 +41,16 @@ export function statusView(status: string, lang: 'en' | 'ar'): { label: string; 
     : { label: status, tone: 'slate' };
 }
 
+/** The p-tag severity for a status, from the same tone as its label. */
+export function statusSeverity(status: string): TagSeverity {
+  return TONE_SEVERITY[STATUS[status]?.tone ?? 'slate'];
+}
+
 /** Who a step waits on: the person holding it, else the group or roles it is offered to. */
 export function stepHolder(step: OperationsCurrentStep, lang: 'en' | 'ar'): string {
   if (step.claimedByMe) return lang === 'ar' ? 'أنت' : 'You';
   if (step.claimedByName) return step.claimedByName;
+  if (step.assignedTeamName) return step.assignedTeamName;
   if (step.assignedGroup) return step.assignedGroup;
   return lang === 'ar' ? 'غير محدد' : 'Unassigned';
 }
@@ -111,6 +120,9 @@ const HISTORY: Record<string, { en: string; ar: string }> = {
   IntegrationCompleted: { en: 'Integration completed', ar: 'اكتمل التكامل' },
   IntegrationFailed: { en: 'Integration failed', ar: 'فشل التكامل' },
   TimerFired: { en: 'Timer elapsed', ar: 'انتهى المؤقت' },
+  InstanceUpdated: { en: 'Request details changed', ar: 'تم تعديل بيانات الطلب' },
+  WorkItemAssignedToTeam: { en: 'Assigned to a team', ar: 'أُسندت إلى فريق' },
+  WorkItemTeamCleared: { en: 'Returned to its pool', ar: 'أعيدت إلى مجموعتها' },
 };
 
 /** Events an operator follows; engine bookkeeping (transitions, variables, notifications) is hidden by default. */
@@ -132,6 +144,8 @@ export function historyDetail(payloadJson: string | null): string | null {
     const payload = JSON.parse(payloadJson) as Record<string, unknown>;
     const parts = [
       payload['outcome'] ?? payload['action'] ?? payload['outcomeKey'],
+      payload['teamName'],
+      payload['reason'],
       payload['comment'],
     ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
     return parts.length ? parts.join(' — ') : null;
@@ -145,61 +159,73 @@ export function newRequestId(): string {
   return crypto.randomUUID();
 }
 
-/** Form Engine element types the operations app fills in itself, and the input each maps to. */
-const FORM_TYPES: Record<string, TaskField['type']> = {
-  text: 'text',
-  barcode: 'text',
-  memo: 'textarea',
-  numeric: 'number',
-  date: 'date',
-  yes_no: 'yesno',
-  single_choice: 'select',
-};
-
 /**
- * The fields of a step's Form Engine form, when every one is a simple type this app can fill.
- * Null when the schema is missing, unreadable or uses something richer (photos, signatures,
- * repeating sections), so the step falls back to the management application.
+ * The outcome a form's single Submit sends: the step's default, else its first active outcome that is
+ * not a rejection, else its first active one. The form's own routing then decides where the answers go.
  */
-export function formSchemaFields(schemaJson: string | null): TaskField[] | null {
-  if (!schemaJson) return null;
+export function submitOutcome(outcomes: TaskOutcome[] | null | undefined): TaskOutcome | null {
+  const active = (outcomes ?? [])
+    .filter((o) => o.isActive)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  return (
+    active.find((o) => o.isDefault) ??
+    active.find((o) => !/reject|return|decline|cancel/i.test(o.outcomeKey)) ??
+    active[0] ??
+    null
+  );
+}
+
+/** A form answer as one line of text, for the earlier-steps summary. Media and maps say what they are. */
+export function answerText(value: unknown, lang: 'en' | 'ar'): string {
+  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? t('Yes', 'نعم') : t('No', 'لا');
+  if (value === 'yes' || value === 'no') return value === 'yes' ? t('Yes', 'نعم') : t('No', 'لا');
+  if (Array.isArray(value)) {
+    if (value.length && typeof value[0] === 'object' && value[0] && 'fileId' in value[0])
+      return t(`${value.length} file(s)`, `${value.length} ملف`);
+    return value.map((v) => answerText(v, lang)).join(', ');
+  }
+  if (typeof value === 'object') {
+    const point = value as { lat?: unknown; lng?: unknown; address?: unknown };
+    if (typeof point.lat === 'number' && typeof point.lng === 'number')
+      return typeof point.address === 'string' && point.address
+        ? point.address
+        : `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
+/** The answerable fields of a Form Engine schema, in order, with their labels (sections flattened). */
+export function schemaFields(
+  schemaJson: string | null | undefined,
+): { key: string; labelEn: string; labelAr: string; type: string }[] {
+  if (!schemaJson) return [];
   let schema: { elements?: unknown };
   try {
     schema = JSON.parse(schemaJson) as { elements?: unknown };
   } catch {
-    return null;
+    return [];
   }
-  const fields: TaskField[] = [];
-  const visit = (elements: unknown): boolean => {
-    if (!Array.isArray(elements)) return true;
+  const fields: { key: string; labelEn: string; labelAr: string; type: string }[] = [];
+  const visit = (elements: unknown) => {
+    if (!Array.isArray(elements)) return;
     for (const raw of elements as Record<string, unknown>[]) {
       if (raw['type'] === 'section') {
-        if (!visit(raw['elements'])) return false;
+        visit(raw['elements']);
         continue;
       }
-      const type = FORM_TYPES[String(raw['type'])];
       const key = raw['data_name'];
-      if (!type || typeof key !== 'string' || !key) return false;
-      const choices = Array.isArray(raw['choices'])
-        ? (raw['choices'] as Record<string, unknown>[])
-            .filter((c) => typeof c['value'] === 'string' && c['value'])
-            .map((c) => ({
-              value: c['value'] as string,
-              labelEn: String(c['label_en'] ?? c['value']),
-              labelAr: String(c['label_ar'] ?? c['label_en'] ?? c['value']),
-            }))
-        : undefined;
+      if (typeof key !== 'string' || !key) continue;
       fields.push({
         key,
         labelEn: String(raw['label_en'] ?? key),
         labelAr: String(raw['label_ar'] ?? raw['label_en'] ?? key),
-        type,
-        required: raw['required'] === true,
-        options: choices?.map((c) => c.value) ?? null,
-        choices,
+        type: String(raw['type'] ?? ''),
       });
     }
-    return true;
   };
-  return visit(schema.elements) ? fields : null;
+  visit(schema.elements);
+  return fields;
 }

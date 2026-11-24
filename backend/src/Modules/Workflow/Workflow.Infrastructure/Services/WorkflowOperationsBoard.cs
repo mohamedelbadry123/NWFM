@@ -1,9 +1,12 @@
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using NWFM.Shared.Abstractions;
 using NWFM.Shared.Integration.Organization;
+using NWFM.Shared.Integration.Workflow;
 using NWFM.Shared.Organization;
 using NWFM.Shared.Results;
 using Workflow.Application.Abstractions;
+using Workflow.Application.Integrations;
 using Workflow.Application.Workspace;
 using Workflow.Domain.Entities;
 using Workflow.Domain.Enums;
@@ -16,9 +19,9 @@ namespace Workflow.Infrastructure.Services;
 /// Read model for the operations application. It answers "what is waiting, where, and for whom" over
 /// the same persisted runtime the workspace drives, narrowed by the same coverage rule.
 /// </summary>
-internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTenant tenant, IOrgScopeProvider scopes,
-    IWorkflowWorkspace workspace, IWorkflowAssignmentGroupRepository groupRepository,
-    IWorkflowRoleAssignments? roleAssignments = null) : IWorkflowOperationsBoard
+internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTenant tenant, IOrgScopeProvider scopes,
+    IWorkflowWorkspace workspace, IWorkflowAssignmentGroupRepository groupRepository, IOrgDirectory directory, ISender sender,
+    IWorkflowRoleAssignments? roleAssignments = null, IWorkflowRoleDirectory? roleDirectory = null) : IWorkflowOperationsBoard
 {
     /// <summary>The engine's own nesting limit; deeper trees are rejected at publication.</summary>
     private const int MaxDepth = 16;
@@ -49,7 +52,8 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
         var open = await (from w in db.WorkItems.AsNoTracking()
                           join i in visible on w.WorkflowInstanceId equals i.Id
                           where w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed
-                          select new { w.Id, w.AssignmentGroupId, w.Status, w.ClaimedByUserId, w.DueAt }).ToListAsync(ct);
+                          select new { w.Id, w.AssignmentGroupId, w.AssignedTeamId, w.Status, w.ClaimedByUserId, w.DueAt }).ToListAsync(ct);
+        var myTeam = await MyTeamAsync(actor, ct);
         var myGroups = (await groupRepository.GetGroupIdsForUserAsync(actor, tenant.OrganizationId, ct)).ToHashSet();
         var byRole = roleAssignments is null ? [] :
             (await roleAssignments.AvailableAsync(tenant.OrganizationId, actor, false, ct)).Select(w => w.Id).ToHashSet();
@@ -64,7 +68,9 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
             counts.Where(c => c.Status == WorkflowInstanceStatus.Completed).Sum(c => c.Count),
             startedByMe,
             open.Count,
-            open.Count(w => w.Status == WorkItemStatus.Pending && (myGroups.Contains(w.AssignmentGroupId) || byRole.Contains(w.Id))),
+            open.Count(w => w.Status == WorkItemStatus.Pending && (w.AssignedTeamId is Guid team
+                ? team == myTeam
+                : myGroups.Contains(w.AssignmentGroupId) || byRole.Contains(w.Id))),
             open.Count(w => w.Status == WorkItemStatus.Claimed && w.ClaimedByUserId == actor),
             open.Count(w => w.DueAt < now),
             workflows);
@@ -90,6 +96,7 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
             var search = query.Search.Trim();
             roots = roots.Where(i => i.CorrelationId != null && i.CorrelationId.Contains(search));
         }
+        roots = Filter(roots, query);
         var rootRows = await roots.OrderByDescending(i => i.StartedAt).Take(Math.Clamp(query.Take, 1, MaxRows)).ToListAsync(ct);
         if (rootRows.Count == 0) return [];
 
@@ -106,7 +113,7 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
             root.StartedAt, root.CompletedAt, root.StartedByUserId,
             root.StartedByUserId is Guid starter ? starters.GetValueOrDefault(starter) : null, root.Location,
             active.Where(a => rootOf[a.WorkflowInstanceId] == root.Id).OrderBy(a => a.StartedAt).Select(a => a.Name).Distinct().ToList(),
-            steps.Where(s => rootOf[s.InstanceId] == root.Id).ToList())).ToList();
+            steps.Where(s => rootOf[s.InstanceId] == root.Id).ToList(), root.Priority, root.DepartmentCode, root.DueAt)).ToList();
         return query.OnlyMine
             ? rows.Where(r => r.CurrentSteps.Any(s => s.ClaimedByMe || s.Eligible && s.Status == nameof(WorkItemStatus.Pending))).ToList()
             : rows;
@@ -141,11 +148,17 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
             .Select(c => new { c.WorkItemId, c.CandidateType, c.ReferenceId, c.ReferenceKey, c.DisplayName }).ToListAsync(ct);
         var roleNames = roleAssignments is null ? new Dictionary<Guid, string>() : await roleAssignments.NamesAsync(itemIds, ct);
         var claimers = await NamesAsync(items.Where(i => i.Item.ClaimedByUserId != null).Select(i => i.Item.ClaimedByUserId!.Value), ct);
+        var teams = await TeamNamesAsync(items.Select(i => i.Item.AssignedTeamId), ct);
+        var teamMembers = new Dictionary<Guid, IReadOnlyList<WorkflowTeamMember>>();
+        if (roleDirectory is not null)
+            foreach (var team in teams.Keys) teamMembers[team] = await roleDirectory.GetTeamMembersAsync(team, ct);
 
         return Result.Success<IReadOnlyList<OperationsTaskAudience>>(items.Select(row =>
         {
             var item = row.Item;
-            var people = item.AssignmentGroupId != Guid.Empty
+            var people = item.AssignedTeamId is Guid heldBy
+                ? teamMembers.GetValueOrDefault(heldBy, []).Select(m => new OperationsCandidate(m.UserId, m.Name, "Team")).ToList()
+                : item.AssignmentGroupId != Guid.Empty
                 ? members.Where(m => m.AssignmentGroupId == item.AssignmentGroupId)
                     .Select(m => new OperationsCandidate(m.UserId, m.DisplayName, "Group")).ToList()
                 : candidates.Where(c => c.WorkItemId == item.Id)
@@ -153,7 +166,8 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
                         c.DisplayName ?? c.ReferenceKey ?? c.CandidateType.ToString(), c.CandidateType.ToString())).ToList();
             return new OperationsTaskAudience(item.Id, item.WorkflowInstanceId, row.Name, item.Status.ToString(),
                 AssignedTo(item, groupNames, roleNames), item.ClaimedByUserId,
-                item.ClaimedByUserId is Guid claimer ? claimers.GetValueOrDefault(claimer) : null, people);
+                item.ClaimedByUserId is Guid claimer ? claimers.GetValueOrDefault(claimer) : null, people,
+                item.AssignedTeamId, item.AssignedTeamId is Guid t ? teams.GetValueOrDefault(t) : null);
         }).ToList());
     }
 
@@ -161,6 +175,12 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
     {
         var instance = await db.WorkflowInstances.AsNoTracking().FirstOrDefaultAsync(i => i.Id == instanceId, ct);
         return instance is not null && WorkflowScopeFilter.Allows(instance, await ScopeAsync(ct));
+    }
+
+    public async Task<bool> CanViewWorkItemAsync(Guid workItemId, CancellationToken ct)
+    {
+        var instanceId = await db.WorkItems.AsNoTracking().Where(w => w.Id == workItemId).Select(w => (Guid?)w.WorkflowInstanceId).FirstOrDefaultAsync(ct);
+        return instanceId is Guid id && await CanViewAsync(id, ct);
     }
 
     /// <summary>Every instance in the given trees, mapped to the root it belongs to.</summary>
@@ -187,8 +207,17 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
                            where ids.Contains(w.WorkflowInstanceId) && (w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed)
                            join a in db.ActivityInstances on w.ActivityInstanceId equals a.Id
                            orderby w.CreatedAt
-                           select new { Item = w, a.Name, a.Phase }).ToListAsync(ct);
+                           join i in db.WorkflowInstances on w.WorkflowInstanceId equals i.Id
+                           select new { Item = w, a.Name, a.Phase, a.ActivityNodeKey, i.PinnedWorkflowVersionId }).ToListAsync(ct);
         if (items.Count == 0) return [];
+        var versionIds = items.Select(i => i.PinnedWorkflowVersionId).Distinct().ToList();
+        var nodeKeys = items.Select(i => i.ActivityNodeKey).Distinct().ToList();
+        var withForm = (await db.ActivityDefinitions.AsNoTracking()
+                .Where(d => versionIds.Contains(d.WorkflowVersionId) && nodeKeys.Contains(d.NodeKey))
+                .Select(d => new { d.WorkflowVersionId, d.NodeKey, d.ConfigurationJson }).ToListAsync(ct))
+            .Where(d => HasForm(d.ConfigurationJson)).Select(d => (d.WorkflowVersionId, d.NodeKey)).ToHashSet();
+        var teams = await TeamNamesAsync(items.Select(i => i.Item.AssignedTeamId), ct);
+        var myTeam = await MyTeamAsync(actor, ct);
 
         var groupIds = items.Select(i => i.Item.AssignmentGroupId).Where(g => g != Guid.Empty).Distinct().ToList();
         var groupNames = await db.AssignmentGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
@@ -201,19 +230,77 @@ internal sealed class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTena
         foreach (var row in items)
         {
             var item = row.Item;
-            var eligible = item.AssignmentGroupId != Guid.Empty
-                ? myGroups.Contains(item.AssignmentGroupId)
-                : roleAssignments is not null && await roleAssignments.CanAccessAsync(item, actor, ct);
+            var eligible = item.AssignedTeamId is Guid team
+                ? team == myTeam
+                : item.AssignmentGroupId != Guid.Empty
+                    ? myGroups.Contains(item.AssignmentGroupId)
+                    : roleAssignments is not null && await roleAssignments.CanAccessAsync(item, actor, ct);
             steps.Add(new OperationsCurrentStep(item.Id, item.WorkflowInstanceId, row.Name, row.Phase, item.Status.ToString(),
                 AssignedTo(item, groupNames, roleNames), item.ClaimedByUserId,
                 item.ClaimedByUserId is Guid claimer ? claimers.GetValueOrDefault(claimer) : null,
-                item.DueAt, item.DueAt < now, item.ClaimedByUserId == actor, eligible));
+                item.DueAt, item.DueAt < now, item.ClaimedByUserId == actor, eligible,
+                item.AssignedTeamId, item.AssignedTeamId is Guid held ? teams.GetValueOrDefault(held) : null,
+                withForm.Contains((row.PinnedWorkflowVersionId, row.ActivityNodeKey))));
         }
         return steps;
     }
 
     private static string? AssignedTo(WorkItem item, IReadOnlyDictionary<Guid, string> groups, IReadOnlyDictionary<Guid, string> roles) =>
         item.AssignmentGroupId != Guid.Empty ? groups.GetValueOrDefault(item.AssignmentGroupId) : roles.GetValueOrDefault(item.Id);
+
+    private static bool HasForm(string? configurationJson)
+    {
+        if (string.IsNullOrWhiteSpace(configurationJson)) return false;
+        try
+        {
+            var config = IntegrationJson.Read<BusinessActivityConfiguration>(configurationJson);
+            return config.FormDefinitionId is not null || config.FormSteps.Count > 0;
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    private static IQueryable<WorkflowInstance> Filter(IQueryable<WorkflowInstance> roots, OperationsInstanceQuery query)
+    {
+        static string? Code(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (Code(query.Priority) is { } priority) { var level = priority.ToUpperInvariant(); roots = roots.Where(i => i.Priority == level); }
+        if (Code(query.DepartmentCode) is { } department) roots = roots.Where(i => i.DepartmentCode == department);
+        if (Code(query.ClusterCode) is { } cluster) roots = roots.Where(i => i.ClusterCode == cluster);
+        if (Code(query.CbuCode) is { } cbu) roots = roots.Where(i => i.CbuCode == cbu);
+        if (Code(query.BranchCode) is { } branch) roots = roots.Where(i => i.BranchCode == branch);
+        if (Code(query.OperationAreaCode) is { } area) roots = roots.Where(i => i.OperationAreaCode == area);
+        if (query.StartedFrom is { } from)
+        {
+            var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            roots = roots.Where(i => i.StartedAt >= start);
+        }
+        if (query.StartedTo is { } to)
+        {
+            var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            roots = roots.Where(i => i.StartedAt < end);
+        }
+        return roots;
+    }
+
+    private Guid? _myTeam;
+    private bool _myTeamRead;
+
+    /// <summary>The caller's field team, read once per request.</summary>
+    private async Task<Guid?> MyTeamAsync(Guid actor, CancellationToken ct)
+    {
+        if (!_myTeamRead)
+        {
+            _myTeam = roleDirectory is null ? null : await roleDirectory.GetTeamIdForUserAsync(actor, ct);
+            _myTeamRead = true;
+        }
+        return _myTeam;
+    }
+
+    private async Task<Dictionary<Guid, string>> TeamNamesAsync(IEnumerable<Guid?> teamIds, CancellationToken ct)
+    {
+        var ids = teamIds.OfType<Guid>().Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return (await directory.GetTeamsAsync(ids, ct)).ToDictionary(t => t.Key, t => t.Value.Name);
+    }
 
     private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid> userIds, CancellationToken ct)
     {

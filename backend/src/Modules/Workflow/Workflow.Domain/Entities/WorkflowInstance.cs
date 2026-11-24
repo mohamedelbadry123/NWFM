@@ -74,6 +74,76 @@ public sealed class WorkflowInstance : Entity, ITenantAware
     }
     public void AttachParentActivity(Guid? activityInstanceId) => ParentActivityInstanceId = activityInstanceId;
 
+    public const int AddressMaxLength = 250;
+    public const int NotesMaxLength = 1000;
+    public const int ReferenceMaxLength = 256;
+    public static readonly string[] Priorities = ["LOW", "NORMAL", "HIGH", "URGENT"];
+
+    /// <summary>The point the work is about, as picked on the map. Null on instances started without one.</summary>
+    public decimal? Latitude { get; private set; }
+    public decimal? Longitude { get; private set; }
+    public string? Address { get; private set; }
+    /// <summary>The department the request is filed under (an org lookup code), when one was given.</summary>
+    public string? DepartmentCode { get; private set; }
+    /// <summary>One of <see cref="Priorities"/>; NORMAL unless the starter chose otherwise.</summary>
+    public string Priority { get; private set; } = "NORMAL";
+    /// <summary>The target date for the whole request, separate from each step's SLA.</summary>
+    public DateTime? DueAt { get; private set; }
+    public string? Notes { get; private set; }
+
+    /// <summary>
+    /// The request's main data: what it is about and where. Validated like a field task's location —
+    /// a point inside ±90/±180 that is not 0,0 — so a missing pin is never stored as the Gulf of Guinea.
+    /// </summary>
+    public void SetMainData(string? reference, decimal? latitude, decimal? longitude, string? address,
+        string? departmentCode, string? priority, DateTime? dueAt, string? notes, DateTime updatedAt)
+    {
+        var level = ValidateMainData(reference, latitude, longitude, address, departmentCode, priority, notes);
+        reference = Clean(reference);
+        address = Clean(address);
+        departmentCode = Clean(departmentCode);
+        notes = Clean(notes);
+        CorrelationId = reference;
+        Latitude = latitude is null ? null : Math.Round(latitude.Value, 6);
+        Longitude = longitude is null ? null : Math.Round(longitude.Value, 6);
+        Address = address;
+        DepartmentCode = departmentCode;
+        Priority = level;
+        DueAt = dueAt;
+        Notes = notes;
+        SetUpdated(updatedAt);
+    }
+
+    /// <summary>Checks main data without applying it; returns the normalized priority. Throws <see cref="DomainException"/>.</summary>
+    public static string ValidateMainData(string? reference, decimal? latitude, decimal? longitude, string? address,
+        string? departmentCode, string? priority, string? notes)
+    {
+        reference = Clean(reference);
+        address = Clean(address);
+        departmentCode = Clean(departmentCode);
+        notes = Clean(notes);
+        var level = string.IsNullOrWhiteSpace(priority) ? "NORMAL" : priority.Trim().ToUpperInvariant();
+        if (!Priorities.Contains(level)) throw new DomainException("Choose a priority of Low, Normal, High or Urgent.");
+        if (latitude is null != longitude is null) throw new DomainException("Give both latitude and longitude, or neither.");
+        if (latitude is { } lat && (lat < -90 || lat > 90)) throw new DomainException("Latitude must be between -90 and 90.");
+        if (longitude is { } lng && (lng < -180 || lng > 180)) throw new DomainException("Longitude must be between -180 and 180.");
+        if (latitude == 0 && longitude == 0) throw new DomainException("Pick the location on the map; 0, 0 is not a valid point.");
+        if (reference?.Length > ReferenceMaxLength) throw new DomainException($"The reference cannot exceed {ReferenceMaxLength} characters.");
+        if (address?.Length > AddressMaxLength) throw new DomainException($"The address cannot exceed {AddressMaxLength} characters.");
+        if (departmentCode?.Length > OrgCodeMaxLength) throw new DomainException($"The department code cannot exceed {OrgCodeMaxLength} characters.");
+        if (notes?.Length > NotesMaxLength) throw new DomainException($"Notes cannot exceed {NotesMaxLength} characters.");
+        return level;
+    }
+
+    /// <summary>Moves the request (and, through the caller, its children) to another place in the hierarchy.</summary>
+    public void MoveTo(OrgLocation location, DateTime updatedAt)
+    {
+        SetExecutionContext(location, IsDemo);
+        SetUpdated(updatedAt);
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     public byte[] RowVersion { get; private set; } = [];
 
     private WorkflowInstance() { }

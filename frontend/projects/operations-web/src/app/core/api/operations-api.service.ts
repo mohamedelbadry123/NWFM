@@ -4,8 +4,11 @@ import { Observable, map } from 'rxjs';
 import {
   ApiError,
   InstanceDetail,
-  InstanceStatusFilter,
+  InstanceFilter,
   LiveGraph,
+  MainDataFields,
+  OperationsEligibleTeam,
+  OperationsMainData,
   OperationsInstanceRow,
   OperationsSummary,
   OperationsTaskAudience,
@@ -26,16 +29,10 @@ export class OperationsApiService {
     return this.http.get<OperationsWorkflow[]>(`${this.base}/workflows`);
   }
 
-  instances(
-    definitionId: string,
-    filter: { status: InstanceStatusFilter; search?: string; mine?: boolean },
-  ): Observable<OperationsInstanceRow[]> {
-    let params = new HttpParams().set('status', filter.status);
-    if (filter.search?.trim()) params = params.set('search', filter.search.trim());
-    if (filter.mine) params = params.set('mine', 'true');
+  instances(definitionId: string, filter: InstanceFilter): Observable<OperationsInstanceRow[]> {
     return this.http.get<OperationsInstanceRow[]>(
       `${this.base}/workflows/${definitionId}/instances`,
-      { params },
+      { params: instanceParams(filter) },
     );
   }
 
@@ -43,16 +40,66 @@ export class OperationsApiService {
   start(
     definitionId: string,
     requestId: string,
-    reference: string | null,
     location: OrgLocation | null,
+    fields: MainDataFields,
   ): Observable<string> {
     return this.http
       .post<{ instanceId: string }>(`${this.base}/workflows/${definitionId}/instances`, {
         requestId,
-        reference: reference?.trim() || null,
         location,
+        ...cleanFields(fields),
       })
       .pipe(map((r) => r.instanceId));
+  }
+
+  mainData(id: string): Observable<OperationsMainData> {
+    return this.http.get<OperationsMainData>(`${this.base}/instances/${id}/main-data`);
+  }
+
+  /** Replaces every main-data field; the request ID makes a retried save a replay. */
+  updateMainData(
+    id: string,
+    requestId: string,
+    location: OrgLocation,
+    fields: MainDataFields,
+  ): Observable<void> {
+    return this.http.put<void>(`${this.base}/instances/${id}`, {
+      requestId,
+      location,
+      ...cleanFields(fields),
+    });
+  }
+
+  cancel(id: string, requestId: string, reason: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/instances/${id}/cancel`, {
+      requestId,
+      reason: reason.trim(),
+    });
+  }
+
+  eligibleTeams(workItemId: string): Observable<OperationsEligibleTeam[]> {
+    return this.http.get<OperationsEligibleTeam[]>(
+      `${this.base}/tasks/${workItemId}/eligible-teams`,
+    );
+  }
+
+  assignTeam(
+    workItemId: string,
+    requestId: string,
+    teamId: string,
+    comment: string | null,
+  ): Observable<void> {
+    return this.http.post<void>(`${this.base}/tasks/${workItemId}/team`, {
+      requestId,
+      teamId,
+      comment: comment?.trim() || null,
+    });
+  }
+
+  clearTeam(workItemId: string, requestId: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/tasks/${workItemId}/team`, {
+      params: new HttpParams().set('requestId', requestId),
+    });
   }
 
   instance(id: string): Observable<InstanceDetail> {
@@ -86,6 +133,37 @@ export class OperationsApiService {
       comment,
     });
   }
+}
+
+/** The query a workflow tab sends: only the filters in force. */
+export function instanceParams(filter: InstanceFilter): HttpParams {
+  let params = new HttpParams().set('status', filter.status);
+  const set = (key: string, value: string | null | undefined) => {
+    const text = value?.trim();
+    if (text) params = params.set(key, text);
+  };
+  set('search', filter.search);
+  if (filter.mine) params = params.set('mine', 'true');
+  set('priority', filter.priority);
+  set('departmentCode', filter.departmentCode);
+  set('clusterCode', filter.clusterCode);
+  set('cbuCode', filter.cbuCode);
+  set('branchCode', filter.branchCode);
+  set('operationAreaCode', filter.operationAreaCode);
+  set('startedFrom', filter.startedFrom);
+  set('startedTo', filter.startedTo);
+  return params;
+}
+
+function cleanFields(fields: MainDataFields): MainDataFields {
+  const text = (value: string | null) => value?.trim() || null;
+  return {
+    ...fields,
+    reference: text(fields.reference),
+    departmentCode: text(fields.departmentCode),
+    notes: text(fields.notes),
+    address: text(fields.address),
+  };
 }
 
 /** The server's message for a failed call, or the fallback when there is none to show. */

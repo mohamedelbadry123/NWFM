@@ -6,4 +6,5 @@ using NWFM.Shared.Results;
 public sealed record CancelWorkflowInstanceCommand(
     Guid InstanceId,
     Guid OrganizationId,
-    Guid ActorUserId) : IRequest<Result<bool>>;
+    Guid ActorUserId,
+    string? Reason = null) : IRequest<Result<bool>>;

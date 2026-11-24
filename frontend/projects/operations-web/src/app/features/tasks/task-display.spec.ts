@@ -11,6 +11,7 @@ import {
   locationText,
   needsMe,
   orderedExecutions,
+  statusSeverity,
   statusView,
   stepHolder,
 } from './task-display';
@@ -47,6 +48,9 @@ function row(steps: OperationsCurrentStep[], activeSteps: string[] = []): Operat
     location: { clusterCode: 'CC', cbuCode: 'R1', branchCode: null, operationAreaCode: null },
     activeSteps,
     currentSteps: steps,
+    priority: 'NORMAL',
+    departmentCode: null,
+    dueAt: null,
   };
 }
 
@@ -122,5 +126,13 @@ describe('task display', () => {
     );
     expect(historyDetail('not json')).toBeNull();
     expect(historyDetail(null)).toBeNull();
+  });
+
+  it('maps statuses to the tag severities the management app uses', () => {
+    expect(statusSeverity('Completed')).toBe('success');
+    expect(statusSeverity('Running')).toBe('info');
+    expect(statusSeverity('Pending')).toBe('warn');
+    expect(statusSeverity('Failed')).toBe('danger');
+    expect(statusSeverity('SomethingNew')).toBe('secondary');
   });
 });

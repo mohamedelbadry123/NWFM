@@ -65,7 +65,7 @@ const GATEWAYS = new Set([
         } @else {
           <span></span>
         }
-        <ul class="flex flex-wrap gap-3 text-xs font-medium text-slate-600 dark:text-slate-300">
+        <ul class="flex flex-wrap gap-3 text-xs font-medium text-[var(--p-text-muted-color)]">
           <li class="flex items-center gap-1.5">
             <span class="live-legend live-legend--completed"></span>{{ t('Completed', 'مكتملة') }}
           </li>
@@ -82,13 +82,15 @@ const GATEWAYS = new Set([
       </div>
 
       @if (isLoading()) {
-        <p class="py-16 text-center text-sm text-slate-500">{{ t('Loading…', 'جارٍ التحميل…') }}</p>
+        <p class="py-16 text-center text-sm text-[var(--p-text-muted-color)]">
+          {{ t('Loading…', 'جارٍ التحميل…') }}
+        </p>
       } @else if (loadError()) {
         <p class="py-16 text-center text-sm text-red-600">
           {{ t('The workflow diagram could not be loaded.', 'تعذر تحميل مخطط سير العمل.') }}
         </p>
       } @else if (layoutNodes().length === 0) {
-        <p class="py-16 text-center text-sm text-slate-500">
+        <p class="py-16 text-center text-sm text-[var(--p-text-muted-color)]">
           {{ t('This workflow has no diagram.', 'لا يوجد مخطط لسير العمل هذا.') }}
         </p>
       } @else {

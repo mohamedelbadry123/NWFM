@@ -29,6 +29,7 @@ export const PERMISSIONS = {
   submitTasks: 'SubmitTasks',
   reviewTasks: 'ReviewTasks',
   manageTaskTypes: 'ManageTaskTypes',
+  manageInstances: 'ManageInstances',
 } as const;
 
 @Directive({ selector: '[hasPermission]', standalone: true })
@@ -40,8 +41,8 @@ export class HasPermissionDirective {
 
   @Input() set hasPermission(permission: string | string[]) {
     const perms = Array.isArray(permission) ? permission : [permission];
-    const hasAccess = this.store.hasAnyPermission(...perms) ||
-      this.store.roles().includes(ADMINISTRATOR_ROLE);
+    const hasAccess =
+      this.store.hasAnyPermission(...perms) || this.store.roles().includes(ADMINISTRATOR_ROLE);
 
     if (hasAccess && !this.isVisible) {
       this.container.createEmbeddedView(this.template);

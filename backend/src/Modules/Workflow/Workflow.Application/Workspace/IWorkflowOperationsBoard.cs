@@ -17,8 +17,13 @@ public sealed record OperationsSummary(
     int Overdue,
     IReadOnlyList<OperationsWorkflowCount> Workflows);
 
-/// <summary>Filters for one workflow tab. <see cref="Status"/> is <c>active</c>, <c>completed</c> or <c>all</c>.</summary>
-public sealed record OperationsInstanceQuery(string? Status = null, string? Search = null, bool OnlyMine = false, int Take = 100);
+/// <summary>
+/// Filters for one workflow tab. <see cref="Status"/> is <c>active</c>, <c>completed</c>, <c>closed</c> or <c>all</c>.
+/// An org code matches that unit and everything under it; the start dates are inclusive calendar days (UTC).
+/// </summary>
+public sealed record OperationsInstanceQuery(string? Status = null, string? Search = null, bool OnlyMine = false, int Take = 100,
+    string? Priority = null, string? DepartmentCode = null, string? ClusterCode = null, string? CbuCode = null,
+    string? BranchCode = null, string? OperationAreaCode = null, DateOnly? StartedFrom = null, DateOnly? StartedTo = null);
 
 /// <summary>An open task somewhere in an instance tree: the step it waits at and who holds it.</summary>
 public sealed record OperationsCurrentStep(
@@ -33,7 +38,10 @@ public sealed record OperationsCurrentStep(
     DateTime? DueAt,
     bool Overdue,
     bool ClaimedByMe,
-    bool Eligible);
+    bool Eligible,
+    Guid? AssignedTeamId = null,
+    string? AssignedTeamName = null,
+    bool HasForm = false);
 
 /// <summary>One root instance row in a workflow tab.</summary>
 public sealed record OperationsInstanceRow(
@@ -48,7 +56,10 @@ public sealed record OperationsInstanceRow(
     string? StartedByName,
     OrgLocation Location,
     IReadOnlyList<string> ActiveSteps,
-    IReadOnlyList<OperationsCurrentStep> CurrentSteps);
+    IReadOnlyList<OperationsCurrentStep> CurrentSteps,
+    string Priority = "NORMAL",
+    string? DepartmentCode = null,
+    DateTime? DueAt = null);
 
 /// <summary>Someone who may act on a task, and how they qualify for it.</summary>
 public sealed record OperationsCandidate(Guid? UserId, string Name, string Source);
@@ -62,7 +73,36 @@ public sealed record OperationsTaskAudience(
     string? AssignedGroup,
     Guid? ClaimedByUserId,
     string? ClaimedByName,
-    IReadOnlyList<OperationsCandidate> Candidates);
+    IReadOnlyList<OperationsCandidate> Candidates,
+    Guid? AssignedTeamId = null,
+    string? AssignedTeamName = null);
+
+/// <summary>Where a work item's media goes: the active form and the context the submission will claim it under.</summary>
+public sealed record OperationsFormTarget(Guid InstanceId, Guid FormId, int VersionNo, string ContextId);
+
+/// <summary>A field team that may hold a task: its territory covers the request and the step, and overlaps the caller's.</summary>
+public sealed record OperationsEligibleTeam(Guid Id, string Name, string? Mobile, int OpenTasks);
+
+/// <summary>A request's main data as the operations application shows and edits it.</summary>
+public sealed record OperationsMainData(
+    Guid InstanceId,
+    string Status,
+    string? Reference,
+    OrgLocation Location,
+    string? DepartmentCode,
+    string? DepartmentNameEn,
+    string? DepartmentNameAr,
+    string Priority,
+    DateTime? DueAt,
+    string? Notes,
+    decimal? Latitude,
+    decimal? Longitude,
+    string? Address,
+    bool Editable);
+
+/// <summary>The fields an edit replaces, all of them every time.</summary>
+public sealed record OperationsMainDataInput(Guid RequestId, string? Reference, OrgLocation Location, string? DepartmentCode,
+    string? Priority, DateTime? DueAt, string? Notes, decimal? Latitude, decimal? Longitude, string? Address);
 
 /// <summary>
 /// The read side of the operations application: workflow tabs, their instances and the people behind
@@ -77,4 +117,21 @@ public interface IWorkflowOperationsBoard
 
     /// <summary>Whether the instance exists and lies within the caller's coverage.</summary>
     Task<bool> CanViewAsync(Guid instanceId, CancellationToken ct);
+
+    /// <summary>Whether the work item exists and its instance lies within the caller's coverage.</summary>
+    Task<bool> CanViewWorkItemAsync(Guid workItemId, CancellationToken ct);
+
+    Task<Result<OperationsMainData>> MainDataAsync(Guid instanceId, CancellationToken ct);
+    Task<Result> UpdateMainDataAsync(Guid instanceId, OperationsMainDataInput input, Guid actor, CancellationToken ct);
+    Task<Result> CancelAsync(Guid instanceId, Guid requestId, string reason, Guid actor, CancellationToken ct);
+
+    Task<Result<IReadOnlyList<OperationsEligibleTeam>>> EligibleTeamsAsync(Guid workItemId, CancellationToken ct);
+    Task<Result> AssignTeamAsync(Guid workItemId, Guid requestId, Guid teamId, string? comment, Guid actor, CancellationToken ct);
+    Task<Result> ClearTeamAsync(Guid workItemId, Guid requestId, Guid actor, CancellationToken ct);
+
+    /// <summary>
+    /// The form the caller may fill on an open work item right now — its active form step (or single form),
+    /// version and the Form Engine context its uploads must carry — when they may act on it.
+    /// </summary>
+    Task<Result<OperationsFormTarget>> FormTargetAsync(Guid workItemId, Guid actor, CancellationToken ct);
 }

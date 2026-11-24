@@ -1,0 +1,747 @@
+@if (error()) {
+  <div class="flex flex-col items-center gap-3 p-6 text-center">
+    <p class="text-[var(--p-text-muted-color)]">{{ error() }}</p>
+    <p-button
+      [label]="t('Try again', 'إعادة المحاولة')"
+      icon="pi pi-refresh"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      (onClick)="refresh()"
+    />
+  </div>
+} @else if (!detail()) {
+  <div class="flex justify-center p-10">
+    <p-progress-spinner
+      strokeWidth="4"
+      [style]="{ width: '48px', height: '48px' }"
+      [attr.aria-label]="t('Loading…', 'جارٍ التحميل…')"
+    />
+  </div>
+} @else {
+  @let root = executions()[0]!.execution;
+  @let main = mainData();
+  <div class="flex flex-col gap-4">
+    <!-- Identity banner, as in the management app's task details. -->
+    <div
+      class="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-alt)] px-4 py-3"
+    >
+      <span class="font-mono text-lg font-semibold tracking-tight">{{ referenceText() }}</span>
+      <p-tag [value]="label(root.status)" [severity]="severity(root.status)" />
+      @if (main) {
+        <p-tag
+          [value]="priorityLabel(main.priority)"
+          [severity]="prioritySeverity(main.priority)"
+        />
+      }
+      @if (overdue()) {
+        <p-tag [value]="t('Overdue', 'متأخرة')" severity="danger" />
+      }
+      @if (waitingForMe()) {
+        <p-tag [value]="t('Waiting for you', 'بانتظارك')" severity="info" />
+      }
+      <div class="ms-auto flex flex-wrap items-center gap-2">
+        @if (main?.editable) {
+          <p-button
+            [label]="t('Edit', 'تعديل')"
+            icon="pi pi-pencil"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            (onClick)="editVisible.set(true)"
+          />
+          <p-button
+            [label]="t('Cancel request', 'إلغاء الطلب')"
+            icon="pi pi-ban"
+            severity="danger"
+            [outlined]="true"
+            size="small"
+            (onClick)="cancelVisible.set(true)"
+          />
+        }
+        @if (embedded()) {
+          <p-button
+            [label]="t('Open full page', 'فتح في صفحة كاملة')"
+            icon="pi pi-external-link"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            (onClick)="openFullPage()"
+          />
+        }
+        <p-button
+          [label]="t('Refresh', 'تحديث')"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [outlined]="true"
+          size="small"
+          (onClick)="refresh()"
+        />
+      </div>
+    </div>
+
+    @if (main?.notes) {
+      <div
+        class="flex items-start gap-2 rounded-xl border-s-[3px] p-3 text-sm"
+        style="background: var(--acc-brand-bg); border-color: var(--p-primary-color)"
+      >
+        <i class="pi pi-comment mt-0.5 text-[var(--p-primary-color)]"></i>
+        <div class="flex flex-col gap-1">
+          <span
+            class="text-xs font-semibold uppercase tracking-wide text-[var(--p-text-muted-color)]"
+          >
+            {{ t('Notes', 'ملاحظات') }}
+          </span>
+          <span class="whitespace-pre-line font-medium">{{ main!.notes }}</span>
+        </div>
+      </div>
+    }
+
+    <!-- Grouped by subject, so reading it does not mean scanning every cell. -->
+    <div class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+      <section class="rounded-xl border border-[var(--app-border)] p-3">
+        <h4 class="ops-section-title">
+          <i class="pi pi-file-edit text-[var(--p-primary-color)]"></i>
+          {{ t('Request', 'الطلب') }}
+        </h4>
+        <div class="ops-fact">
+          <span>{{ t('Workflow', 'مسار العمل') }}</span>
+          <span>{{ root.name }}</span>
+        </div>
+        <div class="ops-fact">
+          <span>{{ t('Reference', 'المرجع') }}</span>
+          <span>{{ main?.reference || reference() || '-' }}</span>
+        </div>
+        <div class="ops-fact">
+          <span>{{ t('Department', 'الإدارة') }}</span>
+          <span>
+            @if (main?.departmentCode) {
+              {{ locale.name(main!.departmentNameEn, main!.departmentNameAr) }}
+              <span class="app-badge app-badge--code ms-1" dir="ltr">{{
+                main!.departmentCode
+              }}</span>
+            } @else {
+              -
+            }
+          </span>
+        </div>
+        <div class="ops-fact ops-fact-last">
+          <span>{{ t('Instance', 'النسخة') }}</span>
+          <span>
+            <span class="app-badge app-badge--code" dir="ltr">{{ detail()!.id.slice(0, 8) }}</span>
+            @if (executions().length > 1) {
+              <span class="app-badge app-badge--rule ms-1"
+                >+{{ executions().length - 1 }} {{ t('sub-workflows', 'مسارات فرعية') }}</span
+              >
+            }
+          </span>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-[var(--app-border)] p-3">
+        <h4 class="ops-section-title">
+          <i class="pi pi-users text-[var(--p-primary-color)]"></i>
+          {{ t('Current step', 'الخطوة الحالية') }}
+        </h4>
+        <div class="ops-fact">
+          <span>{{ t('Step', 'الخطوة') }}</span>
+          <span>{{ currentSteps() || '-' }}</span>
+        </div>
+        <div class="ops-fact">
+          <span>{{ t('Assigned to', 'مسندة إلى') }}</span>
+          <span>{{ currentHolders() || '-' }}</span>
+        </div>
+        <div class="ops-fact ops-fact-last">
+          <span>{{ t('Open tasks', 'المهام المفتوحة') }}</span>
+          <span>{{ openTasks().length }}</span>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-[var(--app-border)] p-3">
+        <h4 class="ops-section-title">
+          <i class="pi pi-sitemap text-[var(--p-primary-color)]"></i>
+          {{ t('Organisation', 'الجهة') }}
+        </h4>
+        @for (part of detail()!.location; track part.level + part.code; let last = $last) {
+          <div class="ops-fact" [class.ops-fact-last]="last && !point()">
+            <span>{{ levelLabel(part.level) }}</span>
+            <span>
+              {{ locale.name(part.nameEn, part.nameAr) }}
+              <span class="app-badge app-badge--code ms-1" dir="ltr">{{ part.code }}</span>
+            </span>
+          </div>
+        } @empty {
+          <p class="py-1.5 text-[var(--p-text-muted-color)]">-</p>
+        }
+        @if (point(); as p) {
+          <div class="mt-2">
+            <app-geo-map [value]="p" [readonly]="true" height="200px" />
+          </div>
+        }
+      </section>
+
+      <section class="rounded-xl border border-[var(--app-border)] p-3">
+        <h4 class="ops-section-title">
+          <i class="pi pi-clock text-[var(--p-primary-color)]"></i>
+          {{ t('Schedule', 'المواعيد') }}
+        </h4>
+        <div class="ops-fact">
+          <span>{{ t('Started', 'البدء') }}</span>
+          <span>
+            @if (started(); as s) {
+              {{ s.occurredAt | date: 'yyyy-MM-dd HH:mm' }}
+              @if (s.actorName) {
+                <span class="text-[var(--p-text-muted-color)]"> · {{ s.actorName }}</span>
+              }
+            } @else {
+              -
+            }
+          </span>
+        </div>
+        <div class="ops-fact">
+          <span>{{ t('Request due', 'استحقاق الطلب') }}</span>
+          <span>{{ main?.dueAt ? (main!.dueAt | date: 'yyyy-MM-dd HH:mm') : '-' }}</span>
+        </div>
+        <div class="ops-fact">
+          <span>{{ t('Current step due', 'استحقاق الخطوة الحالية') }}</span>
+          <span [class.text-red-600]="overdue()">
+            {{ nextDue() ? (nextDue() | date: 'yyyy-MM-dd HH:mm') : '-' }}
+          </span>
+        </div>
+        <div class="ops-fact ops-fact-last">
+          <span>{{ t('Finished', 'الانتهاء') }}</span>
+          <span>{{ finished() ? (finished()!.occurredAt | date: 'yyyy-MM-dd HH:mm') : '-' }}</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- The work waiting on a person. -->
+    <section class="flex flex-col gap-2">
+      <h3 class="text-sm font-semibold">{{ t('Open tasks', 'المهام المفتوحة') }}</h3>
+      @for (open of openTasks(); track open.item.task.id) {
+        @let task = open.item.task;
+        @let audience = audienceFor(task.id);
+        <article class="rounded-xl border border-[var(--app-border)] p-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold">{{ open.activity.name }}</span>
+            <p-tag [value]="label(task.status)" [severity]="severity(task.status)" />
+            @if (isOverdue(task.dueAt)) {
+              <p-tag [value]="t('Overdue', 'متأخرة')" severity="danger" />
+            }
+            @if (audience?.assignedTeamName) {
+              <span class="app-badge app-badge--brand"
+                ><i class="pi pi-users text-[0.65rem]"></i> {{ t('Team', 'الفريق') }}:
+                {{ audience!.assignedTeamName }}</span
+              >
+            }
+            @if (open.execution.id !== detail()!.id) {
+              <span class="app-badge app-badge--rule">{{ open.execution.name }}</span>
+            }
+            <div class="ms-auto flex flex-wrap items-center gap-2">
+              @if (task.selectedForm) {
+                @if (open.item.canAct) {
+                  <p-button
+                    [label]="t('Fill form', 'تعبئة النموذج')"
+                    icon="pi pi-pencil"
+                    size="small"
+                    (onClick)="openFill(open)"
+                  />
+                }
+                <p-button
+                  [label]="t('Preview form', 'معاينة النموذج')"
+                  icon="pi pi-eye"
+                  severity="secondary"
+                  [outlined]="true"
+                  size="small"
+                  (onClick)="openPreviewActive(open)"
+                />
+              }
+              @if (canAssign()) {
+                @if (audience?.assignedTeamId) {
+                  <p-button
+                    [label]="t('Return to pool', 'إعادة إلى المجموعة')"
+                    icon="pi pi-replay"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    [loading]="busyTask() === task.id"
+                    (onClick)="clearTeam(task.id)"
+                  />
+                } @else {
+                  <p-button
+                    [label]="t('Assign to team', 'إسناد إلى فريق')"
+                    icon="pi pi-users"
+                    severity="secondary"
+                    [outlined]="true"
+                    size="small"
+                    (onClick)="openAssign(open)"
+                  />
+                }
+              }
+            </div>
+          </div>
+
+          <div class="mt-2 grid grid-cols-1 gap-x-6 text-sm sm:grid-cols-3">
+            <div class="flex flex-col gap-0.5 py-1.5">
+              <span class="text-[var(--p-text-muted-color)]">{{
+                t('Assigned to', 'مسندة إلى')
+              }}</span>
+              <span class="font-medium">{{
+                audience?.assignedTeamName ||
+                  audience?.assignedGroup ||
+                  task.assignmentGroupName ||
+                  open.activity.assignedGroup ||
+                  '-'
+              }}</span>
+            </div>
+            <div class="flex flex-col gap-0.5 py-1.5">
+              <span class="text-[var(--p-text-muted-color)]">{{ t('Held by', 'لدى') }}</span>
+              <span class="font-medium">{{
+                audience?.claimedByName ||
+                  (task.claimedByUserId
+                    ? t('Another user', 'مستخدم آخر')
+                    : t('Nobody yet', 'لا أحد بعد'))
+              }}</span>
+            </div>
+            <div class="flex flex-col gap-0.5 py-1.5">
+              <span class="text-[var(--p-text-muted-color)]">{{ t('Due', 'الاستحقاق') }}</span>
+              <span class="font-medium" [class.text-red-600]="isOverdue(task.dueAt)">{{
+                task.dueAt ? (task.dueAt | date: 'yyyy-MM-dd HH:mm') : '-'
+              }}</span>
+            </div>
+          </div>
+
+          <div class="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
+            <span class="text-[var(--p-text-muted-color)]"
+              >{{ t('Who can act', 'من يمكنه التنفيذ') }}:</span
+            >
+            @for (person of audience?.candidates ?? []; track person.name + person.source) {
+              <span class="app-badge app-badge--neutral"
+                >{{ person.name }}
+                <span class="opacity-60">· {{ sourceLabel(person.source) }}</span></span
+              >
+            } @empty {
+              <span class="text-[var(--p-text-muted-color)]">{{
+                t(
+                  'No eligible people are listed for this task.',
+                  'لا يوجد أشخاص مؤهلون مدرجون لهذه المهمة.'
+                )
+              }}</span>
+            }
+          </div>
+
+          @if (instructions(task); as text) {
+            <div
+              class="mt-3 flex items-start gap-2 rounded-xl border-s-[3px] p-3 text-sm"
+              style="background: var(--acc-brand-bg); border-color: var(--p-primary-color)"
+            >
+              <i class="pi pi-info-circle mt-0.5 text-[var(--p-primary-color)]"></i>
+              <div class="flex flex-col gap-1">
+                <span
+                  class="text-xs font-semibold uppercase tracking-wide text-[var(--p-text-muted-color)]"
+                >
+                  {{ t('Instructions', 'التعليمات') }}
+                </span>
+                <span class="whitespace-pre-line font-medium">{{ text }}</span>
+              </div>
+            </div>
+          }
+
+          @if (open.item.completionBlocked) {
+            <p-message
+              severity="warn"
+              styleClass="mt-3 w-full"
+              [text]="
+                t(
+                  'Required integrations of this step are still running; completion may be refused until they finish.',
+                  'لا تزال تكاملات مطلوبة لهذه الخطوة قيد التنفيذ؛ قد يُرفض الإنجاز حتى تنتهي.'
+                )
+              "
+            />
+          }
+
+          @if (submittedFormsOf(task).length) {
+            <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <span class="text-[var(--p-text-muted-color)]"
+                >{{ t('Already submitted on this step', 'أُرسل سابقاً في هذه الخطوة') }}:</span
+              >
+              @for (form of submittedFormsOf(task); track form.key) {
+                <p-button
+                  [label]="
+                    formTitle(form.schemaJson) + ' · ' + (form.submittedAt | date: 'MM-dd HH:mm')
+                  "
+                  icon="pi pi-eye"
+                  severity="secondary"
+                  [text]="true"
+                  size="small"
+                  (onClick)="openPreview(task, open.activity.name, form)"
+                />
+              }
+            </div>
+          }
+
+          @if (open.item.canAct && !task.selectedForm) {
+            @let draft = draftFor(task.id);
+            <div class="mt-3 flex flex-col gap-3 border-t border-[var(--app-border)] pt-3">
+              @if (task.formFields?.length) {
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  @for (field of task.formFields!; track field.key) {
+                    @let fieldId = 'f-' + task.id + '-' + field.key;
+                    <div
+                      class="flex flex-col gap-1.5"
+                      [class.sm:col-span-2]="field.type === 'textarea'"
+                    >
+                      <label [for]="fieldId" class="text-sm font-medium">
+                        {{ locale.name(field.labelEn, field.labelAr) }}
+                        @if (field.required) {
+                          <span class="text-red-500">*</span>
+                        }
+                      </label>
+                      @switch (field.type) {
+                        @case ('textarea') {
+                          <textarea
+                            pTextarea
+                            [id]="fieldId"
+                            rows="3"
+                            class="w-full"
+                            [ngModel]="draft.values[field.key]"
+                            (ngModelChange)="draft.values[field.key] = $event"
+                          ></textarea>
+                        }
+                        @case ('select') {
+                          <p-select
+                            [inputId]="fieldId"
+                            [options]="choiceOptions(field)"
+                            optionLabel="label"
+                            optionValue="value"
+                            [showClear]="true"
+                            placeholder="—"
+                            appendTo="body"
+                            styleClass="w-full"
+                            [ngModel]="draft.values[field.key]"
+                            (ngModelChange)="draft.values[field.key] = $event ?? undefined"
+                          />
+                        }
+                        @case ('checkbox') {
+                          <p-checkbox
+                            [inputId]="fieldId"
+                            [binary]="true"
+                            [ngModel]="draft.values[field.key] === true"
+                            (ngModelChange)="draft.values[field.key] = $event"
+                          />
+                        }
+                        @case ('boolean') {
+                          <p-checkbox
+                            [inputId]="fieldId"
+                            [binary]="true"
+                            [ngModel]="draft.values[field.key] === true"
+                            (ngModelChange)="draft.values[field.key] = $event"
+                          />
+                        }
+                        @default {
+                          <input
+                            pInputText
+                            [id]="fieldId"
+                            class="w-full"
+                            [type]="inputType(field)"
+                            [ngModel]="draft.values[field.key]"
+                            (ngModelChange)="
+                              draft.values[field.key] =
+                                field.type === 'number' ? toNumber($event) : $event
+                            "
+                          />
+                        }
+                      }
+                    </div>
+                  }
+                </div>
+              }
+              <div class="flex flex-col gap-1.5">
+                <label [for]="'c-' + task.id" class="text-sm font-medium">{{
+                  t('Comment', 'تعليق')
+                }}</label>
+                <textarea
+                  pTextarea
+                  [id]="'c-' + task.id"
+                  rows="2"
+                  maxlength="4000"
+                  class="w-full"
+                  [(ngModel)]="draft.comment"
+                  [placeholder]="
+                    t(
+                      'Required when rejecting or when the outcome asks for it',
+                      'مطلوب عند الرفض أو عندما تتطلبه النتيجة'
+                    )
+                  "
+                ></textarea>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                @for (outcome of outcomes(task.availableOutcomes); track outcome.outcomeKey) {
+                  <p-button
+                    [label]="locale.name(outcome.name, outcome.nameAr)"
+                    [icon]="isNegative(outcome) ? 'pi pi-times' : 'pi pi-check'"
+                    [severity]="isNegative(outcome) ? 'danger' : 'primary'"
+                    [loading]="busyTask() === task.id"
+                    [disabled]="!!busyTask()"
+                    (onClick)="act(task, outcome)"
+                  />
+                }
+                <p-button
+                  [label]="t('Add comment only', 'إضافة تعليق فقط')"
+                  icon="pi pi-comment"
+                  severity="secondary"
+                  [outlined]="true"
+                  [disabled]="!!busyTask() || !draft.comment.trim()"
+                  (onClick)="comment(task.id)"
+                />
+              </div>
+            </div>
+          } @else if (!open.item.canAct && open.item.disabledReason) {
+            <p class="mt-2 text-sm text-[var(--p-text-muted-color)]">
+              <i class="pi pi-lock me-1 text-xs"></i>{{ open.item.disabledReason }}
+            </p>
+          }
+        </article>
+      } @empty {
+        <p
+          class="rounded-xl border border-dashed border-[var(--app-border)] p-4 text-center text-sm text-[var(--p-text-muted-color)]"
+        >
+          {{ t('No task is waiting for a person right now.', 'لا توجد مهمة بانتظار شخص حالياً.') }}
+        </p>
+      }
+    </section>
+
+    <!-- What earlier steps recorded, one section each, oldest first. -->
+    @if (completedSteps().length) {
+      <section class="flex flex-col gap-2">
+        <h3 class="text-sm font-semibold">{{ t('Completed steps', 'الخطوات المكتملة') }}</h3>
+        @for (done of completedSteps(); track done.item.task.id) {
+          @let task = done.item.task;
+          <article class="rounded-xl border border-[var(--app-border)] p-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <i class="pi pi-check-circle text-green-600"></i>
+              <span class="font-semibold">{{ done.activity.name }}</span>
+              @if (task.actionTaken) {
+                <p-tag [value]="outcomeName(task)" [severity]="outcomeSeverity(task.actionTaken)" />
+              }
+              @if (done.execution.id !== detail()!.id) {
+                <span class="app-badge app-badge--rule">{{ done.execution.name }}</span>
+              }
+              <span class="ms-auto text-xs text-[var(--p-text-muted-color)]">
+                {{ task.completedAt | date: 'yyyy-MM-dd HH:mm' }}
+                @if (completedBy(task, done.activity); as who) {
+                  — {{ who }}
+                }
+              </span>
+            </div>
+            @if (task.commentText) {
+              <p class="mt-1 text-sm italic text-[var(--p-text-muted-color)]">
+                “{{ task.commentText }}”
+              </p>
+            }
+            @for (form of submittedFormsOf(task); track form.key) {
+              <div
+                class="mt-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-alt)] p-2.5"
+              >
+                <div class="mb-1.5 flex flex-wrap items-center gap-2 text-sm">
+                  <span class="font-medium">{{ formTitle(form.schemaJson) }}</span>
+                  <span class="app-badge app-badge--code">v{{ form.versionNo }}</span>
+                  @if (form.routedTo) {
+                    <span class="app-badge app-badge--rule"
+                      ><i class="pi pi-directions text-[0.65rem]"></i> {{ form.routedTo }}</span
+                    >
+                  }
+                  <span class="ms-auto">
+                    <p-button
+                      [label]="t('Preview', 'معاينة')"
+                      icon="pi pi-eye"
+                      severity="secondary"
+                      [text]="true"
+                      size="small"
+                      (onClick)="openPreview(task, done.activity.name, form)"
+                    />
+                  </span>
+                </div>
+                <div class="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+                  @for (entry of answerEntries(form); track entry.key) {
+                    <div
+                      class="flex items-baseline justify-between gap-3 border-b border-dashed border-[var(--app-border)] py-1"
+                    >
+                      <span class="shrink-0 text-[var(--p-text-muted-color)]">{{
+                        entry.label
+                      }}</span>
+                      <span class="text-end font-medium">{{ entry.value }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </article>
+        }
+      </section>
+    }
+
+    <p-tabs value="0">
+      <p-tablist>
+        <p-tab value="0">{{ t('Timeline', 'السجل الزمني') }}</p-tab>
+        <p-tab value="1">{{ t('Workflow progress', 'تقدم سير العمل') }}</p-tab>
+        <p-tab value="2">{{ t('Steps', 'الخطوات') }}</p-tab>
+      </p-tablist>
+
+      <p-tabpanels>
+        <p-tabpanel value="0">
+          <div class="flex items-center justify-end gap-2 pb-2 text-sm">
+            <p-checkbox inputId="all-history" [binary]="true" [(ngModel)]="allHistory" />
+            <label for="all-history">{{ t('Show system events', 'إظهار أحداث النظام') }}</label>
+          </div>
+          @if (history().length === 0) {
+            <p class="p-4 text-center text-[var(--p-text-muted-color)]">
+              {{ t('Nothing has been recorded yet.', 'لم يُسجل شيء بعد.') }}
+            </p>
+          } @else {
+            <p-timeline [value]="history()" align="left" styleClass="app-timeline-directional pt-2">
+              <ng-template pTemplate="content" let-event>
+                <div class="pb-4">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-medium">{{ historyLabel(event.type) }}</span>
+                    @if (event.nodeKey) {
+                      <span class="app-badge app-badge--neutral">{{
+                        stepName(event.nodeKey)
+                      }}</span>
+                    }
+                  </div>
+                  <div class="mt-1 text-xs text-[var(--p-text-muted-color)]">
+                    {{ event.occurredAt | date: 'yyyy-MM-dd HH:mm' }}
+                    @if (event.actorName) {
+                      — {{ event.actorName }}
+                    }
+                  </div>
+                  @if (historyDetail(event.payloadJson); as text) {
+                    <div class="mt-1 text-sm">{{ text }}</div>
+                  }
+                </div>
+              </ng-template>
+            </p-timeline>
+          }
+        </p-tabpanel>
+
+        <p-tabpanel value="1">
+          @if (executions().length > 1) {
+            <div class="flex justify-end pb-3">
+              <p-select
+                [options]="executionOptions()"
+                optionLabel="label"
+                optionValue="value"
+                [ngModel]="graphExecutionId()"
+                (ngModelChange)="graphExecutionId.set($event)"
+                [ariaLabel]="t('Execution', 'التنفيذ')"
+                appendTo="body"
+                styleClass="w-full sm:w-80"
+              />
+            </div>
+          }
+          @defer (on viewport) {
+            <ops-live-graph [instanceId]="graphExecutionId() ?? detail()!.id" />
+          } @placeholder {
+            <div class="h-40"></div>
+          }
+        </p-tabpanel>
+
+        <p-tabpanel value="2">
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[44rem] text-sm">
+              <thead>
+                <tr
+                  class="border-b border-surface-200 text-xs uppercase text-[var(--p-text-muted-color)] dark:border-surface-700"
+                >
+                  <th class="px-2 py-2 text-start">{{ t('Step', 'الخطوة') }}</th>
+                  <th class="px-2 py-2 text-start">{{ t('Status', 'الحالة') }}</th>
+                  <th class="px-2 py-2 text-start">
+                    {{ t('Assigned group', 'المجموعة المسندة') }}
+                  </th>
+                  <th class="px-2 py-2 text-start">{{ t('Started', 'البدء') }}</th>
+                  <th class="px-2 py-2 text-start">{{ t('Finished', 'الانتهاء') }}</th>
+                  <th class="px-2 py-2 text-end">{{ t('Form', 'النموذج') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (entry of executions(); track entry.execution.id) {
+                  @for (activity of entry.execution.activities; track activity.id) {
+                    @let lastForm = lastSubmittedForm(activity);
+                    <tr
+                      class="border-b border-surface-200 dark:border-surface-700"
+                      [class.font-semibold]="activity.status === 'Active'"
+                    >
+                      <td
+                        class="px-2 py-2"
+                        [style.padding-inline-start.rem]="0.5 + entry.depth * 1.25"
+                      >
+                        {{ activity.name }}
+                        @if (entry.depth > 0) {
+                          <span class="text-xs font-normal text-[var(--p-text-muted-color)]">
+                            · {{ entry.execution.name }}</span
+                          >
+                        }
+                      </td>
+                      <td class="px-2 py-2">
+                        <p-tag
+                          [value]="label(activity.status)"
+                          [severity]="severity(activity.status)"
+                        />
+                      </td>
+                      <td class="px-2 py-2">{{ activity.assignedGroup || '-' }}</td>
+                      <td class="px-2 py-2">{{ activity.startedAt | date: 'yyyy-MM-dd HH:mm' }}</td>
+                      <td class="px-2 py-2">
+                        {{
+                          activity.completedAt
+                            ? (activity.completedAt | date: 'yyyy-MM-dd HH:mm')
+                            : '-'
+                        }}
+                      </td>
+                      <td class="px-2 py-2 text-end">
+                        @if (lastForm) {
+                          <p-button
+                            icon="pi pi-eye"
+                            severity="secondary"
+                            [text]="true"
+                            [rounded]="true"
+                            size="small"
+                            [ariaLabel]="t('Preview form', 'معاينة النموذج')"
+                            (onClick)="openPreview(lastForm.task, activity.name, lastForm.form)"
+                          />
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        </p-tabpanel>
+      </p-tabpanels>
+    </p-tabs>
+  </div>
+}
+
+<ops-step-form-dialog
+  [(visible)]="formVisible"
+  [view]="formView()"
+  (submitted)="formSubmitted($event)"
+/>
+<ops-edit-instance-dialog
+  [(visible)]="editVisible"
+  [instanceId]="instanceId()"
+  (saved)="mainChanged()"
+/>
+<ops-cancel-instance-dialog
+  [(visible)]="cancelVisible"
+  [instanceId]="instanceId()"
+  [reference]="referenceText()"
+  (cancelled)="mainChanged()"
+/>
+<ops-assign-team-dialog
+  [(visible)]="assignVisible"
+  [workItemId]="assignTarget()?.id ?? null"
+  [stepName]="assignTarget()?.name ?? null"
+  (assigned)="teamChanged()"
+/>

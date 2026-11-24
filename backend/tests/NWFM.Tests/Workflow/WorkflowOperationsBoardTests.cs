@@ -18,14 +18,19 @@ using NWFM.Shared.Results;
 /// </summary>
 public sealed partial class WorkflowRuntimeEnginePathTests
 {
-    private WorkflowOperationsBoard Board(OrgScopeSet scope, IReadOnlyList<WorkspaceWorkflow>? catalog = null)
+    private WorkflowOperationsBoard Board(OrgScopeSet scope, IReadOnlyList<WorkspaceWorkflow>? catalog = null,
+        IOrgDirectory? directory = null, NWFM.Shared.Integration.Workflow.IWorkflowRoleDirectory? roles = null,
+        MediatR.ISender? sender = null)
     {
         var scopes = new Mock<IOrgScopeProvider>();
         scopes.Setup(s => s.GetCurrentUserScopeAsync(It.IsAny<CancellationToken>())).ReturnsAsync(scope);
         var workspace = new Mock<IWorkflowWorkspace>();
         workspace.Setup(w => w.CatalogAsync(It.IsAny<CancellationToken>())).ReturnsAsync(catalog ?? []);
+        workspace.Setup(w => w.CheckLocationAsync(It.IsAny<Guid>(), It.IsAny<OrgLocation>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Success());
         return new WorkflowOperationsBoard(_db, new StubTenant(_orgId), scopes.Object, workspace.Object,
-            new WorkflowAssignmentGroupRepository(_db));
+            new WorkflowAssignmentGroupRepository(_db), directory ?? new Mock<IOrgDirectory>().Object,
+            sender ?? new Mock<MediatR.ISender>().Object, roleDirectory: roles);
     }
 
     /// <summary>A started instance whose main activity has handed its approval task to a real group.</summary>

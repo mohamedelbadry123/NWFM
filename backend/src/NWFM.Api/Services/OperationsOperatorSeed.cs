@@ -17,7 +17,7 @@ public static class OperationsOperatorSeed
 
     /// <summary>The assignment groups created by the database and demo seeds.</summary>
     public static readonly string[] SeededGroupCodes =
-        ["REVIEWERS", "UNRC-LOCAL", "DEMO-WORKSPACE-0", "DEMO-WORKSPACE-1", "DEMO-WORKSPACE-2"];
+        ["REVIEWERS", "UNRC-LOCAL", "DEMO-WORKSPACE-0", "DEMO-WORKSPACE-1", "DEMO-WORKSPACE-2", "DEMO-OPS-TEAM"];
 
     public static async Task InitializeAsync(IServiceProvider services)
     {

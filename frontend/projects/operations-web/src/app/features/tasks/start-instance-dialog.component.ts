@@ -1,86 +1,87 @@
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { PrimeTemplate } from 'primeng/api';
+import { ButtonModule } from 'primeng/button';
+import { DialogModule } from 'primeng/dialog';
+import { MessageModule } from 'primeng/message';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
-import { OperationsWorkflow } from '@ops/core/api/operations.models';
+import { OperationsWorkflow, OrgLocation } from '@ops/core/api/operations.models';
 import { LocaleService } from '@ops/core/i18n/locale.service';
+import {
+  InstanceDraft,
+  InstanceFieldsComponent,
+  draftFields,
+  draftProblems,
+  emptyDraft,
+} from './instance-fields.component';
 import { newRequestId } from './task-display';
 
-/** Starts one instance of the selected workflow at one of the locations it may run in. */
+/**
+ * Starts one instance of the selected workflow, laid out like the management app's "New task"
+ * dialog: the request's details, its organization location and its point on the map.
+ */
 @Component({
   selector: 'ops-start-instance-dialog',
   standalone: true,
-  imports: [FormsModule],
+  imports: [PrimeTemplate, DialogModule, ButtonModule, MessageModule, InstanceFieldsComponent],
   template: `
-    <div
-      class="fixed inset-0 z-40 grid place-items-center bg-slate-900/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      [attr.aria-label]="t('Start a new instance', 'بدء نسخة جديدة')"
+    <p-dialog
+      [visible]="true"
+      (visibleChange)="!$event && closed.emit()"
+      [header]="t('Start a new instance', 'بدء نسخة جديدة')"
+      [modal]="true"
+      [maximizable]="true"
+      [draggable]="true"
+      [resizable]="false"
+      [style]="{ width: '720px' }"
+      [breakpoints]="{ '760px': '95vw' }"
     >
-      <form class="ops-card w-full max-w-lg space-y-4 p-6" (ngSubmit)="submit()">
-        <div>
-          <h2 class="text-lg font-bold">{{ t('Start a new instance', 'بدء نسخة جديدة') }}</h2>
-          <p class="text-sm text-slate-500 dark:text-slate-400">
-            {{ locale.name(workflow().name, workflow().nameAr) }} · {{ t('Version', 'الإصدار') }}
-            {{ workflow().versionNumber }}
-          </p>
+      <div class="flex flex-col gap-4">
+        <div
+          class="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-alt)] px-4 py-3"
+        >
+          <i class="pi pi-sitemap text-[var(--p-primary-color)]"></i>
+          <span class="font-semibold">{{ locale.name(workflow().name, workflow().nameAr) }}</span>
+          <span class="app-badge app-badge--code">v{{ workflow().versionNumber }}</span>
+          @if (workflow().startLocations.length) {
+            <span class="ms-auto text-xs text-[var(--p-text-muted-color)]">
+              {{ t('Allowed in', 'مسموح في') }}: {{ allowedText() }}
+            </span>
+          }
         </div>
 
-        @if (workflow().startLocations.length > 0) {
-          <label class="block">
-            <span class="ops-label">{{ t('Location', 'الموقع') }}</span>
-            <select class="ops-input" name="location" required [(ngModel)]="locationIndex">
-              @if (workflow().startLocations.length > 1) {
-                <option [ngValue]="-1" disabled>{{ t('Select a location', 'اختر موقعاً') }}</option>
+        <ops-instance-fields [(value)]="draft" [locationSeed]="seed" [disabled]="busy()" />
+
+        @if (touched() && problems().length) {
+          <p-message severity="warn" styleClass="w-full">
+            <ul class="list-disc ps-4 text-sm">
+              @for (problem of problems(); track problem) {
+                <li>{{ problem }}</li>
               }
-              @for (
-                place of workflow().startLocations;
-                track place.level + place.code;
-                let i = $index
-              ) {
-                <option [ngValue]="i">
-                  {{ locale.name(place.nameEn, place.nameAr) }} ({{ place.code }})
-                </option>
-              }
-            </select>
-          </label>
+            </ul>
+          </p-message>
         }
-
-        <label class="block">
-          <span class="ops-label">{{ t('Reference (optional)', 'المرجع (اختياري)') }}</span>
-          <input
-            class="ops-input"
-            name="reference"
-            maxlength="200"
-            [(ngModel)]="reference"
-            [placeholder]="t('e.g. request or ticket number', 'مثال: رقم الطلب أو البلاغ')"
-          />
-        </label>
-
         @if (error()) {
-          <p
-            role="alert"
-            class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200"
-          >
-            {{ error() }}
-          </p>
+          <p-message severity="error" [text]="error()" styleClass="w-full" />
         }
+      </div>
 
-        <div class="flex justify-end gap-2">
-          <button
-            type="button"
-            class="ops-btn ops-btn-ghost"
-            [disabled]="busy()"
-            (click)="closed.emit()"
-          >
-            {{ t('Cancel', 'إلغاء') }}
-          </button>
-          <button type="submit" class="ops-btn ops-btn-primary" [disabled]="busy() || !canSubmit()">
-            {{ busy() ? t('Starting…', 'جارٍ البدء…') : t('Start', 'بدء') }}
-          </button>
-        </div>
-      </form>
-    </div>
+      <ng-template pTemplate="footer">
+        <p-button
+          [label]="t('Cancel', 'إلغاء')"
+          severity="secondary"
+          [text]="true"
+          [disabled]="busy()"
+          (onClick)="closed.emit()"
+        />
+        <p-button
+          [label]="t('Start', 'بدء')"
+          icon="pi pi-play"
+          [loading]="busy()"
+          [disabled]="busy()"
+          (onClick)="submit()"
+        />
+      </ng-template>
+    </p-dialog>
   `,
 })
 export class StartInstanceDialogComponent implements OnInit {
@@ -91,32 +92,52 @@ export class StartInstanceDialogComponent implements OnInit {
   readonly started = output<string>();
   readonly closed = output<void>();
 
-  protected locationIndex = -1;
-  protected reference = '';
+  protected readonly draft = signal<InstanceDraft>(emptyDraft());
+  protected seed: OrgLocation | null = null;
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly touched = signal(false);
   /** One key per dialog: resubmitting after a lost response returns the instance already started. */
   private readonly requestId = newRequestId();
 
   ngOnInit(): void {
-    if (this.workflow().startLocations.length === 1) this.locationIndex = 0;
+    // A workflow allowed in one place starts there; the picker shows it and narrower levels stay open.
+    const places = this.workflow().startLocations;
+    if (places.length === 1) {
+      this.seed = { ...places[0]!.location };
+      this.draft.update((d) => ({ ...d, location: { ...places[0]!.location } }));
+    }
   }
 
   protected t(en: string, ar: string): string {
     return this.locale.t(en, ar);
   }
 
-  protected canSubmit(): boolean {
-    return this.workflow().startLocations.length === 0 || this.locationIndex >= 0;
+  protected allowedText(): string {
+    return this.workflow()
+      .startLocations.map((p) => `${this.locale.name(p.nameEn, p.nameAr)} (${p.code})`)
+      .join(', ');
+  }
+
+  protected problems(): string[] {
+    const problems = draftProblems(this.draft(), this.locale.locale());
+    if (!withinStartLocations(this.draft().location, this.workflow()))
+      problems.push(
+        this.t(
+          'Select a location inside one of the places this workflow may start in.',
+          'اختر موقعاً ضمن أحد الأماكن المسموح بدء هذا المسار فيها.',
+        ),
+      );
+    return problems;
   }
 
   protected submit(): void {
-    if (this.busy() || !this.canSubmit()) return;
+    this.touched.set(true);
+    if (this.busy() || this.problems().length) return;
     this.busy.set(true);
     this.error.set('');
-    const place = this.workflow().startLocations[this.locationIndex];
     this.api
-      .start(this.workflow().id, this.requestId, this.reference, place?.location ?? null)
+      .start(this.workflow().id, this.requestId, this.draft().location, draftFields(this.draft()))
       .subscribe({
         next: (id) => this.started.emit(id),
         error: (e) => {
@@ -127,4 +148,17 @@ export class StartInstanceDialogComponent implements OnInit {
         },
       });
   }
+}
+
+/**
+ * Whether the chosen location lies inside one of the workflow's start places: each named level of the
+ * place must match. The server applies the same rule, and the caller's coverage, again.
+ */
+export function withinStartLocations(location: OrgLocation, workflow: OperationsWorkflow): boolean {
+  if (!workflow.startLocations.length) return true;
+  return workflow.startLocations.some(({ location: place }) =>
+    (['clusterCode', 'cbuCode', 'branchCode', 'operationAreaCode'] as const).every(
+      (level) => !place[level] || place[level]?.toLowerCase() === location[level]?.toLowerCase(),
+    ),
+  );
 }
