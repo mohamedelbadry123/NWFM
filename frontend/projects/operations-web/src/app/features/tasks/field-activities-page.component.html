@@ -22,7 +22,7 @@
     </div>
   } @else if (workflows()!.length === 0) {
     <div class="card p-8 text-center text-sm text-[var(--p-text-muted-color)]">
-      <i class="pi pi-inbox mb-2 block text-4xl opacity-60"></i>
+      <i class="pi pi-inbox mb-2 block text-3xl opacity-60"></i>
       {{
         t(
           'No published main workflows are available in your coverage yet.',
@@ -59,7 +59,7 @@
         (onContextMenuSelect)="onContextMenu($event)"
         styleClass="app-table p-datatable-sm p-datatable-striped"
         [scrollable]="true"
-        [tableStyle]="{ 'min-width': '84rem' }"
+        [tableStyle]="{ 'min-width': '92rem' }"
         [rowHover]="true"
         [showCurrentPageReport]="true"
         [currentPageReportTemplate]="
@@ -224,7 +224,9 @@
             <th pSortableColumn="location">
               {{ t('Location', 'الموقع') }} <p-sortIcon field="location" />
             </th>
-            <th class="w-[6rem] text-end">{{ t('Actions', 'الإجراءات') }}</th>
+            <th pFrozenColumn [frozen]="true" alignFrozen="right" class="w-[4.5rem] text-end">
+              {{ t('Actions', 'الإجراءات') }}
+            </th>
           </tr>
         </ng-template>
 
@@ -256,7 +258,7 @@
               </div>
             </td>
             <td><p-tag [value]="item.priorityLabel" [severity]="item.prioritySeverity" /></td>
-            <td class="app-col-wrap max-w-[18rem]">
+            <td>
               {{ item.step || '—' }}
               @if (item.extraSteps > 0) {
                 <span class="text-xs text-[var(--p-text-muted-color)]">+{{ item.extraSteps }}</span>
@@ -271,7 +273,7 @@
               }
               {{ item.holder || '—' }}
             </td>
-            <td class="app-col-wrap max-w-[12rem]">{{ item.department || '—' }}</td>
+            <td>{{ item.department || '—' }}</td>
             <td>
               @if (item.dueAt) {
                 <span [class.font-semibold]="item.overdue" [class.text-red-600]="item.overdue">{{
@@ -288,7 +290,7 @@
               }
             </td>
             <td class="text-[var(--p-text-muted-color)]">{{ item.location }}</td>
-            <td class="text-end">
+            <td pFrozenColumn [frozen]="true" alignFrozen="right" class="text-end">
               <p-button
                 icon="pi pi-ellipsis-v"
                 [rounded]="true"
@@ -307,9 +309,14 @@
               @if (rowsError()) {
                 <p-message severity="error" [text]="rowsError()" styleClass="w-full" />
               } @else {
-                <i class="pi pi-inbox mb-2 block text-4xl text-[var(--p-text-muted-color)]"></i>
+                <i class="pi pi-inbox mb-2 block text-3xl text-[var(--p-text-muted-color)]"></i>
                 <p class="text-[var(--p-text-muted-color)]">
-                  {{ t('No instances match these filters.', 'لا توجد نسخ مطابقة لهذه المرشحات.') }}
+                  {{
+                    t(
+                      'No field activities match these filters.',
+                      'لا توجد أنشطة ميدانية مطابقة لهذه المرشحات.'
+                    )
+                  }}
                 </p>
                 @if (hasFilters()) {
                   <p-button
@@ -345,6 +352,13 @@
   />
 }
 
+<ops-field-activity-dialog
+  [(visible)]="trackVisible"
+  [instanceId]="trackId()"
+  [reference]="trackReference()"
+  [refreshKey]="refreshKey()"
+  (openTask)="openTaskFromTracker($event)"
+/>
 <ops-instance-detail-dialog
   [(visible)]="detailVisible"
   [instanceId]="detailId()"

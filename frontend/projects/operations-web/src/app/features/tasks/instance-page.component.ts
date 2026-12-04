@@ -10,9 +10,11 @@ import { InstanceDetailComponent } from './instance-detail.component';
   imports: [RouterLink, InstanceDetailComponent],
   template: `
     <div class="space-y-4 p-5 sm:p-6">
-      <a routerLink="/tasks" class="text-sm font-medium text-primary hover:text-primary-400"
+      <a
+        routerLink="/field-activities"
+        class="text-sm font-medium text-primary hover:text-primary-400"
         ><i class="pi pi-arrow-left me-1 text-xs rtl:rotate-180"></i
-        >{{ locale.t('Back to tasks', 'العودة إلى المهام') }}</a
+        >{{ locale.t('Back to field activities', 'العودة إلى الأنشطة الميدانية') }}</a
       >
       <div class="card p-4 sm:p-5">
         <ops-instance-detail [instanceId]="instanceId()" />

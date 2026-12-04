@@ -61,6 +61,51 @@ public sealed record OperationsInstanceRow(
     string? DepartmentCode = null,
     DateTime? DueAt = null);
 
+/// <summary>
+/// Filters for the tasks grid, which lists work items across every request in coverage. <see cref="Status"/> is
+/// <c>open</c> (pending or taken), <c>completed</c> or <c>all</c>; the org filters apply to the request a task
+/// belongs to, and the due dates are inclusive calendar days (UTC).
+/// </summary>
+public sealed record OperationsTaskQuery(string? Status = null, string? Search = null, bool OnlyMine = false, int Take = 200,
+    Guid? DefinitionId = null, string? Priority = null, string? DepartmentCode = null, string? ClusterCode = null,
+    string? CbuCode = null, string? BranchCode = null, string? OperationAreaCode = null,
+    DateOnly? DueFrom = null, DateOnly? DueTo = null);
+
+/// <summary>
+/// One task (work item) with the field activity — the root request — it belongs to. <see cref="InstanceId"/> is the
+/// execution that holds the task, which is a sub-workflow of <see cref="RootInstanceId"/> for a main activity's steps;
+/// <see cref="ExecutionName"/> names that sub-workflow and is null for the root's own steps.
+/// </summary>
+public sealed record OperationsTaskRow(
+    Guid WorkItemId,
+    Guid InstanceId,
+    Guid RootInstanceId,
+    Guid DefinitionId,
+    string WorkflowName,
+    string? ExecutionName,
+    string? Reference,
+    string RequestStatus,
+    string Priority,
+    string? DepartmentCode,
+    OrgLocation Location,
+    string StepName,
+    string? Phase,
+    string Status,
+    string? AssignedGroup,
+    Guid? ClaimedByUserId,
+    string? ClaimedByName,
+    Guid? AssignedTeamId,
+    string? AssignedTeamName,
+    DateTime? DueAt,
+    bool Overdue,
+    bool ClaimedByMe,
+    bool Eligible,
+    bool HasForm,
+    DateTime CreatedAt,
+    DateTime? CompletedAt,
+    string? CompletedByName,
+    string? ActionTaken);
+
 /// <summary>Someone who may act on a task, and how they qualify for it.</summary>
 public sealed record OperationsCandidate(Guid? UserId, string Name, string Source);
 
@@ -114,6 +159,15 @@ public interface IWorkflowOperationsBoard
     Task<OperationsSummary> SummaryAsync(Guid actor, CancellationToken ct);
     Task<IReadOnlyList<OperationsInstanceRow>> InstancesAsync(Guid definitionId, OperationsInstanceQuery query, Guid actor, CancellationToken ct);
     Task<Result<IReadOnlyList<OperationsTaskAudience>>> AudienceAsync(Guid instanceId, CancellationToken ct);
+
+    /// <summary>Tasks across every request in coverage, open and overdue first.</summary>
+    Task<IReadOnlyList<OperationsTaskRow>> TasksAsync(OperationsTaskQuery query, Guid actor, CancellationToken ct);
+
+    /// <summary>
+    /// Every task of one field activity — the request tree the instance belongs to, sub-workflows included —
+    /// in every status, open first. Fails as "Instance not found." outside the caller's coverage.
+    /// </summary>
+    Task<Result<IReadOnlyList<OperationsTaskRow>>> FieldActivityTasksAsync(Guid instanceId, Guid actor, CancellationToken ct);
 
     /// <summary>Whether the instance exists and lies within the caller's coverage.</summary>
     Task<bool> CanViewAsync(Guid instanceId, CancellationToken ct);

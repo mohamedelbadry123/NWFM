@@ -600,24 +600,31 @@
             </p>
           } @else {
             <p-timeline [value]="history()" align="left" styleClass="app-timeline-directional pt-2">
-              <ng-template pTemplate="content" let-event>
-                <div class="pb-4">
+              <ng-template pTemplate="marker" let-entry>
+                <span
+                  class="inline-flex size-7 items-center justify-center rounded-full {{
+                    markerClass(entry)
+                  }}"
+                >
+                  <i class="pi {{ entry.icon }} text-xs"></i>
+                </span>
+              </ng-template>
+              <ng-template pTemplate="content" let-entry>
+                <div class="pb-3">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-medium">{{ historyLabel(event.type) }}</span>
-                    @if (event.nodeKey) {
-                      <span class="app-badge app-badge--neutral">{{
-                        stepName(event.nodeKey)
-                      }}</span>
+                    <span class="font-medium">{{ entry.label }}</span>
+                    @if (entry.badge) {
+                      <span class="app-badge app-badge--neutral">{{ entry.badge }}</span>
                     }
                   </div>
-                  <div class="mt-1 text-xs text-[var(--p-text-muted-color)]">
-                    {{ event.occurredAt | date: 'yyyy-MM-dd HH:mm' }}
-                    @if (event.actorName) {
-                      — {{ event.actorName }}
+                  <div class="mt-0.5 text-xs text-[var(--p-text-muted-color)]">
+                    {{ entry.event.occurredAt | date: 'yyyy-MM-dd HH:mm' }}
+                    @if (entry.event.actorName) {
+                      — {{ entry.event.actorName }}
                     }
                   </div>
-                  @if (historyDetail(event.payloadJson); as text) {
-                    <div class="mt-1 text-sm">{{ text }}</div>
+                  @if (entry.detail) {
+                    <div class="mt-1 text-sm">{{ entry.detail }}</div>
                   }
                 </div>
               </ng-template>

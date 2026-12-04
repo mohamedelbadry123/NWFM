@@ -6,7 +6,6 @@ import { AuthService } from '../core/auth/auth.service';
 import { AuthStore } from '../core/auth/auth.store';
 import { LocaleService } from '../core/i18n/locale.service';
 import { PageHeaderService } from '../core/layout/page-header.service';
-import { ToastService } from '../core/notifications/toast.service';
 import { ThemeService } from '../core/theme/theme.service';
 
 interface NavItem {
@@ -116,28 +115,12 @@ interface NavItem {
         </main>
       </div>
     </div>
-
-    <div class="toasts" aria-live="polite">
-      @for (item of toast.toasts(); track item.id) {
-        <div role="status" class="toast" [class.error]="item.type === 'error'">
-          {{ item.message }}
-          <button
-            type="button"
-            (click)="toast.dismiss(item.id)"
-            [attr.aria-label]="t('Close', 'إغلاق')"
-          >
-            ×
-          </button>
-        </div>
-      }
-    </div>
   `,
 })
 export class ShellComponent {
   protected readonly store = inject(AuthStore);
   protected readonly locale = inject(LocaleService);
   protected readonly theme = inject(ThemeService);
-  protected readonly toast = inject(ToastService);
   protected readonly pageHeader = inject(PageHeaderService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -145,6 +128,12 @@ export class ShellComponent {
   protected readonly sidebarOpen = signal(true);
   protected readonly nav: readonly NavItem[] = [
     { route: '/dashboard', en: 'Dashboard', ar: 'لوحة المعلومات', icon: 'pi pi-th-large' },
+    {
+      route: '/field-activities',
+      en: 'Field activities',
+      ar: 'الأنشطة الميدانية',
+      icon: 'pi pi-briefcase',
+    },
     { route: '/tasks', en: 'Tasks', ar: 'المهام', icon: 'pi pi-check-square' },
   ];
 

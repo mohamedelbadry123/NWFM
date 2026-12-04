@@ -56,15 +56,15 @@ import { resolveStepMapping } from './step-mapping';
 import {
   TagSeverity,
   answerText,
-  historyDetail,
-  historyLabel,
-  isKeyHistoryEvent,
   newRequestId,
   orderedExecutions,
   schemaFields,
   statusSeverity,
   statusView,
   submitOutcome,
+  TIMELINE_TONE_CLASS,
+  TimelineEntry,
+  timelineEntries,
 } from './task-display';
 
 /** A task with the step and execution it belongs to. */
@@ -383,17 +383,22 @@ export class InstanceDetailComponent {
       : (field.options ?? []).map((o) => ({ label: o, value: o }));
   }
 
-  protected history() {
-    const events = this.detail()?.history ?? [];
-    const shown = this.allHistory ? events : events.filter((e) => isKeyHistoryEvent(e.type));
-    return [...shown].reverse();
+  /** The timeline, newest first; the key view folds the engine events one action writes into one line. */
+  protected history(): TimelineEntry[] {
+    const detail = this.detail();
+    if (!detail) return [];
+    return timelineEntries(
+      detail.history,
+      detail.id,
+      this.executions().map((e) => e.execution),
+      this.locale.locale(),
+      this.allHistory,
+    );
   }
 
-  protected historyLabel(type: string): string {
-    return historyLabel(type, this.locale.locale());
+  protected markerClass(entry: TimelineEntry): string {
+    return TIMELINE_TONE_CLASS[entry.tone];
   }
-
-  protected readonly historyDetail = historyDetail;
 
   protected stepName(nodeKey: string): string {
     for (const { execution } of this.executions()) {

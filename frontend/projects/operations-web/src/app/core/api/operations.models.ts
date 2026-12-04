@@ -102,6 +102,59 @@ export interface InstanceFilter {
   startedTo?: string | null;
 }
 
+export type TaskStatusFilter = 'open' | 'completed' | 'all';
+
+/** One task (work item) and the field activity — the root request — it belongs to. */
+export interface OperationsTaskRow {
+  workItemId: string;
+  /** The execution holding the task: the request itself, or a sub-workflow of it. */
+  instanceId: string;
+  /** The field activity (root request). */
+  rootInstanceId: string;
+  definitionId: string;
+  workflowName: string;
+  /** The sub-workflow's name; null for the request's own steps. */
+  executionName: string | null;
+  reference: string | null;
+  requestStatus: string;
+  priority: InstancePriority;
+  departmentCode: string | null;
+  location: OrgLocation;
+  stepName: string;
+  phase: string | null;
+  status: string;
+  assignedGroup: string | null;
+  claimedByUserId: string | null;
+  claimedByName: string | null;
+  assignedTeamId: string | null;
+  assignedTeamName: string | null;
+  dueAt: string | null;
+  overdue: boolean;
+  claimedByMe: boolean;
+  eligible: boolean;
+  hasForm: boolean;
+  createdAt: string;
+  completedAt: string | null;
+  completedByName: string | null;
+  actionTaken: string | null;
+}
+
+/** The filters the Tasks page sends; empty values are left out. Dates are local `yyyy-MM-dd`. */
+export interface TaskFilter {
+  status: TaskStatusFilter;
+  search?: string;
+  mine?: boolean;
+  workflowId?: string | null;
+  priority?: InstancePriority | null;
+  departmentCode?: string | null;
+  clusterCode?: string | null;
+  cbuCode?: string | null;
+  branchCode?: string | null;
+  operationAreaCode?: string | null;
+  dueFrom?: string | null;
+  dueTo?: string | null;
+}
+
 /** A request's main data, as shown and edited. */
 export interface OperationsMainData {
   instanceId: string;

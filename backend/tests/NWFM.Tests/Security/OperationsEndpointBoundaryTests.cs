@@ -28,8 +28,22 @@ public sealed class OperationsEndpointBoundaryTests
     {
         Assert.Equal(
             new[] { "AppContextController", "AuthController", "OperationsDashboardController", "OperationsFormFilesController",
-                "OperationsInstancesController", "OperationsLookupsController", "OperationsTasksController", "OperationsWorkflowsController" },
+                "OperationsInstancesController", "OperationsLookupsController", "OperationsTaskListController", "OperationsTasksController",
+                "OperationsWorkflowsController" },
             ExposedControllers().Select(c => c.Name).Order());
+    }
+
+    [Fact]
+    public void TheTaskViewsAreReadWithTheOperatorsBoundary()
+    {
+        var list = ExposedControllers().Single(c => c.Name == "OperationsTaskListController");
+        Assert.Equal(OperationsPolicies.Operators, list.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
+        Assert.Equal("api/operations/tasks", list.GetCustomAttribute<RouteAttribute>()!.Template);
+
+        var instances = ExposedControllers().Single(c => c.Name == "OperationsInstancesController");
+        var tasks = instances.GetMethod("Tasks")!;
+        Assert.Equal("{instanceId:guid}/tasks", tasks.GetCustomAttribute<HttpGetAttribute>()!.Template);
+        Assert.Equal(OperationsPolicies.Operators, instances.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
     }
 
     [Fact]

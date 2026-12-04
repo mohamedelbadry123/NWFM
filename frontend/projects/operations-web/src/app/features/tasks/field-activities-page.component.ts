@@ -36,6 +36,7 @@ import {
   InstancePriority,
   InstanceStatusFilter,
   OperationsInstanceRow,
+  OperationsTaskRow,
   OperationsWorkflow,
   OrgLocation,
 } from '@ops/core/api/operations.models';
@@ -46,13 +47,17 @@ import { ToastService } from '@ops/core/notifications/toast.service';
 import { AssignTeamDialogComponent } from './assign-team-dialog.component';
 import { CancelInstanceDialogComponent } from './cancel-instance-dialog.component';
 import { EditInstanceDialogComponent } from './edit-instance-dialog.component';
+import { FieldActivityDialogComponent } from './field-activity-dialog.component';
 import { InstanceDetailDialogComponent } from './instance-detail-dialog.component';
 import { EMPTY_LOCATION, PRIORITIES } from './instance-fields.component';
 import { StartInstanceDialogComponent } from './start-instance-dialog.component';
 import {
   TagSeverity,
+  canFillTask,
   currentStepName,
+  dayParam,
   locationText,
+  narrowestCode,
   needsMe,
   newRequestId,
   statusSeverity,
@@ -84,30 +89,13 @@ interface GridRow {
 
 const ACTIVE = ['Pending', 'Running', 'Suspended'];
 
-/** A calendar day as the API filters on it: the local date the person picked, `yyyy-MM-dd`. */
-export function dayParam(date: Date | null): string | null {
-  if (!date) return null;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** The narrowest organization level a filter names, for the filter button's badge. */
-export function narrowestCode(location: OrgLocation): string | null {
-  return (
-    location.operationAreaCode ??
-    location.branchCode ??
-    location.cbuCode ??
-    location.clusterCode ??
-    null
-  );
-}
-
 /**
- * The management app's field-tasks grid for workflow requests: one tab per published main workflow,
+ * Field activities: one row per request (a field activity) — the management app's field-tasks grid for
+ * workflow requests: one tab per published main workflow,
  * the filter bar in the table caption, a row menu (right-click or ⋮), and the details in a dialog.
  */
 @Component({
-  selector: 'ops-tasks-page',
+  selector: 'ops-field-activities-page',
   standalone: true,
   imports: [
     FormsModule,
@@ -132,13 +120,14 @@ export function narrowestCode(location: OrgLocation): string | null {
     OrgFilterDialogComponent,
     StartInstanceDialogComponent,
     InstanceDetailDialogComponent,
+    FieldActivityDialogComponent,
     EditInstanceDialogComponent,
     CancelInstanceDialogComponent,
     AssignTeamDialogComponent,
   ],
-  templateUrl: './tasks-page.component.html',
+  templateUrl: './field-activities-page.component.html',
 })
-export class TasksPageComponent implements OnInit {
+export class FieldActivitiesPageComponent implements OnInit {
   protected readonly locale = inject(LocaleService);
   private readonly api = inject(OperationsApiService);
   private readonly lookups = inject(LookupsService);
@@ -147,7 +136,7 @@ export class TasksPageComponent implements OnInit {
   private readonly store = inject(AuthStore);
   private readonly clipboard = inject(Clipboard);
 
-  /** Bound from the `tasks/:workflowId` route; absent on `/tasks`. */
+  /** Bound from the `field-activities/:workflowId` route; absent on `/field-activities`. */
   readonly workflowId = input<string>();
 
   protected readonly workflows = signal<OperationsWorkflow[] | null>(null);
@@ -174,6 +163,9 @@ export class TasksPageComponent implements OnInit {
   protected readonly detailId = signal<string | null>(null);
   protected readonly detailReference = signal<string | null>(null);
   protected readonly detailOpenForm = signal<'fill' | 'preview' | null>(null);
+  protected readonly trackVisible = signal(false);
+  protected readonly trackId = signal<string | null>(null);
+  protected readonly trackReference = signal<string | null>(null);
   protected readonly editVisible = signal(false);
   protected readonly cancelVisible = signal(false);
   protected readonly assignVisible = signal(false);
@@ -278,7 +270,7 @@ export class TasksPageComponent implements OnInit {
 
   protected select(id: string | number | undefined): void {
     if (typeof id !== 'string' || !id || id === this.selected()?.id) return;
-    this.router.navigate(['/tasks', id], { replaceUrl: true });
+    this.router.navigate(['/field-activities', id], { replaceUrl: true });
   }
 
   /** Copies what the caption shows into the query, which reloads the grid. */
@@ -329,7 +321,11 @@ export class TasksPageComponent implements OnInit {
     this.applyFilters();
   }
 
+  /** Bumped on every reload, so an open field-activity popup refreshes with the grid. */
+  protected readonly refreshKey = signal(0);
+
   protected reload(): void {
+    this.refreshKey.update((k) => k + 1);
     const workflow = this.selected();
     if (workflow) this.load(workflow.id, this.applied());
   }
@@ -357,6 +353,11 @@ export class TasksPageComponent implements OnInit {
         label: this.t('View details', 'عرض التفاصيل'),
         icon: 'pi pi-eye',
         command: () => this.openDetail(item),
+      },
+      {
+        label: this.t('Track tasks', 'متابعة المهام'),
+        icon: 'pi pi-list-check',
+        command: () => this.track(item),
       },
       {
         label: this.t('Open full page', 'فتح في صفحة كاملة'),
@@ -422,9 +423,24 @@ export class TasksPageComponent implements OnInit {
     this.detailVisible.set(true);
   }
 
+  /** Opens the field-activity popup: the request's tasks, open and done, to follow it as a whole. */
+  protected track(item: GridRow): void {
+    this.trackId.set(item.row.id);
+    this.trackReference.set(item.reference);
+    this.trackVisible.set(true);
+  }
+
+  /** A task picked in the field-activity popup opens in the details dialog, at the execution holding it. */
+  protected openTaskFromTracker(task: OperationsTaskRow): void {
+    this.detailId.set(task.rootInstanceId);
+    this.detailReference.set(task.reference);
+    this.detailOpenForm.set(canFillTask(task) ? 'fill' : null);
+    this.detailVisible.set(true);
+  }
+
   protected started(instanceId: string): void {
     this.starting.set(false);
-    this.toast.success(this.t('Instance started.', 'بدأت النسخة.'));
+    this.toast.success(this.t('Field activity started.', 'بدأ النشاط الميداني.'));
     this.reload();
     this.detailId.set(instanceId);
     this.detailReference.set(null);
@@ -476,7 +492,10 @@ export class TasksPageComponent implements OnInit {
         this.loading.set(false);
         this.rows.set([]);
         this.rowsError.set(
-          apiErrorMessage(e, this.t('Instances could not be loaded.', 'تعذر تحميل النسخ.')),
+          apiErrorMessage(
+            e,
+            this.t('Field activities could not be loaded.', 'تعذر تحميل الأنشطة الميدانية.'),
+          ),
         );
       },
     });

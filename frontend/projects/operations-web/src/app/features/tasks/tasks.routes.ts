@@ -1,11 +1,19 @@
 import { Routes } from '@angular/router';
 import { provideDynamicForms } from '@nwfm/shared/components/dynamic-form/provide-dynamic-forms';
 
+const FIELD_ACTIVITIES_HEADER = {
+  title: { en: 'Field activities', ar: 'الأنشطة الميدانية' },
+  subtitle: {
+    en: 'The requests of each main workflow and the step each one is at.',
+    ar: 'طلبات كل مسار عمل رئيسي والخطوة التي وصل إليها كل منها.',
+  },
+};
+
 const TASKS_HEADER = {
   title: { en: 'Tasks', ar: 'المهام' },
   subtitle: {
-    en: 'Instances of each main workflow and the step each one is at.',
-    ar: 'نسخ كل مسار عمل رئيسي والخطوة التي وصلت إليها.',
+    en: 'Every task across your field activities, most urgent first.',
+    ar: 'كل المهام عبر أنشطتك الميدانية، الأكثر إلحاحاً أولاً.',
   },
 };
 
@@ -19,15 +27,25 @@ export const TASK_ROUTES: Routes = [
     providers: [provideDynamicForms()],
     children: [
       {
-        path: 'tasks',
-        data: TASKS_HEADER,
-        loadComponent: () => import('./tasks-page.component').then((m) => m.TasksPageComponent),
+        path: 'field-activities',
+        data: FIELD_ACTIVITIES_HEADER,
+        loadComponent: () =>
+          import('./field-activities-page.component').then((m) => m.FieldActivitiesPageComponent),
       },
       {
-        path: 'tasks/:workflowId',
-        data: TASKS_HEADER,
-        loadComponent: () => import('./tasks-page.component').then((m) => m.TasksPageComponent),
+        path: 'field-activities/:workflowId',
+        data: FIELD_ACTIVITIES_HEADER,
+        loadComponent: () =>
+          import('./field-activities-page.component').then((m) => m.FieldActivitiesPageComponent),
       },
+      {
+        path: 'tasks',
+        data: TASKS_HEADER,
+        loadComponent: () =>
+          import('./task-list-page.component').then((m) => m.TaskListPageComponent),
+      },
+      // Workflow tabs used to live under /tasks; old links land on the same tab.
+      { path: 'tasks/:workflowId', redirectTo: 'field-activities/:workflowId' },
       {
         path: 'instances/:instanceId',
         data: {

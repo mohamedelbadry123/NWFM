@@ -4,6 +4,7 @@ import type {
   OrgLocation,
   TaskOutcome,
   WorkspaceExecution,
+  WorkspaceHistory,
 } from '@ops/core/api/operations.models';
 
 export type Tone = 'blue' | 'green' | 'amber' | 'red' | 'slate' | 'violet';
@@ -47,7 +48,13 @@ export function statusSeverity(status: string): TagSeverity {
 }
 
 /** Who a step waits on: the person holding it, else the group or roles it is offered to. */
-export function stepHolder(step: OperationsCurrentStep, lang: 'en' | 'ar'): string {
+export function stepHolder(
+  step: Pick<
+    OperationsCurrentStep,
+    'claimedByMe' | 'claimedByName' | 'assignedTeamName' | 'assignedGroup'
+  >,
+  lang: 'en' | 'ar',
+): string {
   if (step.claimedByMe) return lang === 'ar' ? 'أنت' : 'You';
   if (step.claimedByName) return step.claimedByName;
   if (step.assignedTeamName) return step.assignedTeamName;
@@ -55,9 +62,28 @@ export function stepHolder(step: OperationsCurrentStep, lang: 'en' | 'ar'): stri
   return lang === 'ar' ? 'غير محدد' : 'Unassigned';
 }
 
+/** Whether a task is still waiting for a person: offered (Pending) or taken (Claimed). */
+export function isOpenTask(status: string): boolean {
+  return status === 'Pending' || status === 'Claimed';
+}
+
+/** Whether the operator holds this task or may take it now. */
+export function taskNeedsMe(
+  task: Pick<OperationsCurrentStep, 'claimedByMe' | 'eligible' | 'status'>,
+): boolean {
+  return task.claimedByMe || (task.eligible && task.status === 'Pending');
+}
+
+/** Whether the operator may fill this task's form now: it has one, and they hold it or may take it. */
+export function canFillTask(
+  task: Pick<OperationsCurrentStep, 'claimedByMe' | 'eligible' | 'status' | 'hasForm'>,
+): boolean {
+  return !!task.hasForm && taskNeedsMe(task);
+}
+
 /** Whether the row has work the operator may pick up or already holds. */
 export function needsMe(row: OperationsInstanceRow): boolean {
-  return row.currentSteps.some((s) => s.claimedByMe || (s.eligible && s.status === 'Pending'));
+  return row.currentSteps.some(taskNeedsMe);
 }
 
 /**
@@ -66,6 +92,24 @@ export function needsMe(row: OperationsInstanceRow): boolean {
  */
 export function currentStepName(row: OperationsInstanceRow): string | null {
   return row.currentSteps[0]?.stepName ?? row.activeSteps[0] ?? null;
+}
+
+/** A calendar day as the API filters on it: the local date the person picked, `yyyy-MM-dd`. */
+export function dayParam(date: Date | null): string | null {
+  if (!date) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** The narrowest organization level a filter names, for the filter button's badge. */
+export function narrowestCode(location: OrgLocation): string | null {
+  return (
+    location.operationAreaCode ??
+    location.branchCode ??
+    location.cbuCode ??
+    location.clusterCode ??
+    null
+  );
 }
 
 export function locationText(location: OrgLocation): string {
@@ -152,6 +196,166 @@ export function historyDetail(payloadJson: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+export type TimelineTone = 'blue' | 'green' | 'indigo' | 'amber' | 'red' | 'slate';
+
+/** One line of the request's timeline, ready to render. */
+export interface TimelineEntry {
+  event: WorkspaceHistory;
+  label: string;
+  /** The step (or, for a sub-workflow's own events, the sub-workflow) the event belongs to. */
+  badge: string | null;
+  detail: string | null;
+  icon: string;
+  tone: TimelineTone;
+}
+
+/** Marker colours; spelled out here so Tailwind emits them. */
+export const TIMELINE_TONE_CLASS: Record<TimelineTone, string> = {
+  blue: 'bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300',
+  green: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300',
+  indigo: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300',
+  amber: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+  red: 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300',
+  slate: 'bg-slate-100 text-slate-500 dark:bg-slate-500/20 dark:text-slate-300',
+};
+
+const TIMELINE_LOOK: Record<string, [TimelineTone, string]> = {
+  InstanceStarted: ['blue', 'pi-play'],
+  InstanceResumed: ['blue', 'pi-play'],
+  ActivityStarted: ['blue', 'pi-play'],
+  CandidateAssigned: ['blue', 'pi-send'],
+  InstanceCompleted: ['green', 'pi-check'],
+  ActivityCompleted: ['green', 'pi-check'],
+  WorkItemCompleted: ['green', 'pi-check'],
+  IntegrationCompleted: ['green', 'pi-check'],
+  FormSubmitted: ['indigo', 'pi-file-edit'],
+  WorkItemClaimed: ['amber', 'pi-user'],
+  WorkItemReleased: ['amber', 'pi-user-minus'],
+  WorkItemReassigned: ['amber', 'pi-user'],
+  WorkItemDelegated: ['amber', 'pi-user'],
+  WorkItemAssignedToTeam: ['amber', 'pi-users'],
+  WorkItemTeamCleared: ['amber', 'pi-users'],
+  InstanceUpdated: ['amber', 'pi-pencil'],
+  InstanceSuspended: ['amber', 'pi-pause'],
+  CommentAdded: ['slate', 'pi-comment'],
+  InstanceCancelled: ['red', 'pi-times'],
+  WorkItemCancelled: ['red', 'pi-times'],
+  InstanceFailed: ['red', 'pi-exclamation-triangle'],
+  ActivityFailed: ['red', 'pi-exclamation-triangle'],
+  IntegrationFailed: ['red', 'pi-exclamation-triangle'],
+  SlaBreached: ['red', 'pi-exclamation-triangle'],
+  EscalationApplied: ['red', 'pi-exclamation-triangle'],
+};
+
+const SUB_WORKFLOW: Record<string, { en: string; ar: string }> = {
+  InstanceStarted: { en: 'Sub-workflow started', ar: 'بدأ المسار الفرعي' },
+  InstanceCompleted: { en: 'Sub-workflow completed', ar: 'اكتمل المسار الفرعي' },
+  InstanceCancelled: { en: 'Sub-workflow cancelled', ar: 'أُلغي المسار الفرعي' },
+  InstanceFailed: { en: 'Sub-workflow failed', ar: 'فشل المسار الفرعي' },
+};
+
+/** Events recorded by the same transition land within this window of each other. */
+const SAME_MOMENT_MS = 5000;
+
+/**
+ * The request's timeline, newest first. The history mixes the request's events with its
+ * sub-workflows', and one user action writes several engine events, so the key view (`showSystem`
+ * off) keeps one line per thing that happened:
+ * - a sub-workflow's own start is dropped (the parent's "Step started" already says it);
+ * - "Step started" is dropped when the same step's "Task offered" was written with it;
+ * - "Step completed" and "Form submitted" are dropped when the same step's "Task completed",
+ *   which carries the outcome and comment, was written with them. A form submitted on an
+ *   intermediate form step has no completion beside it and stays.
+ * Instance events never show the start or end node's key; a sub-workflow's are named after it.
+ */
+export function timelineEntries(
+  history: readonly WorkspaceHistory[],
+  rootInstanceId: string,
+  executions: readonly WorkspaceExecution[],
+  lang: 'en' | 'ar',
+  showSystem: boolean,
+): TimelineEntry[] {
+  const events = [...history].sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+  const nodeOf = new Map<string, string | null>();
+  events.forEach((event, index) => nodeOf.set(event.id, resolveNode(events, index)));
+
+  const near = (event: WorkspaceHistory, type: string) => {
+    const node = nodeOf.get(event.id);
+    const at = Date.parse(event.occurredAt);
+    return events.some(
+      (other) =>
+        other.type === type &&
+        other.instanceId === event.instanceId &&
+        nodeOf.get(other.id) === node &&
+        Math.abs(Date.parse(other.occurredAt) - at) <= SAME_MOMENT_MS,
+    );
+  };
+
+  const shown = showSystem
+    ? events
+    : events.filter((event) => {
+        if (!isKeyHistoryEvent(event.type)) return false;
+        const child = event.instanceId !== rootInstanceId;
+        if (event.type === 'InstanceStarted' && child) return false;
+        if (!nodeOf.get(event.id)) return true;
+        if (event.type === 'ActivityStarted') return !near(event, 'CandidateAssigned');
+        if (event.type === 'ActivityCompleted' || event.type === 'FormSubmitted')
+          return !near(event, 'WorkItemCompleted');
+        return true;
+      });
+
+  const executionOf = (id: string) => executions.find((e) => e.id === id);
+  const stepName = (instanceId: string, nodeKey: string) => {
+    const own = executionOf(instanceId)?.activities.find((a) => a.nodeKey === nodeKey);
+    if (own) return own.name;
+    for (const execution of executions) {
+      const activity = execution.activities.find((a) => a.nodeKey === nodeKey);
+      if (activity) return activity.name;
+    }
+    return nodeKey;
+  };
+
+  return shown
+    .map((event): TimelineEntry => {
+      const child = event.instanceId !== rootInstanceId;
+      const instanceEvent = event.type.startsWith('Instance');
+      const sub = child && instanceEvent ? SUB_WORKFLOW[event.type] : undefined;
+      const node = nodeOf.get(event.id);
+      const [tone, icon] = TIMELINE_LOOK[event.type] ?? ['slate', 'pi-cog'];
+      return {
+        event,
+        label: sub ? (lang === 'ar' ? sub.ar : sub.en) : historyLabel(event.type, lang),
+        badge: instanceEvent
+          ? child
+            ? (executionOf(event.instanceId)?.name ?? null)
+            : null
+          : node
+            ? stepName(event.instanceId, node)
+            : null,
+        detail: historyDetail(event.payloadJson),
+        icon,
+        tone,
+      };
+    })
+    .reverse();
+}
+
+/**
+ * The step an event belongs to. Claims and releases are recorded without one; they take the step of
+ * the same person's next event in the same instance that has one (their form or completion).
+ */
+function resolveNode(events: readonly WorkspaceHistory[], index: number): string | null {
+  const event = events[index];
+  if (event.nodeKey) return event.nodeKey;
+  if (event.type !== 'WorkItemClaimed' && event.type !== 'WorkItemReleased') return null;
+  for (let i = index + 1; i < events.length; i++) {
+    const next = events[i];
+    if (next.instanceId === event.instanceId && next.actorId === event.actorId && next.nodeKey)
+      return next.nodeKey;
+  }
+  return null;
 }
 
 /** A new idempotency key per user intent; retries of the same intent reuse it. */

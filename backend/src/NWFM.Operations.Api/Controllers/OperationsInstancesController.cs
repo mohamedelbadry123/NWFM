@@ -82,6 +82,18 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
     }
 
     /// <summary>
+    /// Every task of the field activity this instance belongs to — its request tree, sub-workflows included — in
+    /// every status, open first: what the field-activity tracking popup lists.
+    /// </summary>
+    [HttpGet("{instanceId:guid}/tasks")]
+    [ProducesResponseType(typeof(IReadOnlyList<OperationsTaskRow>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Tasks(Guid instanceId, CancellationToken ct)
+    {
+        var result = await board.FieldActivityTasksAsync(instanceId, ActorId, ct);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
+    }
+
+    /// <summary>
     /// The designer-shaped graph of one execution (the root or a child) with each node's runtime status.
     /// Coverage is checked first: the graph query itself is only tenant-scoped.
     /// </summary>

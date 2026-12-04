@@ -8,8 +8,7 @@ import { workItemOfContext } from '@ops/core/interceptors/shared-api.interceptor
 import { draftFields, draftProblems, emptyDraft } from './instance-fields.component';
 import { withinStartLocations } from './start-instance-dialog.component';
 import { resolveStepMapping, withPrefill } from './step-mapping';
-import { answerText, schemaFields, submitOutcome } from './task-display';
-import { dayParam, narrowestCode } from './tasks-page.component';
+import { answerText, dayParam, narrowestCode, schemaFields, submitOutcome } from './task-display';
 
 function outcome(key: string, overrides: Partial<TaskOutcome> = {}): TaskOutcome {
   return {

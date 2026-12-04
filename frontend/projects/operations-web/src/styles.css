@@ -153,6 +153,16 @@
   If we ever want to remove these styles, we need to add an explicit border
   color utility to any element that depends on these defaults.
 */
+/*
+ * A denser scale than the management app: PrimeNG, Tailwind and the shell are all sized in rem, so
+ * one root size shrinks text, controls and spacing together and keeps them in proportion.
+ */
+@layer base {
+  html {
+    font-size: 14px;
+  }
+}
+
 @layer base {
   *,
   ::after,

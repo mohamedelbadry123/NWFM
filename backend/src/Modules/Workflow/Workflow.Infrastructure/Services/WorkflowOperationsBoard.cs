@@ -200,11 +200,23 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
         return rootOf;
     }
 
-    private async Task<List<OperationsCurrentStep>> OpenStepsAsync(Dictionary<Guid, Guid> rootOf, Guid actor, CancellationToken ct)
+    private static readonly WorkItemStatus[] OpenItemStatuses = [WorkItemStatus.Pending, WorkItemStatus.Claimed];
+
+    private async Task<List<OperationsCurrentStep>> OpenStepsAsync(Dictionary<Guid, Guid> rootOf, Guid actor, CancellationToken ct) =>
+        (await StepsAsync(rootOf, actor, OpenItemStatuses, ct)).Select(s => s.Step).ToList();
+
+    /// <summary>A task as the grids show it, with the facts only the tasks views need.</summary>
+    private sealed record StepFacts(OperationsCurrentStep Step, DateTime CreatedAt, DateTime? CompletedAt, string? CompletedByName,
+        string? ActionTaken);
+
+    /// <summary>The work items of the given trees in the given statuses, oldest first, with who holds them and whether the caller may.</summary>
+    private async Task<List<StepFacts>> StepsAsync(Dictionary<Guid, Guid> rootOf, Guid actor, IReadOnlyCollection<WorkItemStatus> statuses,
+        CancellationToken ct)
     {
         var ids = rootOf.Keys.ToList();
+        var wanted = statuses.ToList();
         var items = await (from w in db.WorkItems.AsNoTracking()
-                           where ids.Contains(w.WorkflowInstanceId) && (w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed)
+                           where ids.Contains(w.WorkflowInstanceId) && wanted.Contains(w.Status)
                            join a in db.ActivityInstances on w.ActivityInstanceId equals a.Id
                            orderby w.CreatedAt
                            join i in db.WorkflowInstances on w.WorkflowInstanceId equals i.Id
@@ -223,24 +235,28 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
         var groupNames = await db.AssignmentGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
         var roleNames = roleAssignments is null ? new Dictionary<Guid, string>() : await roleAssignments.NamesAsync(items.Select(i => i.Item.Id).ToList(), ct);
         var myGroups = (await groupRepository.GetGroupIdsForUserAsync(actor, tenant.OrganizationId, ct)).ToHashSet();
-        var claimers = await NamesAsync(items.Where(i => i.Item.ClaimedByUserId != null).Select(i => i.Item.ClaimedByUserId!.Value), ct);
+        var people = await NamesAsync(items.SelectMany(i => new[] { i.Item.ClaimedByUserId, i.Item.CompletedByUserId }).OfType<Guid>(), ct);
         var now = DateTime.UtcNow;
 
-        var steps = new List<OperationsCurrentStep>(items.Count);
+        var steps = new List<StepFacts>(items.Count);
         foreach (var row in items)
         {
             var item = row.Item;
-            var eligible = item.AssignedTeamId is Guid team
+            var open = item.Status is WorkItemStatus.Pending or WorkItemStatus.Claimed;
+            // Only an open task can be taken, so eligibility (which may cost a role lookup) is worked out for those alone.
+            var eligible = open && (item.AssignedTeamId is Guid team
                 ? team == myTeam
                 : item.AssignmentGroupId != Guid.Empty
                     ? myGroups.Contains(item.AssignmentGroupId)
-                    : roleAssignments is not null && await roleAssignments.CanAccessAsync(item, actor, ct);
-            steps.Add(new OperationsCurrentStep(item.Id, item.WorkflowInstanceId, row.Name, row.Phase, item.Status.ToString(),
+                    : roleAssignments is not null && await roleAssignments.CanAccessAsync(item, actor, ct));
+            var step = new OperationsCurrentStep(item.Id, item.WorkflowInstanceId, row.Name, row.Phase, item.Status.ToString(),
                 AssignedTo(item, groupNames, roleNames), item.ClaimedByUserId,
-                item.ClaimedByUserId is Guid claimer ? claimers.GetValueOrDefault(claimer) : null,
-                item.DueAt, item.DueAt < now, item.ClaimedByUserId == actor, eligible,
+                item.ClaimedByUserId is Guid claimer ? people.GetValueOrDefault(claimer) : null,
+                item.DueAt, open && item.DueAt < now, item.ClaimedByUserId == actor, eligible,
                 item.AssignedTeamId, item.AssignedTeamId is Guid held ? teams.GetValueOrDefault(held) : null,
-                withForm.Contains((row.PinnedWorkflowVersionId, row.ActivityNodeKey))));
+                withForm.Contains((row.PinnedWorkflowVersionId, row.ActivityNodeKey)));
+            steps.Add(new StepFacts(step, item.CreatedAt, item.CompletedAt,
+                item.CompletedByUserId is Guid completer ? people.GetValueOrDefault(completer) : null, item.ActionTaken));
         }
         return steps;
     }

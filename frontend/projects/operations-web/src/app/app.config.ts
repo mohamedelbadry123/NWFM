@@ -9,6 +9,7 @@ import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from 
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
+import { MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
 import { AppConfigService } from '@nwfm/core/config/app-config.service';
 import { routes } from './app.routes';
@@ -34,6 +35,8 @@ export const appConfig: ApplicationConfig = {
         options: { darkModeSelector: '.dark' },
       },
     }),
+    // One toast host for the whole app (app.component.ts), shared with the reused management components.
+    MessageService,
     // The shared form renderer, map and org pickers label themselves through these translations.
     provideTranslateService({ fallbackLang: 'en' }),
     provideTranslateHttpLoader({ prefix: '/assets/i18n/', suffix: '.json' }),

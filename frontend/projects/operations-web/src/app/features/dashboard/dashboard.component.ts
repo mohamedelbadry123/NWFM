@@ -1,129 +1,184 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { ProgressSpinner } from 'primeng/progressspinner';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Avatar } from 'primeng/avatar';
+import { Button } from 'primeng/button';
+import { Card } from 'primeng/card';
+import { Message } from 'primeng/message';
+import { MeterGroup, MeterItem } from 'primeng/metergroup';
+import { ProgressBar } from 'primeng/progressbar';
+import { Skeleton } from 'primeng/skeleton';
+import { Tag } from 'primeng/tag';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
 import { OperationsSummary, OperationsWorkflowCount } from '@ops/core/api/operations.models';
 import { AuthStore } from '@ops/core/auth/auth.store';
 import { LocaleService } from '@ops/core/i18n/locale.service';
-import { OpsKpiCardComponent, OpsKpiTone, OpsPageHeaderComponent } from '@ops/shared/ui/ops-ui';
 
 interface Tile {
   en: string;
   ar: string;
-  value: number;
   hintEn: string;
   hintAr: string;
-  tone: OpsKpiTone;
+  value: number;
+  icon: string;
+  /** Tailwind classes for the icon disc: one colour per tile, light and dark. */
+  tone: string;
 }
 
-/** Laid out like the management app's workflow overview: header card, KPI tiles, workflow cards. */
+/** Avatar colours for the workflow list, picked by position. */
+const AVATAR_TONES = [
+  'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200',
+  'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200',
+  'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-200',
+  'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-200',
+  'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200',
+  'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-200',
+];
+
 @Component({
   selector: 'ops-dashboard',
   standalone: true,
-  imports: [RouterLink, ProgressSpinner, OpsPageHeaderComponent, OpsKpiCardComponent],
+  imports: [RouterLink, Avatar, Button, Card, Message, MeterGroup, ProgressBar, Skeleton, Tag],
   template: `
-    <div class="space-y-6 p-5 sm:p-6">
-      <ops-page-header
-        [eyebrow]="t('Operations', 'العمليات')"
-        [title]="t('Welcome', 'مرحباً') + ', ' + (store.userName() ?? '')"
-        [subtitle]="
-          t(
-            'Your tasks and the requests you follow, at a glance.',
-            'مهامك والطلبات التي تتابعها في لمحة.'
-          )
-        "
-      >
-        <a routerLink="/tasks" class="wf-btn-primary">
-          <i class="pi pi-check-square"></i>{{ t('Go to tasks', 'الذهاب إلى المهام') }}
-        </a>
-      </ops-page-header>
+    <div class="space-y-4 p-1 sm:p-2">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="text-lg font-semibold">
+            {{ t('Welcome', 'مرحباً') }}, {{ store.userName() ?? '' }}
+          </h2>
+          <p class="text-sm text-[var(--p-text-muted-color)]">
+            {{
+              t(
+                'Your tasks and the requests you follow, at a glance.',
+                'مهامك والطلبات التي تتابعها في لمحة.'
+              )
+            }}
+          </p>
+        </div>
+        <p-button
+          [label]="t('Go to tasks', 'الذهاب إلى المهام')"
+          icon="pi pi-check-square"
+          (onClick)="router.navigate(['/tasks'])"
+        />
+      </div>
 
       @if (error()) {
-        <p
-          role="alert"
-          class="rounded-xl border p-4 text-sm"
-          style="background: var(--acc-danger-bg); color: var(--acc-danger-fg); border-color: var(--acc-danger-fg)"
-        >
-          {{ error() }}
-        </p>
+        <p-message severity="error" [text]="error()" styleClass="w-full" />
       } @else if (!summary()) {
-        <div class="flex justify-center p-10">
-          <p-progress-spinner
-            strokeWidth="4"
-            [style]="{ width: '48px', height: '48px' }"
-            [attr.aria-label]="t('Loading…', 'جارٍ التحميل…')"
-          />
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          @for (i of [1, 2, 3, 4]; track i) {
+            <p-skeleton height="6rem" borderRadius="0.75rem" />
+          }
+        </div>
+        <div class="grid grid-cols-1 gap-3 lg:grid-cols-3">
+          <p-skeleton height="10rem" borderRadius="0.75rem" />
+          <p-skeleton height="10rem" borderRadius="0.75rem" styleClass="lg:col-span-2" />
         </div>
       } @else {
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
           @for (tile of tiles(); track tile.en) {
-            <ops-kpi-card
-              [label]="t(tile.en, tile.ar)"
-              [value]="tile.value"
-              [hint]="t(tile.hintEn, tile.hintAr)"
-              [tone]="tile.tone"
-            />
+            <a
+              routerLink="/tasks"
+              class="block rounded-xl transition-transform hover:-translate-y-0.5"
+            >
+              <p-card styleClass="h-full">
+                <div class="flex items-center gap-3">
+                  <span
+                    class="inline-flex size-11 shrink-0 items-center justify-center rounded-full {{
+                      tile.tone
+                    }}"
+                  >
+                    <i class="pi {{ tile.icon }} text-lg"></i>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-2xl font-bold leading-tight">{{ tile.value }}</div>
+                    <div class="truncate text-sm font-medium">{{ t(tile.en, tile.ar) }}</div>
+                    <div class="truncate text-xs text-[var(--p-text-muted-color)]">
+                      {{ t(tile.hintEn, tile.hintAr) }}
+                    </div>
+                  </div>
+                </div>
+              </p-card>
+            </a>
           }
         </div>
 
-        <section>
-          <div class="mb-3 flex items-center justify-between gap-3">
-            <h2
-              class="text-sm font-semibold uppercase tracking-widest text-ink-500 dark:text-ink-300"
-            >
-              {{ t('Workflows', 'مسارات العمل') }}
-            </h2>
-            <a
-              routerLink="/tasks"
-              class="text-xs font-medium text-primary hover:text-primary-400"
-              >{{ t('Open tasks', 'فتح المهام') }}</a
-            >
-          </div>
-          @if (summary()!.workflows.length === 0) {
-            <div class="wf-card p-8 text-center text-sm wf-muted">
-              <i class="pi pi-inbox mb-2 block text-4xl opacity-60"></i>
-              {{
-                t(
-                  'No published workflows are available in your coverage.',
-                  'لا توجد مسارات عمل منشورة ضمن نطاقك.'
-                )
-              }}
+        <div class="grid grid-cols-1 gap-3 lg:grid-cols-3">
+          <p-card [header]="t('Requests', 'الطلبات')" styleClass="h-full">
+            <p-meterGroup [value]="meter()" [max]="meterMax()" labelPosition="end" />
+            <div class="mt-4 flex flex-wrap gap-2">
+              <p-tag
+                severity="info"
+                icon="pi pi-user"
+                [value]="t('Started by me', 'بدأتها أنا') + ': ' + summary()!.startedByMe"
+              />
+              <p-tag
+                severity="secondary"
+                icon="pi pi-list"
+                [value]="t('Total', 'الإجمالي') + ': ' + meterTotal()"
+              />
             </div>
-          } @else {
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              @for (workflow of summary()!.workflows; track workflow.definitionId) {
-                <a
-                  [routerLink]="['/tasks', workflow.definitionId]"
-                  class="group wf-card p-4 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg hover:shadow-black/20"
-                >
-                  <div class="mb-3 flex items-center justify-between gap-2">
-                    <span
-                      class="inline-flex size-9 items-center justify-center rounded-xl bg-primary/15 text-xs font-bold text-primary-700 dark:bg-primary/20 dark:text-primary-200"
-                    >
-                      {{ initial(workflow) }}
-                    </span>
-                    <span
-                      class="text-ink-400 transition-colors group-hover:text-primary-200 rtl:rotate-180"
-                      aria-hidden="true"
-                      >→</span
-                    >
-                  </div>
-                  <h3 class="text-sm font-semibold text-ink-900 dark:text-white">
-                    {{ locale.name(workflow.name, workflow.nameAr) }}
-                  </h3>
-                  <div class="mt-2 flex flex-wrap gap-2">
-                    <span class="app-badge app-badge--brand"
-                      >{{ workflow.active }} {{ t('active', 'نشطة') }}</span
-                    >
-                    <span class="app-badge app-badge--success"
-                      >{{ workflow.completed }} {{ t('completed', 'مكتملة') }}</span
-                    >
-                  </div>
-                </a>
-              }
-            </div>
-          }
-        </section>
+          </p-card>
+
+          <p-card [header]="t('Workflows', 'مسارات العمل')" styleClass="h-full lg:col-span-2">
+            @if (summary()!.workflows.length === 0) {
+              <p-message
+                severity="info"
+                styleClass="w-full"
+                [text]="
+                  t(
+                    'No published workflows are available in your coverage.',
+                    'لا توجد مسارات عمل منشورة ضمن نطاقك.'
+                  )
+                "
+              />
+            } @else {
+              <ul class="divide-y divide-[var(--app-border)]">
+                @for (
+                  workflow of summary()!.workflows;
+                  track workflow.definitionId;
+                  let i = $index
+                ) {
+                  <li class="flex items-center gap-3 py-2.5">
+                    <p-avatar
+                      [label]="initial(workflow)"
+                      shape="circle"
+                      [styleClass]="avatarTone(i) + ' shrink-0 font-semibold'"
+                    />
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="truncate font-medium">{{
+                          locale.name(workflow.name, workflow.nameAr)
+                        }}</span>
+                        <p-tag
+                          severity="info"
+                          [value]="workflow.active + ' ' + t('active', 'نشطة')"
+                        />
+                        <p-tag
+                          severity="success"
+                          [value]="workflow.completed + ' ' + t('completed', 'مكتملة')"
+                        />
+                      </div>
+                      <p-progressbar
+                        [value]="completion(workflow)"
+                        [showValue]="false"
+                        styleClass="mt-2 !h-1.5"
+                        [attr.aria-label]="t('Completed share', 'نسبة المكتمل')"
+                      />
+                    </div>
+                    <p-button
+                      icon="pi pi-arrow-right"
+                      styleClass="rtl:rotate-180"
+                      [text]="true"
+                      [rounded]="true"
+                      [ariaLabel]="t('Open', 'فتح')"
+                      (onClick)="router.navigate(['/field-activities', workflow.definitionId])"
+                    />
+                  </li>
+                }
+              </ul>
+            }
+          </p-card>
+        </div>
       }
     </div>
   `,
@@ -131,10 +186,81 @@ interface Tile {
 export class DashboardComponent implements OnInit {
   protected readonly locale = inject(LocaleService);
   protected readonly store = inject(AuthStore);
+  protected readonly router = inject(Router);
   private readonly api = inject(OperationsApiService);
 
   protected readonly summary = signal<OperationsSummary | null>(null);
   protected readonly error = signal('');
+
+  protected readonly meterTotal = computed(() => {
+    const s = this.summary();
+    return s ? s.activeInstances + s.completedInstances : 0;
+  });
+
+  /** The meter fills to the total; an empty bar still renders when there is nothing yet. */
+  protected readonly meterMax = computed(() => Math.max(this.meterTotal(), 1));
+
+  protected readonly meter = computed<MeterItem[]>(() => {
+    const s = this.summary();
+    if (!s) return [];
+    return [
+      {
+        label: this.t('In progress', 'قيد التنفيذ'),
+        value: s.activeInstances,
+        color: '#3b82f6',
+        icon: 'pi pi-spinner',
+      },
+      {
+        label: this.t('Completed', 'مكتملة'),
+        value: s.completedInstances,
+        color: '#10b981',
+        icon: 'pi pi-check-circle',
+      },
+    ];
+  });
+
+  protected readonly tiles = computed<Tile[]>(() => {
+    const s = this.summary();
+    if (!s) return [];
+    return [
+      {
+        en: 'Available to me',
+        ar: 'متاحة لي',
+        hintEn: 'Tasks you can pick up',
+        hintAr: 'مهام يمكنك استلامها',
+        value: s.availableToMe,
+        icon: 'pi-inbox',
+        tone: 'bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300',
+      },
+      {
+        en: 'In my hands',
+        ar: 'قيد عملي',
+        hintEn: 'Tasks you have taken',
+        hintAr: 'مهام استلمتها',
+        value: s.claimedByMe,
+        icon: 'pi-user',
+        tone: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300',
+      },
+      {
+        en: 'Overdue',
+        ar: 'متأخرة',
+        hintEn: 'Past their due time',
+        hintAr: 'تجاوزت موعد استحقاقها',
+        value: s.overdue,
+        icon: 'pi-clock',
+        tone: 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300',
+      },
+      {
+        en: 'Open tasks',
+        ar: 'المهام المفتوحة',
+        hintEn: 'Across your coverage',
+        hintAr: 'ضمن نطاقك',
+        value: s.openTasks,
+        icon: 'pi-list-check',
+        tone: 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300',
+      },
+    ];
+  });
 
   protected t(en: string, ar: string): string {
     return this.locale.t(en, ar);
@@ -157,65 +283,13 @@ export class DashboardComponent implements OnInit {
     return (this.locale.name(workflow.name, workflow.nameAr).trim().charAt(0) || 'W').toUpperCase();
   }
 
-  protected tiles(): Tile[] {
-    const s = this.summary()!;
-    return [
-      {
-        en: 'Available to me',
-        ar: 'متاحة لي',
-        value: s.availableToMe,
-        hintEn: 'Tasks you can pick up',
-        hintAr: 'مهام يمكنك استلامها',
-        tone: 'primary',
-      },
-      {
-        en: 'In my hands',
-        ar: 'قيد عملي',
-        value: s.claimedByMe,
-        hintEn: 'Tasks you have claimed',
-        hintAr: 'مهام استلمتها',
-        tone: 'success',
-      },
-      {
-        en: 'Overdue tasks',
-        ar: 'مهام متأخرة',
-        value: s.overdue,
-        hintEn: 'Past their due time',
-        hintAr: 'تجاوزت موعد استحقاقها',
-        tone: s.overdue > 0 ? 'danger' : 'default',
-      },
-      {
-        en: 'Started by me',
-        ar: 'بدأتها أنا',
-        value: s.startedByMe,
-        hintEn: 'Requests you started',
-        hintAr: 'طلبات بدأتها',
-        tone: 'default',
-      },
-      {
-        en: 'Open tasks',
-        ar: 'المهام المفتوحة',
-        value: s.openTasks,
-        hintEn: 'Across your coverage',
-        hintAr: 'ضمن نطاقك',
-        tone: 'warning',
-      },
-      {
-        en: 'Active instances',
-        ar: 'النسخ النشطة',
-        value: s.activeInstances,
-        hintEn: 'Requests still in progress',
-        hintAr: 'طلبات ما زالت قيد التنفيذ',
-        tone: 'primary',
-      },
-      {
-        en: 'Completed instances',
-        ar: 'النسخ المكتملة',
-        value: s.completedInstances,
-        hintEn: 'Requests that finished',
-        hintAr: 'طلبات اكتملت',
-        tone: 'success',
-      },
-    ];
+  protected avatarTone(index: number): string {
+    return AVATAR_TONES[index % AVATAR_TONES.length];
+  }
+
+  /** The completed share of a workflow's requests, 0–100. */
+  protected completion(workflow: OperationsWorkflowCount): number {
+    const total = workflow.active + workflow.completed;
+    return total ? Math.round((workflow.completed / total) * 100) : 0;
   }
 }

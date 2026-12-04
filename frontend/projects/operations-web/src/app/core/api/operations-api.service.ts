@@ -12,8 +12,10 @@ import {
   OperationsInstanceRow,
   OperationsSummary,
   OperationsTaskAudience,
+  OperationsTaskRow,
   OperationsWorkflow,
   OrgLocation,
+  TaskFilter,
 } from './operations.models';
 
 @Injectable({ providedIn: 'root' })
@@ -34,6 +36,16 @@ export class OperationsApiService {
       `${this.base}/workflows/${definitionId}/instances`,
       { params: instanceParams(filter) },
     );
+  }
+
+  /** Tasks across every request in coverage, open and overdue first. */
+  tasks(filter: TaskFilter): Observable<OperationsTaskRow[]> {
+    return this.http.get<OperationsTaskRow[]>(`${this.base}/tasks`, { params: taskParams(filter) });
+  }
+
+  /** Every task of the field activity (request tree) the instance belongs to, in every status. */
+  fieldActivityTasks(instanceId: string): Observable<OperationsTaskRow[]> {
+    return this.http.get<OperationsTaskRow[]>(`${this.base}/instances/${instanceId}/tasks`);
   }
 
   /** The request ID makes a repeated submission (double click, retry) return the same instance. */
@@ -152,6 +164,27 @@ export function instanceParams(filter: InstanceFilter): HttpParams {
   set('operationAreaCode', filter.operationAreaCode);
   set('startedFrom', filter.startedFrom);
   set('startedTo', filter.startedTo);
+  return params;
+}
+
+/** The query the Tasks page sends: only the filters in force. */
+export function taskParams(filter: TaskFilter): HttpParams {
+  let params = new HttpParams().set('status', filter.status);
+  const set = (key: string, value: string | null | undefined) => {
+    const text = value?.trim();
+    if (text) params = params.set(key, text);
+  };
+  set('search', filter.search);
+  if (filter.mine) params = params.set('mine', 'true');
+  set('workflowId', filter.workflowId);
+  set('priority', filter.priority);
+  set('departmentCode', filter.departmentCode);
+  set('clusterCode', filter.clusterCode);
+  set('cbuCode', filter.cbuCode);
+  set('branchCode', filter.branchCode);
+  set('operationAreaCode', filter.operationAreaCode);
+  set('dueFrom', filter.dueFrom);
+  set('dueTo', filter.dueTo);
   return params;
 }
 
