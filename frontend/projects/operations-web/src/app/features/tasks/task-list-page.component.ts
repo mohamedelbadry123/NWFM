@@ -16,6 +16,7 @@ import { ButtonModule } from 'primeng/button';
 import { Checkbox } from 'primeng/checkbox';
 import { ContextMenu } from 'primeng/contextmenu';
 import { DatePicker } from 'primeng/datepicker';
+import { DialogModule } from 'primeng/dialog';
 import { IconField } from 'primeng/iconfield';
 import { InputIcon } from 'primeng/inputicon';
 import { InputText } from 'primeng/inputtext';
@@ -28,12 +29,14 @@ import { LookupItem, LookupsService } from '@nwfm/core/lookups/lookups.service';
 import { OrgFilterDialogComponent } from '@nwfm/shared/components/org-scope/org-filter-dialog.component';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
 import {
+  BulkTaskResult,
   InstancePriority,
   OperationsTaskRow,
   OperationsWorkflow,
   OrgLocation,
-  TaskFilter,
+  RangePreset,
   TaskStatusFilter,
+  TaskViewFilter,
 } from '@ops/core/api/operations.models';
 import { AuthStore } from '@ops/core/auth/auth.store';
 import { PERMISSIONS, mayDo } from '@ops/core/auth/permissions';
@@ -43,8 +46,11 @@ import { AssignTeamDialogComponent } from './assign-team-dialog.component';
 import { FieldActivityDialogComponent } from './field-activity-dialog.component';
 import { InstanceDetailDialogComponent } from './instance-detail-dialog.component';
 import { EMPTY_LOCATION, PRIORITIES } from './instance-fields.component';
+import { SavedViewTabsComponent } from './saved-view-tabs.component';
 import {
+  AssignmentState,
   TagSeverity,
+  assignmentState,
   canFillTask,
   dayParam,
   isOpenTask,
@@ -53,9 +59,15 @@ import {
   newRequestId,
   statusSeverity,
   statusView,
-  stepHolder,
   taskNeedsMe,
 } from './task-display';
+import { DUE_PRESETS, parseDay, presetLabel, toTaskFilter } from './view-filter';
+
+/** The most tasks one bulk team action takes; the server enforces the same limit. */
+const MAX_BULK_TASKS = 100;
+
+/** The "All" tab: open tasks of every workflow and type. */
+const DEFAULT_FILTER: TaskViewFilter = { status: 'open' };
 
 /** One grid row, with the values the columns show and sort on worked out once. */
 interface TaskGridRow {
@@ -68,8 +80,11 @@ interface TaskGridRow {
   priorityLabel: string;
   prioritySeverity: TagSeverity;
   workflow: string;
+  activityType: string;
+  /** How an open task is held; null once it is finished (the column then shows who completed it). */
+  assignment: AssignmentState | null;
+  /** The holder's name (or the state when nobody holds it), for sorting and search. */
   holder: string;
-  department: string;
   dueAt: string | null;
   createdAt: string;
   completedAt: string | null;
@@ -96,6 +111,7 @@ interface TaskGridRow {
     Checkbox,
     ContextMenu,
     DatePicker,
+    DialogModule,
     IconField,
     InputIcon,
     InputText,
@@ -106,6 +122,7 @@ interface TaskGridRow {
     InstanceDetailDialogComponent,
     FieldActivityDialogComponent,
     AssignTeamDialogComponent,
+    SavedViewTabsComponent,
   ],
   templateUrl: './task-list-page.component.html',
 })
@@ -121,20 +138,25 @@ export class TaskListPageComponent implements OnInit {
   protected readonly rowsError = signal('');
   protected readonly loading = signal(false);
   private readonly workflows = signal<OperationsWorkflow[]>([]);
-  private readonly departments = signal<LookupItem[]>([]);
+  private readonly activityTypes = signal<LookupItem[]>([]);
 
   // What the caption shows; a select's change (or Apply) copies it into `applied`.
   protected search = '';
   protected status: TaskStatusFilter = 'open';
   protected workflowId: string | null = null;
+  protected activityTypeCode: string | null = null;
   protected priority: InstancePriority | null = null;
-  protected departmentCode: string | null = null;
+  protected duePreset: RangePreset | null = null;
   protected dueFrom: Date | null = null;
   protected dueTo: Date | null = null;
   protected mine = false;
   protected readonly orgFilter = signal<OrgLocation>({ ...EMPTY_LOCATION });
   protected readonly orgFilterVisible = signal(false);
-  private readonly applied = signal<TaskFilter>({ status: 'open' });
+  protected readonly defaultFilter = DEFAULT_FILTER;
+  protected readonly applied = signal<TaskViewFilter>(DEFAULT_FILTER);
+  /** Counts what each saved tab selects, for its badge. */
+  protected readonly countTabs = (filters: TaskViewFilter[]) =>
+    this.api.taskCounts(filters.map((f) => toTaskFilter(f)));
 
   protected readonly detailVisible = signal(false);
   protected readonly detailId = signal<string | null>(null);
@@ -147,6 +169,22 @@ export class TaskListPageComponent implements OnInit {
   protected readonly refreshKey = signal(0);
   protected readonly assignVisible = signal(false);
   protected readonly target = signal<TaskGridRow | null>(null);
+  /** The tasks the assign dialog works on when it was opened for the selection. */
+  protected readonly bulkIds = signal<string[]>([]);
+
+  /** Rows ticked for a bulk team action; open tasks only, cleared whenever the grid reloads. */
+  protected readonly selected = signal<TaskGridRow[]>([]);
+  protected readonly selectable = (row: { data: TaskGridRow }) => row.data.open;
+  /** Selected tasks a team holds: what "Return to pool" sends. */
+  protected readonly selectedWithTeam = computed(() =>
+    this.selected().filter((r) => !!r.task.assignedTeamId),
+  );
+  protected readonly returnConfirmVisible = signal(false);
+  protected readonly bulkBusy = signal(false);
+  /** Tasks the last bulk action could not change, with the reason, until dismissed. */
+  protected readonly bulkFailures = signal<{ reference: string; step: string; error: string }[]>(
+    [],
+  );
 
   protected menuItems: MenuItem[] = [];
   protected contextRow: TaskGridRow | null = null;
@@ -169,15 +207,19 @@ export class TaskListPageComponent implements OnInit {
     PRIORITIES.map((p) => ({ label: this.t(p.en, p.ar), value: p.value })),
   );
 
-  protected readonly departmentOptions = computed(() =>
-    this.departments().map((d) => ({
-      label: `${d.code} — ${this.locale.name(d.nameEn, d.nameAr)}`,
-      value: d.code,
+  protected readonly activityTypeOptions = computed(() =>
+    this.activityTypes().map((a) => ({
+      label: `${this.locale.name(a.nameEn, a.nameAr)} (${a.code})`,
+      value: a.code,
     })),
   );
 
-  private readonly departmentNames = computed(
-    () => new Map(this.departments().map((d) => [d.code, this.locale.name(d.nameEn, d.nameAr)])),
+  protected readonly dueOptions = computed(() =>
+    DUE_PRESETS.map((p) => ({ label: presetLabel(p, this.locale.locale()), value: p })),
+  );
+
+  private readonly activityTypeNames = computed(
+    () => new Map(this.activityTypes().map((a) => [a.code, this.locale.name(a.nameEn, a.nameAr)])),
   );
 
   private readonly workflowNames = computed(
@@ -186,11 +228,12 @@ export class TaskListPageComponent implements OnInit {
 
   protected readonly gridRows = computed<TaskGridRow[]>(() => {
     const lang = this.locale.locale();
-    const departments = this.departmentNames();
+    const types = this.activityTypeNames();
     const workflows = this.workflowNames();
     return this.rows().map((task) => {
       const priority = PRIORITIES.find((p) => p.value === task.priority) ?? PRIORITIES[1]!;
       const open = isOpenTask(task.status);
+      const assignment = open ? assignmentState(task, lang) : null;
       return {
         task,
         reference: task.reference || '#' + task.rootInstanceId.slice(0, 8),
@@ -201,9 +244,12 @@ export class TaskListPageComponent implements OnInit {
         priorityLabel: lang === 'ar' ? priority.ar : priority.en,
         prioritySeverity: priority.severity as TagSeverity,
         workflow: workflows.get(task.definitionId) ?? task.workflowName,
-        holder: open ? stepHolder(task, lang) : task.completedByName || task.claimedByName || '',
-        department: task.departmentCode
-          ? (departments.get(task.departmentCode) ?? task.departmentCode)
+        assignment,
+        holder: assignment
+          ? assignment.name || assignment.label
+          : task.completedByName || task.claimedByName || '',
+        activityType: task.activityTypeCode
+          ? (types.get(task.activityTypeCode) ?? task.activityTypeCode)
           : '',
         dueAt: task.dueAt,
         createdAt: task.createdAt,
@@ -240,9 +286,9 @@ export class TaskListPageComponent implements OnInit {
       next: (list) => this.workflows.set(list),
       error: () => this.workflows.set([]),
     });
-    this.lookups.listAll('Department', { isActive: true }).subscribe({
-      next: (items) => this.departments.set(items),
-      error: () => this.departments.set([]),
+    this.lookups.listAll('FieldActivityType', { isActive: true }).subscribe({
+      next: (items) => this.activityTypes.set(items),
+      error: () => this.activityTypes.set([]),
     });
   }
 
@@ -258,15 +304,40 @@ export class TaskListPageComponent implements OnInit {
       search: this.search,
       mine: this.mine,
       workflowId: this.workflowId,
+      activityTypeCode: this.activityTypeCode,
       priority: this.priority,
-      departmentCode: this.departmentCode,
       clusterCode: org.clusterCode,
       cbuCode: org.cbuCode,
       branchCode: org.branchCode,
       operationAreaCode: org.operationAreaCode,
-      dueFrom: dayParam(this.dueFrom),
-      dueTo: dayParam(this.dueTo),
+      due: this.duePreset
+        ? {
+            preset: this.duePreset,
+            from: this.duePreset === 'custom' ? dayParam(this.dueFrom) : null,
+            to: this.duePreset === 'custom' ? dayParam(this.dueTo) : null,
+          }
+        : null,
     });
+  }
+
+  /** Puts a tab's filters in the caption and applies them. */
+  protected showFilter(filter: TaskViewFilter): void {
+    this.search = filter.search ?? '';
+    this.status = filter.status ?? 'open';
+    this.workflowId = filter.workflowId ?? null;
+    this.activityTypeCode = filter.activityTypeCode ?? null;
+    this.priority = filter.priority ?? null;
+    this.mine = !!filter.mine;
+    this.duePreset = filter.due?.preset ?? null;
+    this.dueFrom = parseDay(filter.due?.from);
+    this.dueTo = parseDay(filter.due?.to);
+    this.orgFilter.set({
+      clusterCode: filter.clusterCode ?? null,
+      cbuCode: filter.cbuCode ?? null,
+      branchCode: filter.branchCode ?? null,
+      operationAreaCode: filter.operationAreaCode ?? null,
+    });
+    this.applyFilters();
   }
 
   protected hasFilters(): boolean {
@@ -275,24 +346,22 @@ export class TaskListPageComponent implements OnInit {
       !!this.search.trim() ||
       this.mine ||
       !!this.workflowId ||
+      !!this.activityTypeCode ||
       !!this.priority ||
-      !!this.departmentCode ||
-      !!this.dueFrom ||
-      !!this.dueTo ||
+      !!this.duePreset ||
       !!this.orgBadge()
     );
   }
 
   protected clearFilters(): void {
-    this.search = '';
-    this.status = 'open';
-    this.workflowId = null;
-    this.priority = null;
-    this.departmentCode = null;
-    this.dueFrom = null;
-    this.dueTo = null;
-    this.mine = false;
-    this.orgFilter.set({ ...EMPTY_LOCATION });
+    this.showFilter(DEFAULT_FILTER);
+  }
+
+  protected onDuePresetChange(): void {
+    if (this.duePreset !== 'custom') {
+      this.dueFrom = null;
+      this.dueTo = null;
+    }
     this.applyFilters();
   }
 
@@ -357,6 +426,7 @@ export class TaskListPageComponent implements OnInit {
         disabled: !assignable,
         command: () => {
           this.target.set(item);
+          this.bulkIds.set([]);
           this.assignVisible.set(true);
         },
       },
@@ -388,6 +458,89 @@ export class TaskListPageComponent implements OnInit {
     this.reload();
   }
 
+  /** Opens the assign dialog for every selected task. */
+  protected assignSelected(): void {
+    const ids = this.selected().map((r) => r.task.workItemId);
+    if (!ids.length || this.tooMany(ids.length)) return;
+    this.target.set(null);
+    this.bulkIds.set(ids);
+    this.bulkFailures.set([]);
+    this.assignVisible.set(true);
+  }
+
+  protected onAssigned(results: BulkTaskResult[]): void {
+    this.report(results, (n, total) =>
+      total === 1
+        ? this.t('Assigned to the team.', 'أُسندت إلى الفريق.')
+        : this.t(
+            `Assigned ${n} of ${total} tasks to the team.`,
+            `أُسندت ${n} من ${total} مهام إلى الفريق.`,
+          ),
+    );
+  }
+
+  /** Returns the selected team-held tasks to their pools, after the confirmation. */
+  protected returnSelectedToPool(): void {
+    const rows = this.selectedWithTeam();
+    if (!rows.length || this.bulkBusy() || this.tooMany(rows.length)) return;
+    this.bulkBusy.set(true);
+    this.bulkFailures.set([]);
+    const items = rows.map((r) => ({ workItemId: r.task.workItemId, requestId: newRequestId() }));
+    this.api.clearTeamBulk(items).subscribe({
+      next: (results) => {
+        this.bulkBusy.set(false);
+        this.returnConfirmVisible.set(false);
+        this.report(results, (n, total) =>
+          this.t(
+            `Returned ${n} of ${total} tasks to their pool.`,
+            `أعيدت ${n} من ${total} مهام إلى مجموعتها.`,
+          ),
+        );
+      },
+      error: (e) => {
+        this.bulkBusy.set(false);
+        this.toast.error(
+          apiErrorMessage(e, this.t('The tasks could not be returned.', 'تعذرت إعادة المهام.')),
+        );
+      },
+    });
+  }
+
+  private tooMany(count: number): boolean {
+    if (count <= MAX_BULK_TASKS) return false;
+    this.toast.warn(
+      this.t(
+        `Select at most ${MAX_BULK_TASKS} tasks at a time (${count} are selected).`,
+        `اختر ${MAX_BULK_TASKS} مهمة كحد أقصى في كل مرة (المختار ${count}).`,
+      ),
+    );
+    return true;
+  }
+
+  protected clearSelection(): void {
+    this.selected.set([]);
+  }
+
+  /** Toasts how many tasks changed, lists the ones that did not, and reloads the grid. */
+  private report(
+    results: BulkTaskResult[],
+    message: (succeeded: number, total: number) => string,
+  ): void {
+    const rows = new Map(this.gridRows().map((r) => [r.task.workItemId, r]));
+    const succeeded = results.filter((r) => r.succeeded).length;
+    const failures = results
+      .filter((r) => !r.succeeded)
+      .map((r) => ({
+        reference: rows.get(r.workItemId)?.reference ?? '#' + r.workItemId.slice(0, 8),
+        step: rows.get(r.workItemId)?.step ?? '',
+        error: r.error ?? this.t('The task could not be changed.', 'تعذر تعديل المهمة.'),
+      }));
+    this.bulkFailures.set(failures);
+    if (succeeded) this.toast.success(message(succeeded, results.length));
+    else this.toast.error(this.t('No task was changed.', 'لم تُعدَّل أي مهمة.'));
+    this.reload();
+  }
+
   private clearTeam(task: OperationsTaskRow): void {
     this.api.clearTeam(task.workItemId, newRequestId()).subscribe({
       next: () => this.changed(this.t('Returned to its pool.', 'أعيدت إلى مجموعتها.')),
@@ -398,11 +551,12 @@ export class TaskListPageComponent implements OnInit {
     });
   }
 
-  private load(filter: TaskFilter): void {
+  private load(filter: TaskViewFilter): void {
     const token = ++this.loadToken;
+    this.selected.set([]);
     this.loading.set(true);
     this.rowsError.set('');
-    this.api.tasks(filter).subscribe({
+    this.api.tasks(toTaskFilter(filter)).subscribe({
       next: (rows) => {
         if (token !== this.loadToken) return;
         this.rows.set(rows);

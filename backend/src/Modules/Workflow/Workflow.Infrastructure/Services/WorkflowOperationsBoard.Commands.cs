@@ -201,6 +201,78 @@ internal sealed partial class WorkflowOperationsBoard
         }, ct);
     }
 
+    public async Task<Result<IReadOnlyList<OperationsEligibleTeam>>> EligibleTeamsForAsync(IReadOnlyList<Guid> workItemIds, CancellationToken ct)
+    {
+        var ids = workItemIds.Distinct().ToList();
+        var size = BulkSize(ids.Count);
+        if (size is not null) return Result.Failure<IReadOnlyList<OperationsEligibleTeam>>(size);
+        var lists = new List<IReadOnlyList<OperationsEligibleTeam>>(ids.Count);
+        foreach (var id in ids)
+        {
+            var teams = await EligibleTeamsAsync(id, ct);
+            if (teams.IsFailure) return teams;
+            lists.Add(teams.Value);
+            if (teams.Value.Count == 0) break;
+        }
+        return Result.Success(CommonTeams(lists));
+    }
+
+    /// <summary>The teams present in every list, in the first list's order (fewest open tasks first).</summary>
+    internal static IReadOnlyList<OperationsEligibleTeam> CommonTeams(IReadOnlyList<IReadOnlyList<OperationsEligibleTeam>> lists)
+    {
+        if (lists.Count == 0) return [];
+        var common = lists[0].Select(t => t.Id).ToHashSet();
+        foreach (var list in lists.Skip(1)) common.IntersectWith(list.Select(t => t.Id));
+        return lists[0].Where(t => common.Contains(t.Id)).ToList();
+    }
+
+    public Task<Result<IReadOnlyList<OperationsBulkResult>>> AssignTeamBulkAsync(IReadOnlyList<OperationsBulkItem> items, Guid teamId,
+        string? comment, Guid actor, CancellationToken ct) =>
+        BulkAsync(items, item => AssignTeamAsync(item.WorkItemId, item.RequestId, teamId, comment, actor, ct), ct);
+
+    public Task<Result<IReadOnlyList<OperationsBulkResult>>> ClearTeamBulkAsync(IReadOnlyList<OperationsBulkItem> items, Guid actor, CancellationToken ct) =>
+        BulkAsync(items, item => ClearTeamAsync(item.WorkItemId, item.RequestId, actor, ct), ct);
+
+    private static Error? BulkSize(int count) =>
+        count == 0 ? Invalid("Select at least one task.")
+        : count > IWorkflowOperationsBoard.MaxBulkTasks ? Invalid($"Select at most {IWorkflowOperationsBoard.MaxBulkTasks} tasks at a time.")
+        : null;
+
+    /// <summary>
+    /// Runs one single-task action per distinct task, in order. Each keeps its own lock, receipt and history entry,
+    /// so a retried batch replays what already applied, and a task that fails is reported without stopping the rest.
+    /// </summary>
+    private async Task<Result<IReadOnlyList<OperationsBulkResult>>> BulkAsync(IReadOnlyList<OperationsBulkItem> items,
+        Func<OperationsBulkItem, Task<Result>> action, CancellationToken ct)
+    {
+        var distinct = items.DistinctBy(i => i.WorkItemId).ToList();
+        var size = BulkSize(distinct.Count);
+        if (size is not null) return Result.Failure<IReadOnlyList<OperationsBulkResult>>(size);
+        var results = new List<OperationsBulkResult>(distinct.Count);
+        foreach (var item in distinct)
+        {
+            ct.ThrowIfCancellationRequested();
+            string? error;
+            try
+            {
+                var result = await action(item);
+                error = result.IsSuccess ? null : result.Error.Message;
+            }
+            catch (Exception e) when (e is InvalidOperationException or DomainException)
+            {
+                error = e.Message;
+            }
+            catch (Exception e) when (e is DbUpdateException || WorkflowExecutionLock.IsTransient(db, e))
+            {
+                error = "This task changed while it was being updated. Retry it.";
+            }
+            // Nothing a failed task left tracked may ride along with the next task's save.
+            if (error is not null) db.ChangeTracker.Clear();
+            results.Add(new OperationsBulkResult(item.WorkItemId, error is null, error));
+        }
+        return Result.Success<IReadOnlyList<OperationsBulkResult>>(results);
+    }
+
     public async Task<Result<OperationsFormTarget>> FormTargetAsync(Guid workItemId, Guid actor, CancellationToken ct)
     {
         var context = await OpenItemAsync(workItemId, tracked: false, ct);

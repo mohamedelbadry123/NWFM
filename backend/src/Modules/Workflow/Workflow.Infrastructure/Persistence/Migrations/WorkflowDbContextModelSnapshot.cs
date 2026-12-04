@@ -510,6 +510,57 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.ToTable("business_calendar_periods", "Workflow");
                 });
 
+            modelBuilder.Entity("Workflow.Domain.Entities.OperationsSavedView", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FilterJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("NameAr")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Page")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "OwnerUserId", "Page", "NameEn")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "OwnerUserId", "Page", "SortOrder");
+
+                    b.ToTable("operations_saved_views", "Workflow");
+                });
+
             modelBuilder.Entity("Workflow.Domain.Entities.SlaPolicy", b =>
                 {
                     b.Property<Guid>("Id")

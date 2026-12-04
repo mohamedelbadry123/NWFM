@@ -47,19 +47,58 @@ export function statusSeverity(status: string): TagSeverity {
   return TONE_SEVERITY[STATUS[status]?.tone ?? 'slate'];
 }
 
-/** Who a step waits on: the person holding it, else the group or roles it is offered to. */
+/** Who holds an open step: nobody yet, a person, or a field team. */
+export type AssignmentKind = 'unassigned' | 'assigned' | 'team';
+
+export interface AssignmentState {
+  kind: AssignmentKind;
+  /** The tag text: Unassigned, Assigned or FT assigned. */
+  label: string;
+  severity: TagSeverity;
+  /** The person ("You" for the viewer) or the team; empty when unassigned. */
+  name: string;
+}
+
+const ASSIGNMENT: Record<AssignmentKind, { en: string; ar: string; severity: TagSeverity }> = {
+  unassigned: { en: 'Unassigned', ar: 'غير مسندة', severity: 'secondary' },
+  assigned: { en: 'Assigned', ar: 'مسندة', severity: 'info' },
+  team: { en: 'FT assigned', ar: 'مسندة لفريق', severity: 'success' },
+};
+
+/**
+ * How an open step is held, as the grids show it. A person who took it wins over the team it was
+ * handed to; the group or roles a step is merely offered to count as unassigned.
+ */
+export function assignmentState(
+  step: Pick<OperationsCurrentStep, 'claimedByMe' | 'claimedByName' | 'assignedTeamName'>,
+  lang: 'en' | 'ar',
+): AssignmentState {
+  const kind: AssignmentKind =
+    step.claimedByMe || step.claimedByName
+      ? 'assigned'
+      : step.assignedTeamName
+        ? 'team'
+        : 'unassigned';
+  const look = ASSIGNMENT[kind];
+  const name =
+    kind === 'assigned'
+      ? step.claimedByMe
+        ? lang === 'ar'
+          ? 'أنت'
+          : 'You'
+        : (step.claimedByName ?? '')
+      : kind === 'team'
+        ? (step.assignedTeamName ?? '')
+        : '';
+  return { kind, label: lang === 'ar' ? look.ar : look.en, severity: look.severity, name };
+}
+
+/** The holder's name, for sorting the "Assigned to" column: the person or team, else empty. */
 export function stepHolder(
-  step: Pick<
-    OperationsCurrentStep,
-    'claimedByMe' | 'claimedByName' | 'assignedTeamName' | 'assignedGroup'
-  >,
+  step: Pick<OperationsCurrentStep, 'claimedByMe' | 'claimedByName' | 'assignedTeamName'>,
   lang: 'en' | 'ar',
 ): string {
-  if (step.claimedByMe) return lang === 'ar' ? 'أنت' : 'You';
-  if (step.claimedByName) return step.claimedByName;
-  if (step.assignedTeamName) return step.assignedTeamName;
-  if (step.assignedGroup) return step.assignedGroup;
-  return lang === 'ar' ? 'غير محدد' : 'Unassigned';
+  return assignmentState(step, lang).name;
 }
 
 /** Whether a task is still waiting for a person: offered (Pending) or taken (Claimed). */

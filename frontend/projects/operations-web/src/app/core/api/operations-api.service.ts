@@ -8,6 +8,8 @@ import {
   LiveGraph,
   MainDataFields,
   OperationsEligibleTeam,
+  BulkTaskItem,
+  BulkTaskResult,
   OperationsMainData,
   OperationsInstanceRow,
   OperationsSummary,
@@ -15,6 +17,8 @@ import {
   OperationsTaskRow,
   OperationsWorkflow,
   OrgLocation,
+  SavedView,
+  SavedViewPage,
   TaskFilter,
 } from './operations.models';
 
@@ -31,11 +35,52 @@ export class OperationsApiService {
     return this.http.get<OperationsWorkflow[]>(`${this.base}/workflows`);
   }
 
-  instances(definitionId: string, filter: InstanceFilter): Observable<OperationsInstanceRow[]> {
-    return this.http.get<OperationsInstanceRow[]>(
-      `${this.base}/workflows/${definitionId}/instances`,
-      { params: instanceParams(filter) },
-    );
+  /** Field activities (root requests) across every main workflow in coverage, newest first. */
+  fieldActivities(filter: InstanceFilter): Observable<OperationsInstanceRow[]> {
+    return this.http.get<OperationsInstanceRow[]>(`${this.base}/instances`, {
+      params: instanceParams(filter),
+    });
+  }
+
+  /** How many field activities each filter matches (capped at the grid's row limit), in order. */
+  fieldActivityCounts(filters: InstanceFilter[]): Observable<number[]> {
+    return this.http.post<number[]>(`${this.base}/instances/counts`, filters.map(countBody));
+  }
+
+  /** How many tasks each filter matches (capped at the grid's row limit), in order. */
+  taskCounts(filters: TaskFilter[]): Observable<number[]> {
+    return this.http.post<number[]>(`${this.base}/tasks/counts`, filters.map(countBody));
+  }
+
+  savedViews<F>(page: SavedViewPage): Observable<SavedView<F>[]> {
+    return this.http.get<SavedView<F>[]>(`${this.base}/views`, {
+      params: new HttpParams().set('page', page),
+    });
+  }
+
+  createView<F>(
+    page: SavedViewPage,
+    nameEn: string,
+    nameAr: string | null,
+    filter: F,
+  ): Observable<SavedView<F>> {
+    return this.http.post<SavedView<F>>(`${this.base}/views`, { page, nameEn, nameAr, filter });
+  }
+
+  renameView(id: string, nameEn: string, nameAr: string | null): Observable<void> {
+    return this.http.put<void>(`${this.base}/views/${id}`, { nameEn, nameAr });
+  }
+
+  updateViewFilter<F>(id: string, filter: F): Observable<void> {
+    return this.http.put<void>(`${this.base}/views/${id}/filter`, { filter });
+  }
+
+  reorderViews(page: SavedViewPage, ids: string[]): Observable<void> {
+    return this.http.put<void>(`${this.base}/views/order`, { page, ids });
+  }
+
+  deleteView(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/views/${id}`);
   }
 
   /** Tasks across every request in coverage, open and overdue first. */
@@ -114,6 +159,31 @@ export class OperationsApiService {
     });
   }
 
+  /** Teams that may hold every listed task (a bulk selection). */
+  eligibleTeamsFor(workItemIds: string[]): Observable<OperationsEligibleTeam[]> {
+    return this.http.post<OperationsEligibleTeam[]>(`${this.base}/tasks/eligible-teams`, {
+      workItemIds,
+    });
+  }
+
+  /** Hands each task to the team; every task succeeds or fails on its own. */
+  assignTeamBulk(
+    items: BulkTaskItem[],
+    teamId: string,
+    comment: string | null,
+  ): Observable<BulkTaskResult[]> {
+    return this.http.post<BulkTaskResult[]>(`${this.base}/tasks/team/bulk`, {
+      items,
+      teamId,
+      comment: comment?.trim() || null,
+    });
+  }
+
+  /** Returns each task from its team to its pool; every task succeeds or fails on its own. */
+  clearTeamBulk(items: BulkTaskItem[]): Observable<BulkTaskResult[]> {
+    return this.http.post<BulkTaskResult[]>(`${this.base}/tasks/team/bulk-clear`, { items });
+  }
+
   instance(id: string): Observable<InstanceDetail> {
     return this.http.get<InstanceDetail>(`${this.base}/instances/${id}`);
   }
@@ -147,7 +217,18 @@ export class OperationsApiService {
   }
 }
 
-/** The query a workflow tab sends: only the filters in force. */
+/** A count request's body: the filters in force, empty values left out. */
+function countBody(filter: InstanceFilter | TaskFilter): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(filter).filter(([, value]) =>
+      typeof value === 'string'
+        ? value.trim() !== ''
+        : value !== null && value !== undefined && value !== false,
+    ),
+  );
+}
+
+/** The query the Field activities grid sends: only the filters in force. */
 export function instanceParams(filter: InstanceFilter): HttpParams {
   let params = new HttpParams().set('status', filter.status);
   const set = (key: string, value: string | null | undefined) => {
@@ -157,7 +238,8 @@ export function instanceParams(filter: InstanceFilter): HttpParams {
   set('search', filter.search);
   if (filter.mine) params = params.set('mine', 'true');
   set('priority', filter.priority);
-  set('departmentCode', filter.departmentCode);
+  set('workflowId', filter.workflowId);
+  set('activityTypeCode', filter.activityTypeCode);
   set('clusterCode', filter.clusterCode);
   set('cbuCode', filter.cbuCode);
   set('branchCode', filter.branchCode);
@@ -177,8 +259,8 @@ export function taskParams(filter: TaskFilter): HttpParams {
   set('search', filter.search);
   if (filter.mine) params = params.set('mine', 'true');
   set('workflowId', filter.workflowId);
+  set('activityTypeCode', filter.activityTypeCode);
   set('priority', filter.priority);
-  set('departmentCode', filter.departmentCode);
   set('clusterCode', filter.clusterCode);
   set('cbuCode', filter.cbuCode);
   set('branchCode', filter.branchCode);

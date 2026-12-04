@@ -17,14 +17,14 @@ import { MessageModule } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
-import { OperationsEligibleTeam } from '@ops/core/api/operations.models';
+import { BulkTaskResult, OperationsEligibleTeam } from '@ops/core/api/operations.models';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 import { newRequestId } from './task-display';
 
 /**
- * Hands a step to a field team, like the management app's "Assign task" dialog. Only teams whose
- * territory covers the request's location and the step's department and activity type are offered,
- * least busy first; the server checks the same rule again.
+ * Hands one step, or a selection of tasks, to a field team, like the management app's "Assign task"
+ * dialog. Only teams whose territory covers every task's request location and step department and
+ * activity type are offered, least busy first; the server checks the same rule again for each task.
  */
 @Component({
   selector: 'ops-assign-team-dialog',
@@ -42,7 +42,7 @@ import { newRequestId } from './task-display';
     <p-dialog
       [visible]="visible()"
       (visibleChange)="visible.set($event)"
-      [header]="t('Assign to team', 'إسناد إلى فريق') + (stepName() ? ' — ' + stepName() : '')"
+      [header]="header()"
       [modal]="true"
       appendTo="body"
       [draggable]="true"
@@ -64,9 +64,7 @@ import { newRequestId } from './task-display';
           [loading]="loading()"
           [(ngModel)]="teamId"
           [placeholder]="t('Select a team', 'اختر فريقاً')"
-          [emptyMessage]="
-            t('No team covers this request and step.', 'لا يوجد فريق يغطي هذا الطلب وهذه الخطوة.')
-          "
+          [emptyMessage]="emptyMessage()"
           appendTo="body"
           styleClass="w-full"
         >
@@ -79,14 +77,25 @@ import { newRequestId } from './task-display';
             </div>
           </ng-template>
         </p-select>
-        <small class="text-[var(--p-text-muted-color)]">
-          {{
-            t(
-              'Teams whose territory covers this request, its department and activity type.',
-              'الفرق التي تغطي منطقتها هذا الطلب وإدارته ونوع نشاطه.'
-            )
-          }}
-        </small>
+        @if (bulk() && !loading() && !error() && !teams().length) {
+          <p-message severity="warn" styleClass="w-full">
+            {{ emptyMessage() }}
+          </p-message>
+        } @else {
+          <small class="text-[var(--p-text-muted-color)]">
+            {{
+              bulk()
+                ? t(
+                    'Teams whose territory covers every selected task, its department and activity type.',
+                    'الفرق التي تغطي منطقتها كل المهام المختارة وإداراتها وأنواع نشاطها.'
+                  )
+                : t(
+                    'Teams whose territory covers this request, its department and activity type.',
+                    'الفرق التي تغطي منطقتها هذا الطلب وإدارته ونوع نشاطه.'
+                  )
+            }}
+          </small>
+        }
         <label for="assign-comment" class="text-sm font-medium">{{ t('Comment', 'تعليق') }}</label>
         <textarea
           pTextarea
@@ -124,17 +133,43 @@ export class AssignTeamDialogComponent {
   private readonly api = inject(OperationsApiService);
 
   readonly visible = model.required<boolean>();
+  /** One task (its step name shows in the header)... */
   readonly workItemId = input<string | null>(null);
   readonly stepName = input<string | null>(null);
-  readonly assigned = output<void>();
+  /** ...or several, chosen in a grid: only teams valid for all of them are offered. */
+  readonly workItemIds = input<string[]>([]);
+  /** What happened to each task; a bulk assignment may succeed for some tasks only. */
+  readonly assigned = output<BulkTaskResult[]>();
 
-  private readonly teams = signal<OperationsEligibleTeam[]>([]);
+  protected readonly ids = computed(() => {
+    const many = this.workItemIds();
+    const one = this.workItemId();
+    return many.length ? many : one ? [one] : [];
+  });
+  protected readonly bulk = computed(() => this.ids().length > 1);
+  protected readonly teams = signal<OperationsEligibleTeam[]>([]);
   protected readonly loading = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected teamId: string | null = null;
   protected comment = '';
-  private requestId = newRequestId();
+  /** One key per task per opening: resubmitting after a lost response replays what already applied. */
+  private requestIds = new Map<string, string>();
+
+  protected readonly header = computed(() => {
+    const title = this.t('Assign to team', 'إسناد إلى فريق');
+    if (this.bulk()) return `${title} — ${this.ids().length} ${this.t('tasks', 'مهام')}`;
+    return this.stepName() ? `${title} — ${this.stepName()}` : title;
+  });
+
+  protected readonly emptyMessage = computed(() =>
+    this.bulk()
+      ? this.t(
+          `No field team covers all ${this.ids().length} selected tasks. Narrow the selection (for example by area or activity type) and try again.`,
+          `لا يوجد فريق ميداني يغطي كل المهام المختارة (${this.ids().length}). ضيّق الاختيار (مثلاً حسب المنطقة أو نوع النشاط) ثم أعد المحاولة.`,
+        )
+      : this.t('No team covers this request and step.', 'لا يوجد فريق يغطي هذا الطلب وهذه الخطوة.'),
+  );
 
   protected readonly options = computed(() =>
     this.teams().map((team) => ({
@@ -146,9 +181,9 @@ export class AssignTeamDialogComponent {
 
   constructor() {
     effect(() => {
-      const id = this.workItemId();
-      if (!this.visible() || !id) return;
-      untracked(() => this.load(id));
+      const ids = this.ids();
+      if (!this.visible() || !ids.length) return;
+      untracked(() => this.load(ids));
     });
   }
 
@@ -157,32 +192,57 @@ export class AssignTeamDialogComponent {
   }
 
   protected assign(): void {
-    const id = this.workItemId();
-    if (!id || !this.teamId || this.busy()) return;
+    const ids = this.ids();
+    const teamId = this.teamId;
+    if (!ids.length || !teamId || this.busy()) return;
     this.busy.set(true);
     this.error.set('');
-    this.api.assignTeam(id, this.requestId, this.teamId, this.comment).subscribe({
-      next: () => {
-        this.busy.set(false);
-        this.visible.set(false);
-        this.assigned.emit();
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.error.set(
-          apiErrorMessage(e, this.t('The task could not be assigned.', 'تعذر إسناد المهمة.')),
-        );
-      },
+    const failed = (e: unknown) => {
+      this.busy.set(false);
+      this.error.set(
+        apiErrorMessage(e, this.t('The task could not be assigned.', 'تعذر إسناد المهمة.')),
+      );
+    };
+    if (ids.length === 1) {
+      const id = ids[0]!;
+      this.api.assignTeam(id, this.requestIdOf(id), teamId, this.comment).subscribe({
+        next: () => this.done([{ workItemId: id, succeeded: true, error: null }]),
+        error: failed,
+      });
+      return;
+    }
+    const items = ids.map((workItemId) => ({
+      workItemId,
+      requestId: this.requestIdOf(workItemId),
+    }));
+    this.api.assignTeamBulk(items, teamId, this.comment).subscribe({
+      next: (results) => this.done(results),
+      error: failed,
     });
   }
 
-  private load(id: string): void {
+  private done(results: BulkTaskResult[]): void {
+    this.busy.set(false);
+    this.visible.set(false);
+    this.assigned.emit(results);
+  }
+
+  private requestIdOf(workItemId: string): string {
+    let id = this.requestIds.get(workItemId);
+    if (!id) this.requestIds.set(workItemId, (id = newRequestId()));
+    return id;
+  }
+
+  private load(ids: string[]): void {
     this.teamId = null;
     this.comment = '';
     this.error.set('');
-    this.requestId = newRequestId();
+    this.requestIds = new Map();
+    this.teams.set([]);
     this.loading.set(true);
-    this.api.eligibleTeams(id).subscribe({
+    const request =
+      ids.length === 1 ? this.api.eligibleTeams(ids[0]!) : this.api.eligibleTeamsFor(ids);
+    request.subscribe({
       next: (teams) => {
         this.teams.set(teams);
         this.loading.set(false);

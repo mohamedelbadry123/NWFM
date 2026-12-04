@@ -14,6 +14,12 @@ public sealed record OperationsTaskComment(Guid RequestId, string Comment);
 
 public sealed record OperationsTeamAssignment(Guid RequestId, Guid TeamId, string? Comment = null);
 
+public sealed record OperationsBulkTasks(IReadOnlyList<Guid>? WorkItemIds);
+
+public sealed record OperationsBulkTeamAssignment(IReadOnlyList<OperationsBulkItem>? Items, Guid TeamId, string? Comment = null);
+
+public sealed record OperationsBulkTeamClear(IReadOnlyList<OperationsBulkItem>? Items);
+
 /// <summary>
 /// Task actions run through the workspace runtime, which checks the operator's real group or role
 /// membership, coverage, task state and the request ID's idempotency under the instance lock.
@@ -49,6 +55,36 @@ public sealed class OperationsTasksController(IWorkflowWorkspace workspace, IWor
     {
         var result = await board.ClearTeamAsync(workItemId, requestId, ActorId, ct);
         return result.IsSuccess ? NoContent() : Failure(result.Error);
+    }
+
+    /// <summary>Field teams that may hold every listed task (a bulk selection): the teams common to each task's list.</summary>
+    [HttpPost("eligible-teams")]
+    [Authorize(Policy = NwfmPolicies.AssignTasks)]
+    [ProducesResponseType(typeof(IReadOnlyList<OperationsEligibleTeam>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> EligibleTeamsFor(OperationsBulkTasks input, CancellationToken ct)
+    {
+        var result = await board.EligibleTeamsForAsync(input.WorkItemIds ?? [], ct);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
+    }
+
+    /// <summary>Hands each listed task to one field team. Each task succeeds or fails on its own; the result lists both.</summary>
+    [HttpPost("team/bulk")]
+    [Authorize(Policy = NwfmPolicies.AssignTasks)]
+    [ProducesResponseType(typeof(IReadOnlyList<OperationsBulkResult>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AssignTeamBulk(OperationsBulkTeamAssignment input, CancellationToken ct)
+    {
+        var result = await board.AssignTeamBulkAsync(input.Items ?? [], input.TeamId, input.Comment, ActorId, ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    /// <summary>Returns each listed task from its team to the configured roles or group, reporting each one.</summary>
+    [HttpPost("team/bulk-clear")]
+    [Authorize(Policy = NwfmPolicies.AssignTasks)]
+    [ProducesResponseType(typeof(IReadOnlyList<OperationsBulkResult>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ClearTeamBulk(OperationsBulkTeamClear input, CancellationToken ct)
+    {
+        var result = await board.ClearTeamBulkAsync(input.Items ?? [], ActorId, ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
     [HttpPost("{workItemId:guid}/actions")]

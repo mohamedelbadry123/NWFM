@@ -31,11 +31,7 @@ internal sealed partial class WorkflowOperationsBoard
         if (statuses == OpenItemStatuses) roots = roots.Where(i => ActiveStatuses.Contains(i.Status));
         roots = Filter(roots, new OperationsInstanceQuery(Priority: query.Priority, DepartmentCode: query.DepartmentCode,
             ClusterCode: query.ClusterCode, CbuCode: query.CbuCode, BranchCode: query.BranchCode, OperationAreaCode: query.OperationAreaCode));
-        if (query.DefinitionId is Guid definitionId)
-            roots = from i in roots
-                    join v in db.WorkflowVersions on i.PinnedWorkflowVersionId equals v.Id
-                    where v.WorkflowDefinitionId == definitionId
-                    select i;
+        roots = await NarrowAsync(roots, query.DefinitionId, query.ActivityTypeCode, ct);
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var search = query.Search.Trim();
@@ -60,6 +56,14 @@ internal sealed partial class WorkflowOperationsBoard
             rows = rows.Where(r => r.ClaimedByMe || r.Eligible && r.Status == nameof(WorkItemStatus.Pending)).ToList();
 
         return Urgent(rows).Take(Math.Clamp(query.Take, 1, MaxRows)).ToList();
+    }
+
+    public async Task<IReadOnlyList<int>> TaskCountsAsync(IReadOnlyList<OperationsTaskQuery> queries, Guid actor, CancellationToken ct)
+    {
+        var counts = new List<int>(queries.Count);
+        foreach (var query in queries)
+            counts.Add((await TasksAsync(query with { Take = MaxRows }, actor, ct)).Count);
+        return counts;
     }
 
     public async Task<Result<IReadOnlyList<OperationsTaskRow>>> FieldActivityTasksAsync(Guid instanceId, Guid actor, CancellationToken ct)
@@ -92,6 +96,7 @@ internal sealed partial class WorkflowOperationsBoard
                                   select new { i.Id, DefinitionId = d.Id, d.Name }).ToListAsync(ct))
             .ToDictionary(x => x.Id);
         var roots = rootRows.ToDictionary(r => r.Id);
+        var types = await ActivityTypesAsync(rootRows.Select(r => r.PinnedWorkflowVersionId).Distinct().ToList(), ct);
 
         return steps.Select(facts =>
         {
@@ -103,7 +108,8 @@ internal sealed partial class WorkflowOperationsBoard
                 execution, root.CorrelationId, root.Status.ToString(), root.Priority, root.DepartmentCode, root.Location,
                 step.StepName, step.Phase, step.Status, step.AssignedGroup, step.ClaimedByUserId, step.ClaimedByName,
                 step.AssignedTeamId, step.AssignedTeamName, step.DueAt, step.Overdue, step.ClaimedByMe, step.Eligible, step.HasForm,
-                facts.CreatedAt, facts.CompletedAt, facts.CompletedByName, facts.ActionTaken);
+                facts.CreatedAt, facts.CompletedAt, facts.CompletedByName, facts.ActionTaken,
+                types.GetValueOrDefault(root.PinnedWorkflowVersionId));
         }).ToList();
     }
 

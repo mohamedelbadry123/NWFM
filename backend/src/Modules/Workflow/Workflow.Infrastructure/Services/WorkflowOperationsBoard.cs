@@ -76,14 +76,55 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
             workflows);
     }
 
-    public async Task<IReadOnlyList<OperationsInstanceRow>> InstancesAsync(Guid definitionId, OperationsInstanceQuery query, Guid actor, CancellationToken ct)
+    public async Task<IReadOnlyList<OperationsInstanceRow>> InstancesAsync(Guid? definitionId, OperationsInstanceQuery query, Guid actor, CancellationToken ct)
     {
-        var visible = await VisibleAsync(ct);
-        var roots = from i in visible
-                    where i.ParentInstanceId == null
-                    join v in db.WorkflowVersions on i.PinnedWorkflowVersionId equals v.Id
-                    where v.WorkflowDefinitionId == definitionId
-                    select i;
+        var rootRows = await RootsAsync(definitionId, query, Math.Clamp(query.Take, 1, MaxRows), ct);
+        if (rootRows.Count == 0) return [];
+
+        var rootOf = await TreeAsync(rootRows.Select(r => r.Id), ct);
+        var steps = await OpenStepsAsync(rootOf, actor, ct);
+        var ids = rootOf.Keys.ToList();
+        var active = await db.ActivityInstances.AsNoTracking()
+            .Where(a => ids.Contains(a.WorkflowInstanceId) && a.Status == ActivityInstanceStatus.Active)
+            .Select(a => new { a.WorkflowInstanceId, a.Name, a.StartedAt }).ToListAsync(ct);
+        var starters = await NamesAsync(rootRows.Where(r => r.StartedByUserId != null).Select(r => r.StartedByUserId!.Value), ct);
+        var versionIds = rootRows.Select(r => r.PinnedWorkflowVersionId).Distinct().ToList();
+        var workflows = (await (from v in db.WorkflowVersions.AsNoTracking()
+                                where versionIds.Contains(v.Id)
+                                join d in db.WorkflowDefinitions on v.WorkflowDefinitionId equals d.Id
+                                select new { v.Id, DefinitionId = d.Id, d.Name }).ToListAsync(ct)).ToDictionary(x => x.Id);
+        var types = await ActivityTypesAsync(versionIds, ct);
+
+        var rows = rootRows.Select(root => new OperationsInstanceRow(root.Id,
+            workflows.GetValueOrDefault(root.PinnedWorkflowVersionId)?.DefinitionId ?? Guid.Empty,
+            workflows.GetValueOrDefault(root.PinnedWorkflowVersionId)?.Name ?? string.Empty, root.Status.ToString(), root.CorrelationId,
+            root.StartedAt, root.CompletedAt, root.StartedByUserId,
+            root.StartedByUserId is Guid starter ? starters.GetValueOrDefault(starter) : null, root.Location,
+            active.Where(a => rootOf[a.WorkflowInstanceId] == root.Id).OrderBy(a => a.StartedAt).Select(a => a.Name).Distinct().ToList(),
+            steps.Where(s => rootOf[s.InstanceId] == root.Id).ToList(), root.Priority, root.DepartmentCode, root.DueAt,
+            types.GetValueOrDefault(root.PinnedWorkflowVersionId))).ToList();
+        return query.OnlyMine
+            ? rows.Where(r => r.CurrentSteps.Any(s => s.ClaimedByMe || s.Eligible && s.Status == nameof(WorkItemStatus.Pending))).ToList()
+            : rows;
+    }
+
+    public async Task<IReadOnlyList<int>> InstanceCountsAsync(IReadOnlyList<(Guid? DefinitionId, OperationsInstanceQuery Query)> queries,
+        Guid actor, CancellationToken ct)
+    {
+        var counts = new List<int>(queries.Count);
+        foreach (var (definitionId, query) in queries)
+            counts.Add(query.OnlyMine
+                // "Only mine" depends on who may take each open step, which only the full rows know.
+                ? (await InstancesAsync(definitionId, query with { Take = MaxRows }, actor, ct)).Count
+                : (await RootsAsync(definitionId, query, MaxRows, ct)).Count);
+        return counts;
+    }
+
+    /// <summary>The root requests a field-activities query selects, newest first.</summary>
+    private async Task<List<WorkflowInstance>> RootsAsync(Guid? definitionId, OperationsInstanceQuery query, int take, CancellationToken ct)
+    {
+        var roots = (await VisibleAsync(ct)).Where(i => i.ParentInstanceId == null);
+        roots = await NarrowAsync(roots, definitionId, query.ActivityTypeCode, ct);
         roots = (query.Status ?? "active").ToLowerInvariant() switch
         {
             "all" => roots,
@@ -97,26 +138,48 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
             roots = roots.Where(i => i.CorrelationId != null && i.CorrelationId.Contains(search));
         }
         roots = Filter(roots, query);
-        var rootRows = await roots.OrderByDescending(i => i.StartedAt).Take(Math.Clamp(query.Take, 1, MaxRows)).ToListAsync(ct);
-        if (rootRows.Count == 0) return [];
+        return await roots.OrderByDescending(i => i.StartedAt).Take(take).ToListAsync(ct);
+    }
 
-        var name = await db.WorkflowDefinitions.AsNoTracking().Where(d => d.Id == definitionId).Select(d => d.Name).FirstAsync(ct);
-        var rootOf = await TreeAsync(rootRows.Select(r => r.Id), ct);
-        var steps = await OpenStepsAsync(rootOf, actor, ct);
-        var ids = rootOf.Keys.ToList();
-        var active = await db.ActivityInstances.AsNoTracking()
-            .Where(a => ids.Contains(a.WorkflowInstanceId) && a.Status == ActivityInstanceStatus.Active)
-            .Select(a => new { a.WorkflowInstanceId, a.Name, a.StartedAt }).ToListAsync(ct);
-        var starters = await NamesAsync(rootRows.Where(r => r.StartedByUserId != null).Select(r => r.StartedByUserId!.Value), ct);
+    /// <summary>Keeps the roots of one main workflow and/or whose pinned version declares the given Field Activity Type.</summary>
+    private async Task<IQueryable<WorkflowInstance>> NarrowAsync(IQueryable<WorkflowInstance> roots, Guid? definitionId,
+        string? activityTypeCode, CancellationToken ct)
+    {
+        if (definitionId is Guid definition)
+            roots = from i in roots
+                    join v in db.WorkflowVersions on i.PinnedWorkflowVersionId equals v.Id
+                    where v.WorkflowDefinitionId == definition
+                    select i;
+        if (string.IsNullOrWhiteSpace(activityTypeCode)) return roots;
 
-        var rows = rootRows.Select(root => new OperationsInstanceRow(root.Id, definitionId, name, root.Status.ToString(), root.CorrelationId,
-            root.StartedAt, root.CompletedAt, root.StartedByUserId,
-            root.StartedByUserId is Guid starter ? starters.GetValueOrDefault(starter) : null, root.Location,
-            active.Where(a => rootOf[a.WorkflowInstanceId] == root.Id).OrderBy(a => a.StartedAt).Select(a => a.Name).Distinct().ToList(),
-            steps.Where(s => rootOf[s.InstanceId] == root.Id).ToList(), root.Priority, root.DepartmentCode, root.DueAt)).ToList();
-        return query.OnlyMine
-            ? rows.Where(r => r.CurrentSteps.Any(s => s.ClaimedByMe || s.Eligible && s.Status == nameof(WorkItemStatus.Pending))).ToList()
-            : rows;
+        var code = activityTypeCode.Trim();
+        var used = await roots.Select(i => i.PinnedWorkflowVersionId).Distinct().ToListAsync(ct);
+        var matching = (await ActivityTypesAsync(used, ct))
+            .Where(t => string.Equals(t.Value, code, StringComparison.OrdinalIgnoreCase)).Select(t => t.Key).ToList();
+        return roots.Where(i => matching.Contains(i.PinnedWorkflowVersionId));
+    }
+
+    private readonly Dictionary<Guid, string?> _activityTypes = [];
+
+    /// <summary>
+    /// The Field Activity Type code each workflow version declares in its settings (null when it declares none or
+    /// its settings cannot be read). Versions are immutable once published, so answers are kept for the request.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, string?>> ActivityTypesAsync(IReadOnlyCollection<Guid> versionIds, CancellationToken ct)
+    {
+        var missing = versionIds.Where(id => !_activityTypes.ContainsKey(id)).Distinct().ToList();
+        if (missing.Count > 0)
+        {
+            var versions = await db.WorkflowVersions.AsNoTracking().Where(v => missing.Contains(v.Id))
+                .Select(v => new { v.Id, v.WorkspaceJson }).ToListAsync(ct);
+            foreach (var id in missing) _activityTypes[id] = null;
+            foreach (var version in versions)
+            {
+                try { _activityTypes[version.Id] = WorkflowWorkspaceDefinition.Read(version.WorkspaceJson)?.FieldActivityCode; }
+                catch (System.Text.Json.JsonException) { }
+            }
+        }
+        return versionIds.Distinct().ToDictionary(id => id, id => _activityTypes[id]);
     }
 
     public async Task<Result<IReadOnlyList<OperationsTaskAudience>>> AudienceAsync(Guid instanceId, CancellationToken ct)

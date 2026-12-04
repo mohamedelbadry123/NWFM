@@ -28,8 +28,8 @@ public sealed class OperationsEndpointBoundaryTests
     {
         Assert.Equal(
             new[] { "AppContextController", "AuthController", "OperationsDashboardController", "OperationsFormFilesController",
-                "OperationsInstancesController", "OperationsLookupsController", "OperationsTaskListController", "OperationsTasksController",
-                "OperationsWorkflowsController" },
+                "OperationsInstancesController", "OperationsLookupsController", "OperationsSavedViewsController", "OperationsTaskListController",
+                "OperationsTasksController", "OperationsWorkflowsController" },
             ExposedControllers().Select(c => c.Name).Order());
     }
 
@@ -44,6 +44,30 @@ public sealed class OperationsEndpointBoundaryTests
         var tasks = instances.GetMethod("Tasks")!;
         Assert.Equal("{instanceId:guid}/tasks", tasks.GetCustomAttribute<HttpGetAttribute>()!.Template);
         Assert.Equal(OperationsPolicies.Operators, instances.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
+        Assert.Equal("counts", instances.GetMethod("Counts")!.GetCustomAttribute<HttpPostAttribute>()!.Template);
+        Assert.Equal("counts", list.GetMethod("Counts")!.GetCustomAttribute<HttpPostAttribute>()!.Template);
+    }
+
+    [Fact]
+    public void SavedViewsAreTheOperatorsOwnAndNeedNoExtraPermission()
+    {
+        var views = ExposedControllers().Single(c => c.Name == "OperationsSavedViewsController");
+        Assert.Equal(OperationsPolicies.Operators, views.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
+        Assert.Equal("api/operations/views", views.GetCustomAttribute<RouteAttribute>()!.Template);
+        Assert.All(views.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly),
+            m => Assert.False(m.IsDefined(typeof(AllowAnonymousAttribute), true)));
+    }
+
+    [Fact]
+    public void BulkTeamActionsNeedTheAssignTasksPermission()
+    {
+        var tasks = ExposedControllers().Single(c => c.Name == "OperationsTasksController");
+        foreach (var (action, template) in new[] { ("EligibleTeamsFor", "eligible-teams"), ("AssignTeamBulk", "team/bulk"), ("ClearTeamBulk", "team/bulk-clear") })
+        {
+            var method = tasks.GetMethod(action)!;
+            Assert.Equal(template, method.GetCustomAttribute<HttpPostAttribute>()!.Template);
+            Assert.Equal(NWFM.Shared.Constants.NwfmPolicies.AssignTasks, method.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
+        }
     }
 
     [Fact]

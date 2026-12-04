@@ -27,12 +27,13 @@ import { OperationsMainData, OperationsTaskRow } from '@ops/core/api/operations.
 import { LocaleService } from '@ops/core/i18n/locale.service';
 import { PRIORITIES } from './instance-fields.component';
 import {
+  AssignmentState,
   TagSeverity,
+  assignmentState,
   isOpenTask,
   locationText,
   statusSeverity,
   statusView,
-  stepHolder,
   taskNeedsMe,
 } from './task-display';
 
@@ -233,7 +234,18 @@ const REFRESH_MS = 30_000;
                     }
                   </div>
                 </td>
-                <td>{{ holder(task) }}</td>
+                <td>
+                  @if (assignment(task); as assignment) {
+                    <span class="inline-flex flex-wrap items-center gap-2">
+                      <p-tag [value]="assignment.label" [severity]="assignment.severity" />
+                      @if (assignment.name) {
+                        <span>{{ assignment.name }}</span>
+                      }
+                    </span>
+                  } @else {
+                    {{ task.completedByName || task.claimedByName || '—' }}
+                  }
+                </td>
                 <td>
                   @if (task.dueAt) {
                     <span
@@ -374,9 +386,9 @@ export class FieldActivityDialogComponent {
     return locationText(main.location);
   }
 
-  protected holder(task: OperationsTaskRow): string {
-    if (!isOpenTask(task.status)) return task.completedByName || task.claimedByName || '—';
-    return stepHolder(task, this.locale.locale());
+  /** How an open task is held; null for a finished one, which shows who completed it. */
+  protected assignment(task: OperationsTaskRow): AssignmentState | null {
+    return isOpenTask(task.status) ? assignmentState(task, this.locale.locale()) : null;
   }
 
   protected needsMe(task: OperationsTaskRow): boolean {

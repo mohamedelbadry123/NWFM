@@ -4,6 +4,7 @@ import type {
   WorkspaceExecution,
 } from '@ops/core/api/operations.models';
 import {
+  assignmentState,
   currentStepName,
   historyDetail,
   historyLabel,
@@ -51,6 +52,7 @@ function row(steps: OperationsCurrentStep[], activeSteps: string[] = []): Operat
     priority: 'NORMAL',
     departmentCode: null,
     dueAt: null,
+    activityTypeCode: null,
   };
 }
 
@@ -72,11 +74,35 @@ describe('task display', () => {
     expect(statusView('Mystery', 'en')).toEqual({ label: 'Mystery', tone: 'slate' });
   });
 
-  it('shows the holder of a step before the group it is offered to', () => {
-    expect(stepHolder(step(), 'en')).toBe('Reviewers');
+  it('reads a step as unassigned, assigned to a person, or held by a field team', () => {
+    expect(assignmentState(step(), 'en')).toEqual({
+      kind: 'unassigned',
+      label: 'Unassigned',
+      severity: 'secondary',
+      name: '',
+    });
+    expect(assignmentState(step({ assignedTeamName: 'Crew R1' }), 'en')).toEqual({
+      kind: 'team',
+      label: 'FT assigned',
+      severity: 'success',
+      name: 'Crew R1',
+    });
+    const taken = assignmentState(
+      step({ claimedByName: 'Sara', assignedTeamName: 'Crew R1' }),
+      'en',
+    );
+    expect(taken.kind).toBe('assigned');
+    expect(taken.severity).toBe('info');
+    expect(taken.name).toBe('Sara');
+    expect(assignmentState(step({ claimedByName: 'Sara', claimedByMe: true }), 'ar').name).toBe(
+      'أنت',
+    );
+  });
+
+  it('sorts by the holder name and never by the group a step is offered to', () => {
+    expect(stepHolder(step(), 'en')).toBe('');
     expect(stepHolder(step({ claimedByName: 'Sara' }), 'en')).toBe('Sara');
-    expect(stepHolder(step({ claimedByName: 'Sara', claimedByMe: true }), 'en')).toBe('You');
-    expect(stepHolder(step({ assignedGroup: null }), 'ar')).toBe('غير محدد');
+    expect(stepHolder(step({ assignedTeamName: 'Crew R1' }), 'en')).toBe('Crew R1');
   });
 
   it('flags rows with work the operator may take or already holds', () => {

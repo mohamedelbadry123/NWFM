@@ -171,7 +171,11 @@ const AVATAR_TONES = [
                       [text]="true"
                       [rounded]="true"
                       [ariaLabel]="t('Open', 'فتح')"
-                      (onClick)="router.navigate(['/field-activities', workflow.definitionId])"
+                      (onClick)="
+                        router.navigate(['/field-activities'], {
+                          queryParams: { workflowId: workflow.definitionId },
+                        })
+                      "
                     />
                   </li>
                 }

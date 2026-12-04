@@ -43,6 +43,9 @@ export interface OperationsWorkflow {
   versionNumber: number;
   canStart: boolean;
   startLocations: OperationsStartLocation[];
+  /** The Field Activity Type the workflow declares; creating a field activity picks the type first. */
+  fieldActivityTypeId?: string | null;
+  fieldActivityCode?: string | null;
 }
 
 export type InstanceStatusFilter = 'active' | 'completed' | 'closed' | 'all';
@@ -83,17 +86,20 @@ export interface OperationsInstanceRow {
   priority: InstancePriority;
   departmentCode: string | null;
   dueAt: string | null;
+  /** The Field Activity Type of the request's main workflow version. */
+  activityTypeCode: string | null;
 }
 
 export type InstancePriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 
-/** The filters a workflow tab sends; empty values are left out. Dates are local `yyyy-MM-dd`. */
+/** The query the Field activities grid sends; empty values are left out. Dates are local `yyyy-MM-dd`. */
 export interface InstanceFilter {
   status: InstanceStatusFilter;
   search?: string;
   mine?: boolean;
   priority?: InstancePriority | null;
-  departmentCode?: string | null;
+  workflowId?: string | null;
+  activityTypeCode?: string | null;
   clusterCode?: string | null;
   cbuCode?: string | null;
   branchCode?: string | null;
@@ -137,22 +143,71 @@ export interface OperationsTaskRow {
   completedAt: string | null;
   completedByName: string | null;
   actionTaken: string | null;
+  /** The Field Activity Type of the field activity the task belongs to. */
+  activityTypeCode: string | null;
 }
 
-/** The filters the Tasks page sends; empty values are left out. Dates are local `yyyy-MM-dd`. */
+/** The query the Tasks page sends; empty values are left out. Dates are local `yyyy-MM-dd`. */
 export interface TaskFilter {
   status: TaskStatusFilter;
   search?: string;
   mine?: boolean;
   workflowId?: string | null;
+  activityTypeCode?: string | null;
   priority?: InstancePriority | null;
-  departmentCode?: string | null;
   clusterCode?: string | null;
   cbuCode?: string | null;
   branchCode?: string | null;
   operationAreaCode?: string | null;
   dueFrom?: string | null;
   dueTo?: string | null;
+}
+
+/** A date filter as a grid keeps it: a moving preset, or a custom range of local `yyyy-MM-dd` days. */
+export type RangePreset =
+  'today' | 'yesterday' | 'last7' | 'last30' | 'thisMonth' | 'next7' | 'overdue' | 'custom';
+
+export interface DateRange {
+  preset: RangePreset;
+  from?: string | null;
+  to?: string | null;
+}
+
+/** The filters shared by both grids, as the caption and a saved tab hold them. */
+interface ViewFilterBase {
+  search?: string;
+  mine?: boolean;
+  priority?: InstancePriority | null;
+  workflowId?: string | null;
+  activityTypeCode?: string | null;
+  clusterCode?: string | null;
+  cbuCode?: string | null;
+  branchCode?: string | null;
+  operationAreaCode?: string | null;
+}
+
+/** The Field activities grid's filters; `started` is when the request started. */
+export interface FieldActivityViewFilter extends ViewFilterBase {
+  status: InstanceStatusFilter;
+  started?: DateRange | null;
+}
+
+/** The Tasks grid's filters; `due` is when the task is due. */
+export interface TaskViewFilter extends ViewFilterBase {
+  status: TaskStatusFilter;
+  due?: DateRange | null;
+}
+
+export type SavedViewPage = 'field-activities' | 'tasks';
+
+/** A tab the operator saved: its names and the grid filters it opens with. */
+export interface SavedView<F = Record<string, unknown>> {
+  id: string;
+  page: SavedViewPage;
+  nameEn: string;
+  nameAr: string | null;
+  filter: F;
+  sortOrder: number;
 }
 
 /** A request's main data, as shown and edited. */
@@ -192,6 +247,19 @@ export interface OperationsEligibleTeam {
   name: string;
   mobile: string | null;
   openTasks: number;
+}
+
+/** One task of a bulk team action, with its own request id so a retried batch never applies twice. */
+export interface BulkTaskItem {
+  workItemId: string;
+  requestId: string;
+}
+
+/** What a bulk team action did to one task. */
+export interface BulkTaskResult {
+  workItemId: string;
+  succeeded: boolean;
+  error: string | null;
 }
 
 export interface OperationsCandidate {

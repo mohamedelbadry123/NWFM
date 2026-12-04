@@ -81,6 +81,20 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
 
+    /// <summary>The Field activities grid: requests across every main workflow in coverage, newest first.</summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<OperationsInstanceRow>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> List([FromQuery] OperationsInstanceFilter filter, CancellationToken ct = default) =>
+        Ok(await board.InstancesAsync(filter.WorkflowId, filter.ToQuery(), ActorId, ct));
+
+    /// <summary>How many requests each filter matches (a saved tab's badge), capped at the grid's row limit.</summary>
+    [HttpPost("counts")]
+    [ProducesResponseType(typeof(IReadOnlyList<int>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Counts([FromBody] IReadOnlyList<OperationsInstanceFilter> filters, CancellationToken ct = default) =>
+        filters.Count > OperationsCounts.MaxFilters
+            ? BadRequest(OperationsCounts.TooMany)
+            : Ok(await board.InstanceCountsAsync(filters.Select(f => (f.WorkflowId, f.ToQuery())).ToList(), ActorId, ct));
+
     /// <summary>
     /// Every task of the field activity this instance belongs to — its request tree, sub-workflows included — in
     /// every status, open first: what the field-activity tracking popup lists.

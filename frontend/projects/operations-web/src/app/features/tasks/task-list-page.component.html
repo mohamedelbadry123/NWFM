@@ -30,6 +30,87 @@
   </div>
 
   <div class="card p-4">
+    <ops-saved-view-tabs
+      page="tasks"
+      [current]="applied()"
+      [defaultFilter]="defaultFilter"
+      [allLabel]="t('All open tasks', 'كل المهام المفتوحة')"
+      [counter]="countTabs"
+      [refreshKey]="refreshKey()"
+      (apply)="showFilter($event)"
+    />
+    @if (canAssign() && selected().length) {
+      <div
+        class="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--p-primary-200)] bg-[var(--p-primary-50)] px-3 py-2 dark:border-[var(--p-primary-800)] dark:bg-[color-mix(in_srgb,var(--p-primary-500)_12%,transparent)]"
+      >
+        <i class="pi pi-check-square text-[var(--p-primary-color)]"></i>
+        <span class="text-sm font-semibold">
+          {{ selected().length }} {{ t('selected', 'مختارة') }}
+        </span>
+        <p-button
+          [label]="t('Assign to team', 'إسناد إلى فريق')"
+          icon="pi pi-users"
+          size="small"
+          (onClick)="assignSelected()"
+        />
+        <p-button
+          [label]="
+            t('Return to pool', 'إعادة إلى المجموعة') +
+            (selectedWithTeam().length ? ' (' + selectedWithTeam().length + ')' : '')
+          "
+          icon="pi pi-replay"
+          size="small"
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="!selectedWithTeam().length"
+          (onClick)="returnConfirmVisible.set(true)"
+        />
+        <p-button
+          [label]="t('Clear selection', 'إلغاء الاختيار')"
+          icon="pi pi-times"
+          size="small"
+          severity="secondary"
+          [text]="true"
+          (onClick)="clearSelection()"
+        />
+      </div>
+    }
+    @if (bulkFailures().length) {
+      <p-message severity="warn" styleClass="mb-3 w-full">
+        <div class="flex w-full items-start gap-3">
+          <div class="min-w-0 flex-1 text-sm">
+            <p class="font-semibold">
+              {{
+                t(
+                  bulkFailures().length + ' task(s) were not changed:',
+                  'لم تُعدَّل ' + bulkFailures().length + ' مهمة:'
+                )
+              }}
+            </p>
+            <ul class="mt-1 list-disc ps-4">
+              @for (failure of bulkFailures(); track $index) {
+                <li>
+                  <span class="font-mono">{{ failure.reference }}</span>
+                  @if (failure.step) {
+                    — {{ failure.step }}
+                  }
+                  : {{ failure.error }}
+                </li>
+              }
+            </ul>
+          </div>
+          <p-button
+            icon="pi pi-times"
+            size="small"
+            severity="secondary"
+            [text]="true"
+            [rounded]="true"
+            [ariaLabel]="t('Dismiss', 'إغلاق')"
+            (onClick)="bulkFailures.set([])"
+          />
+        </div>
+      </p-message>
+    }
     <p-table
       [value]="gridRows()"
       [paginator]="true"
@@ -37,6 +118,10 @@
       [rowsPerPageOptions]="[10, 25, 50, 100]"
       [loading]="loading()"
       dataKey="task.workItemId"
+      [selection]="selected()"
+      (selectionChange)="selected.set($event)"
+      [rowSelectable]="selectable"
+      [selectionPageOnly]="true"
       [contextMenu]="rowContextMenu"
       [(contextMenuSelection)]="contextRow"
       (onContextMenuSelect)="onContextMenu($event)"
@@ -102,42 +187,56 @@
           />
 
           <p-select
-            [options]="departmentOptions()"
+            [options]="activityTypeOptions()"
             optionLabel="label"
             optionValue="value"
-            [(ngModel)]="departmentCode"
+            [(ngModel)]="activityTypeCode"
             [showClear]="true"
-            [filter]="departmentOptions().length > 8"
+            [filter]="activityTypeOptions().length > 8"
             filterBy="label"
-            [placeholder]="t('Department', 'الإدارة')"
+            [placeholder]="t('Activity type', 'نوع النشاط')"
             (onChange)="applyFilters()"
             appendTo="body"
             class="w-full shrink-0 sm:w-52"
             styleClass="w-full"
           />
 
-          <p-datepicker
-            [(ngModel)]="dueFrom"
-            (ngModelChange)="applyFilters()"
-            dateFormat="yy-mm-dd"
-            [showIcon]="true"
+          <p-select
+            [options]="dueOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="duePreset"
             [showClear]="true"
+            [placeholder]="t('Due', 'الاستحقاق')"
+            (onChange)="onDuePresetChange()"
             appendTo="body"
-            [placeholder]="t('Due from', 'الاستحقاق من')"
-            class="inline-flex w-full max-w-full shrink-0 sm:w-44 [&_.p-inputtext]:w-full [&_.p-inputtext]:min-w-0"
-            inputStyleClass="w-full"
+            class="w-full shrink-0 sm:w-48"
+            styleClass="w-full"
           />
-          <p-datepicker
-            [(ngModel)]="dueTo"
-            (ngModelChange)="applyFilters()"
-            dateFormat="yy-mm-dd"
-            [showIcon]="true"
-            [showClear]="true"
-            appendTo="body"
-            [placeholder]="t('Due to', 'الاستحقاق حتى')"
-            class="inline-flex w-full max-w-full shrink-0 sm:w-44 [&_.p-inputtext]:w-full [&_.p-inputtext]:min-w-0"
-            inputStyleClass="w-full"
-          />
+          @if (duePreset === 'custom') {
+            <p-datepicker
+              [(ngModel)]="dueFrom"
+              (ngModelChange)="applyFilters()"
+              dateFormat="yy-mm-dd"
+              [showIcon]="true"
+              [showClear]="true"
+              appendTo="body"
+              [placeholder]="t('Due from', 'الاستحقاق من')"
+              class="inline-flex w-full max-w-full shrink-0 sm:w-44 [&_.p-inputtext]:w-full [&_.p-inputtext]:min-w-0"
+              inputStyleClass="w-full"
+            />
+            <p-datepicker
+              [(ngModel)]="dueTo"
+              (ngModelChange)="applyFilters()"
+              dateFormat="yy-mm-dd"
+              [showIcon]="true"
+              [showClear]="true"
+              appendTo="body"
+              [placeholder]="t('Due to', 'الاستحقاق حتى')"
+              class="inline-flex w-full max-w-full shrink-0 sm:w-44 [&_.p-inputtext]:w-full [&_.p-inputtext]:min-w-0"
+              inputStyleClass="w-full"
+            />
+          }
 
           <p-button
             [label]="t('Filter by organization', 'التصفية حسب الجهة')"
@@ -190,6 +289,15 @@
 
       <ng-template pTemplate="header">
         <tr>
+          @if (canAssign()) {
+            <th class="w-12">
+              <p-tableHeaderCheckbox
+                [ariaLabel]="
+                  t('Select all open tasks on this page', 'اختيار كل المهام المفتوحة في هذه الصفحة')
+                "
+              />
+            </th>
+          }
           <th pSortableColumn="step">{{ t('Task', 'المهمة') }} <p-sortIcon field="step" /></th>
           <th pSortableColumn="reference">
             {{ t('Field activity', 'النشاط الميداني') }} <p-sortIcon field="reference" />
@@ -203,8 +311,8 @@
           <th pSortableColumn="holder">
             {{ t('Assigned to', 'مسندة إلى') }} <p-sortIcon field="holder" />
           </th>
-          <th pSortableColumn="department">
-            {{ t('Department', 'الإدارة') }} <p-sortIcon field="department" />
+          <th pSortableColumn="activityType">
+            {{ t('Activity type', 'نوع النشاط') }} <p-sortIcon field="activityType" />
           </th>
           <th pSortableColumn="dueAt">{{ t('Due', 'الاستحقاق') }} <p-sortIcon field="dueAt" /></th>
           <th pSortableColumn="createdAt">
@@ -224,6 +332,13 @@
 
       <ng-template pTemplate="body" let-item>
         <tr [pContextMenuRow]="item">
+          @if (canAssign()) {
+            <td>
+              @if (item.open) {
+                <p-tableCheckbox [value]="item" [ariaLabel]="t('Select task', 'اختيار المهمة')" />
+              }
+            </td>
+          }
           <td>
             <div class="flex items-center gap-2">
               @if (item.needsMe) {
@@ -267,12 +382,18 @@
           </td>
           <td><p-tag [value]="item.priorityLabel" [severity]="item.prioritySeverity" /></td>
           <td>
-            @if (item.open && item.task.assignedTeamName && !item.task.claimedByName) {
-              <i class="pi pi-users me-1 text-xs text-[var(--p-primary-color)]"></i>
+            @if (item.assignment; as assignment) {
+              <span class="inline-flex flex-wrap items-center gap-2">
+                <p-tag [value]="assignment.label" [severity]="assignment.severity" />
+                @if (assignment.name) {
+                  <span>{{ assignment.name }}</span>
+                }
+              </span>
+            } @else {
+              {{ item.holder || '—' }}
             }
-            {{ item.holder || '—' }}
           </td>
-          <td>{{ item.department || '—' }}</td>
+          <td>{{ item.activityType || '—' }}</td>
           <td>
             @if (item.dueAt) {
               <span
@@ -308,7 +429,7 @@
 
       <ng-template pTemplate="emptymessage">
         <tr>
-          <td colspan="11" class="p-8 text-center">
+          <td [attr.colspan]="canAssign() ? 12 : 11" class="p-8 text-center">
             @if (rowsError()) {
               <p-message severity="error" [text]="rowsError()" styleClass="w-full" />
             } @else {
@@ -359,5 +480,58 @@
   [(visible)]="assignVisible"
   [workItemId]="target()?.task?.workItemId ?? null"
   [stepName]="target()?.task?.stepName ?? null"
-  (assigned)="changed(t('Assigned to the team.', 'أُسندت إلى الفريق.'))"
+  [workItemIds]="bulkIds()"
+  (assigned)="onAssigned($event)"
 />
+<p-dialog
+  [visible]="returnConfirmVisible()"
+  (visibleChange)="returnConfirmVisible.set($event)"
+  [header]="t('Return to pool', 'إعادة إلى المجموعة')"
+  [modal]="true"
+  appendTo="body"
+  [style]="{ width: '440px' }"
+  [breakpoints]="{ '480px': '95vw' }"
+>
+  <p class="text-sm">
+    {{
+      t(
+        'Return ' +
+          selectedWithTeam().length +
+          ' team-held task(s) to the roles or group they were offered to? The teams will no longer hold them.',
+        'إعادة ' +
+          selectedWithTeam().length +
+          ' مهمة مسندة لفرق إلى الأدوار أو المجموعة المعروضة عليها؟ لن تبقى مسندة إلى الفرق.'
+      )
+    }}
+  </p>
+  @if (selected().length > selectedWithTeam().length) {
+    <p class="mt-2 text-xs text-[var(--p-text-muted-color)]">
+      {{
+        t(
+          selected().length -
+            selectedWithTeam().length +
+            ' selected task(s) are not held by a team and stay as they are.',
+          selected().length -
+            selectedWithTeam().length +
+            ' من المهام المختارة غير مسندة لفريق وستبقى كما هي.'
+        )
+      }}
+    </p>
+  }
+  <ng-template pTemplate="footer">
+    <p-button
+      [label]="t('Cancel', 'إلغاء')"
+      severity="secondary"
+      [text]="true"
+      [disabled]="bulkBusy()"
+      (onClick)="returnConfirmVisible.set(false)"
+    />
+    <p-button
+      [label]="t('Return to pool', 'إعادة إلى المجموعة')"
+      icon="pi pi-replay"
+      [loading]="bulkBusy()"
+      [disabled]="bulkBusy()"
+      (onClick)="returnSelectedToPool()"
+    />
+  </ng-template>
+</p-dialog>

@@ -1,11 +1,10 @@
-import { Component, OnInit, computed, inject, input, model, signal } from '@angular/core';
+import { Component, computed, inject, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePicker } from 'primeng/datepicker';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
-import { LookupItem, LookupsService } from '@nwfm/core/lookups/lookups.service';
 import { GeoMapComponent } from '@nwfm/shared/components/geo-map/geo-map.component';
 import type { GeoPoint } from '@nwfm/shared/components/geo-map/google-maps.types';
 import { OrgScopeSelectorComponent } from '@nwfm/shared/components/org-scope/org-scope-selector.component';
@@ -16,7 +15,10 @@ import type {
 } from '@ops/core/api/operations.models';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 
-/** What the start and edit dialogs hold while the person fills them in. */
+/**
+ * What the start and edit dialogs hold while the person fills them in. The operations app no longer asks for a
+ * department; `departmentCode` only carries an older request's stored value through an edit unchanged.
+ */
 export interface InstanceDraft {
   reference: string;
   location: OrgLocation;
@@ -85,7 +87,7 @@ export const PRIORITIES: { value: InstancePriority; en: string; ar: string; seve
 
 /**
  * A request's main data, laid out like the management app's field-task create and edit dialogs:
- * reference, department, priority, due date and notes, then the organization location (the shared
+ * reference, priority, due date and notes, then the organization location (the shared
  * cascading picker) and the map point (the shared Google map with manual Lat/Lng).
  */
 @Component({
@@ -118,27 +120,6 @@ export const PRIORITIES: { value: InstancePriority; en: string; ar: string; seve
             [ngModel]="value().reference"
             (ngModelChange)="patch({ reference: $event })"
             [placeholder]="t('e.g. request or ticket number', 'مثال: رقم الطلب أو البلاغ')"
-          />
-        </div>
-        <div class="flex flex-col gap-2">
-          <label for="instance-department" class="text-sm font-medium">
-            {{ t('Department', 'الإدارة') }}
-          </label>
-          <p-select
-            inputId="instance-department"
-            [options]="departmentOptions()"
-            optionLabel="label"
-            optionValue="value"
-            [filter]="departmentOptions().length > 8"
-            filterBy="label"
-            [showClear]="true"
-            [loading]="loadingDepartments()"
-            [disabled]="disabled()"
-            [ngModel]="value().departmentCode"
-            (ngModelChange)="patch({ departmentCode: $event ?? null })"
-            [placeholder]="t('Select a department', 'اختر الإدارة')"
-            appendTo="body"
-            styleClass="w-full"
           />
         </div>
         <div class="flex flex-col gap-2">
@@ -220,9 +201,8 @@ export const PRIORITIES: { value: InstancePriority; en: string; ar: string; seve
     </div>
   `,
 })
-export class InstanceFieldsComponent implements OnInit {
+export class InstanceFieldsComponent {
   protected readonly locale = inject(LocaleService);
-  private readonly lookups = inject(LookupsService);
 
   readonly value = model.required<InstanceDraft>();
   /** A new object re-seeds the cascading picker (it seeds on identity, not on content). */
@@ -231,29 +211,9 @@ export class InstanceFieldsComponent implements OnInit {
   /** Why the location and map cannot change, when they cannot. */
   readonly locationLocked = input<string | null>(null);
 
-  private readonly departments = signal<LookupItem[]>([]);
-  protected readonly loadingDepartments = signal(true);
-
-  protected readonly departmentOptions = computed(() =>
-    this.departments().map((d) => ({
-      label: `${d.code} — ${this.locale.name(d.nameEn, d.nameAr)}`,
-      value: d.code,
-    })),
-  );
-
   protected readonly priorityOptions = computed(() =>
     PRIORITIES.map((p) => ({ label: this.t(p.en, p.ar), value: p.value })),
   );
-
-  ngOnInit(): void {
-    this.lookups.listAll('Department', { isActive: true }).subscribe({
-      next: (items) => {
-        this.departments.set(items);
-        this.loadingDepartments.set(false);
-      },
-      error: () => this.loadingDepartments.set(false),
-    });
-  }
 
   protected t(en: string, ar: string): string {
     return this.locale.t(en, ar);

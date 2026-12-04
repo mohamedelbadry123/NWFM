@@ -22,6 +22,7 @@ public sealed partial class WorkflowDbContext : BaseDbContext
 
     public DbSet<WorkflowParticipant> Participants => Set<WorkflowParticipant>();
     public DbSet<WorkflowWorkspaceAction> WorkspaceActions => Set<WorkflowWorkspaceAction>();
+    public DbSet<OperationsSavedView> OperationsSavedViews => Set<OperationsSavedView>();
     public DbSet<WorkflowAssignmentGroup> AssignmentGroups => Set<WorkflowAssignmentGroup>();
     public DbSet<WorkflowGroupMember> GroupMembers => Set<WorkflowGroupMember>();
     public DbSet<WorkflowDepartment> Departments => Set<WorkflowDepartment>();

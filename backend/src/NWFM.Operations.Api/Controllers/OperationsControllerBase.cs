@@ -14,5 +14,5 @@ public abstract class OperationsControllerBase : ControllerBase
 
     /// <summary>Unknown and out-of-coverage records read the same, so neither is disclosed.</summary>
     protected IActionResult Failure(Error error) =>
-        error.Message == "Instance not found." || error.Message == "Task not found." ? NotFound(error) : BadRequest(error);
+        error.Message is "Instance not found." or "Task not found." or "View not found." ? NotFound(error) : BadRequest(error);
 }

@@ -18,12 +18,14 @@ public sealed record OperationsSummary(
     IReadOnlyList<OperationsWorkflowCount> Workflows);
 
 /// <summary>
-/// Filters for one workflow tab. <see cref="Status"/> is <c>active</c>, <c>completed</c>, <c>closed</c> or <c>all</c>.
+/// Filters for the field-activities grid. <see cref="Status"/> is <c>active</c>, <c>completed</c>, <c>closed</c> or <c>all</c>.
 /// An org code matches that unit and everything under it; the start dates are inclusive calendar days (UTC).
+/// <see cref="ActivityTypeCode"/> is the Field Activity Type the request's main workflow version declares.
 /// </summary>
 public sealed record OperationsInstanceQuery(string? Status = null, string? Search = null, bool OnlyMine = false, int Take = 100,
     string? Priority = null, string? DepartmentCode = null, string? ClusterCode = null, string? CbuCode = null,
-    string? BranchCode = null, string? OperationAreaCode = null, DateOnly? StartedFrom = null, DateOnly? StartedTo = null);
+    string? BranchCode = null, string? OperationAreaCode = null, DateOnly? StartedFrom = null, DateOnly? StartedTo = null,
+    string? ActivityTypeCode = null);
 
 /// <summary>An open task somewhere in an instance tree: the step it waits at and who holds it.</summary>
 public sealed record OperationsCurrentStep(
@@ -43,7 +45,7 @@ public sealed record OperationsCurrentStep(
     string? AssignedTeamName = null,
     bool HasForm = false);
 
-/// <summary>One root instance row in a workflow tab.</summary>
+/// <summary>One root instance (field activity) row; <see cref="ActivityTypeCode"/> comes from its main workflow version.</summary>
 public sealed record OperationsInstanceRow(
     Guid Id,
     Guid DefinitionId,
@@ -59,7 +61,8 @@ public sealed record OperationsInstanceRow(
     IReadOnlyList<OperationsCurrentStep> CurrentSteps,
     string Priority = "NORMAL",
     string? DepartmentCode = null,
-    DateTime? DueAt = null);
+    DateTime? DueAt = null,
+    string? ActivityTypeCode = null);
 
 /// <summary>
 /// Filters for the tasks grid, which lists work items across every request in coverage. <see cref="Status"/> is
@@ -69,7 +72,7 @@ public sealed record OperationsInstanceRow(
 public sealed record OperationsTaskQuery(string? Status = null, string? Search = null, bool OnlyMine = false, int Take = 200,
     Guid? DefinitionId = null, string? Priority = null, string? DepartmentCode = null, string? ClusterCode = null,
     string? CbuCode = null, string? BranchCode = null, string? OperationAreaCode = null,
-    DateOnly? DueFrom = null, DateOnly? DueTo = null);
+    DateOnly? DueFrom = null, DateOnly? DueTo = null, string? ActivityTypeCode = null);
 
 /// <summary>
 /// One task (work item) with the field activity — the root request — it belongs to. <see cref="InstanceId"/> is the
@@ -104,7 +107,8 @@ public sealed record OperationsTaskRow(
     DateTime CreatedAt,
     DateTime? CompletedAt,
     string? CompletedByName,
-    string? ActionTaken);
+    string? ActionTaken,
+    string? ActivityTypeCode = null);
 
 /// <summary>Someone who may act on a task, and how they qualify for it.</summary>
 public sealed record OperationsCandidate(Guid? UserId, string Name, string Source);
@@ -127,6 +131,12 @@ public sealed record OperationsFormTarget(Guid InstanceId, Guid FormId, int Vers
 
 /// <summary>A field team that may hold a task: its territory covers the request and the step, and overlaps the caller's.</summary>
 public sealed record OperationsEligibleTeam(Guid Id, string Name, string? Mobile, int OpenTasks);
+
+/// <summary>One task of a bulk team action, with its own request id so a retried batch never applies twice.</summary>
+public sealed record OperationsBulkItem(Guid WorkItemId, Guid RequestId);
+
+/// <summary>What a bulk team action did to one task. A failed task does not stop the others.</summary>
+public sealed record OperationsBulkResult(Guid WorkItemId, bool Succeeded, string? Error = null);
 
 /// <summary>A request's main data as the operations application shows and edits it.</summary>
 public sealed record OperationsMainData(
@@ -157,7 +167,14 @@ public sealed record OperationsMainDataInput(Guid RequestId, string? Reference, 
 public interface IWorkflowOperationsBoard
 {
     Task<OperationsSummary> SummaryAsync(Guid actor, CancellationToken ct);
-    Task<IReadOnlyList<OperationsInstanceRow>> InstancesAsync(Guid definitionId, OperationsInstanceQuery query, Guid actor, CancellationToken ct);
+    /// <summary>Root requests in coverage, newest first; of one main workflow when <paramref name="definitionId"/> is set.</summary>
+    Task<IReadOnlyList<OperationsInstanceRow>> InstancesAsync(Guid? definitionId, OperationsInstanceQuery query, Guid actor, CancellationToken ct);
+
+    /// <summary>How many requests each query matches, capped at the grid's row limit; one count per query, in order.</summary>
+    Task<IReadOnlyList<int>> InstanceCountsAsync(IReadOnlyList<(Guid? DefinitionId, OperationsInstanceQuery Query)> queries, Guid actor, CancellationToken ct);
+
+    /// <summary>How many tasks each query matches, capped at the grid's row limit; one count per query, in order.</summary>
+    Task<IReadOnlyList<int>> TaskCountsAsync(IReadOnlyList<OperationsTaskQuery> queries, Guid actor, CancellationToken ct);
     Task<Result<IReadOnlyList<OperationsTaskAudience>>> AudienceAsync(Guid instanceId, CancellationToken ct);
 
     /// <summary>Tasks across every request in coverage, open and overdue first.</summary>
@@ -182,6 +199,21 @@ public interface IWorkflowOperationsBoard
     Task<Result<IReadOnlyList<OperationsEligibleTeam>>> EligibleTeamsAsync(Guid workItemId, CancellationToken ct);
     Task<Result> AssignTeamAsync(Guid workItemId, Guid requestId, Guid teamId, string? comment, Guid actor, CancellationToken ct);
     Task<Result> ClearTeamAsync(Guid workItemId, Guid requestId, Guid actor, CancellationToken ct);
+
+    /// <summary>The most tasks one bulk team action takes.</summary>
+    const int MaxBulkTasks = 100;
+
+    /// <summary>
+    /// The field teams eligible for every listed task: those whose territory covers each request and step and
+    /// overlaps the caller. Fails when a task is unknown or out of coverage, or when the list is empty or too long.
+    /// </summary>
+    Task<Result<IReadOnlyList<OperationsEligibleTeam>>> EligibleTeamsForAsync(IReadOnlyList<Guid> workItemIds, CancellationToken ct);
+
+    /// <summary>Hands each task to the team, one at a time under its own lock and receipt; one result per distinct task.</summary>
+    Task<Result<IReadOnlyList<OperationsBulkResult>>> AssignTeamBulkAsync(IReadOnlyList<OperationsBulkItem> items, Guid teamId, string? comment, Guid actor, CancellationToken ct);
+
+    /// <summary>Returns each task to its pool, one at a time under its own lock and receipt; one result per distinct task.</summary>
+    Task<Result<IReadOnlyList<OperationsBulkResult>>> ClearTeamBulkAsync(IReadOnlyList<OperationsBulkItem> items, Guid actor, CancellationToken ct);
 
     /// <summary>
     /// The form the caller may fill on an open work item right now — its active form step (or single form),
