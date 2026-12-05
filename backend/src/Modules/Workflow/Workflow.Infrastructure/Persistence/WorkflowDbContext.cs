@@ -41,6 +41,8 @@ public sealed partial class WorkflowDbContext : BaseDbContext
     public DbSet<WorkflowInstance> WorkflowInstances => Set<WorkflowInstance>();
     public DbSet<ActivityInstance> ActivityInstances => Set<ActivityInstance>();
     public DbSet<WorkItem> WorkItems => Set<WorkItem>();
+    public DbSet<WorkflowMoreInfoInputs> MoreInfoInputs => Set<WorkflowMoreInfoInputs>();
+    public DbSet<WorkItemMoreInfoSnapshot> WorkItemMoreInfo => Set<WorkItemMoreInfoSnapshot>();
     public DbSet<WorkflowFormReceiptReservation> FormReceiptReservations => Set<WorkflowFormReceiptReservation>();
     public DbSet<WorkItemCandidate> WorkItemCandidates => Set<WorkItemCandidate>();
     public DbSet<WorkflowVariable> WorkflowVariables => Set<WorkflowVariable>();
@@ -142,6 +144,8 @@ public sealed partial class WorkflowDbContext : BaseDbContext
         modelBuilder.HasDefaultSchema("Workflow");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(WorkflowDbContext).Assembly);
         modelBuilder.Entity<WorkflowFormReceiptReservation>().HasQueryFilter(r => r.OrganizationId == CurrentTenant.OrganizationId);
+        modelBuilder.Entity<WorkflowMoreInfoInputs>().HasQueryFilter(r => r.OrganizationId == CurrentTenant.OrganizationId);
+        modelBuilder.Entity<WorkItemMoreInfoSnapshot>().HasQueryFilter(r => r.OrganizationId == CurrentTenant.OrganizationId);
 
         modelBuilder.Entity<NWFM.Shared.MultiTenancy.Tenant>(tenant =>
         {

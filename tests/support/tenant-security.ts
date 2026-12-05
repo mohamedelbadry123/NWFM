@@ -1,14 +1,15 @@
 import type { Browser } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { randomUUID } from 'node:crypto';
+import { e2ePorts } from '../../scripts/e2e/ports.js';
 
 export const tenantA = {
   id: '10000000-0000-0000-0000-000000000001',
-  origin: 'http://localhost:4200',
+  origin: `http://localhost:${e2ePorts.frontend}`,
 };
 export const tenantB = {
   id: '20000000-0000-0000-0000-000000000002',
-  origin: 'http://localhost:4201',
+  origin: `http://localhost:${e2ePorts.tenantFrontend}`,
 };
 
 interface RequestOptions {

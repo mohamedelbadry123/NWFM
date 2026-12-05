@@ -81,7 +81,7 @@ interface DataMapping {
           type="button"
           class="wf-btn-primary"
           [disabled]="!config.taskTypeId || childBusy"
-          (click)="openChild.emit()"
+          (click)="openChild.emit(false)"
         >
           {{
             childBusy
@@ -90,6 +90,14 @@ interface DataMapping {
                 ? t('Open child workflow', 'فتح سير العمل الفرعي')
                 : t('Create child workflow', 'إنشاء سير عمل فرعي')
           }}
+        </button>
+        <button
+          type="button"
+          class="wf-btn-secondary"
+          [disabled]="!config.taskTypeId || childBusy"
+          (click)="openChild.emit(true)"
+        >
+          {{ t('More Info', 'معلومات إضافية') }}
         </button>
       } @else if (main) {
         <label class="block text-sm"
@@ -241,7 +249,7 @@ export class WorkflowBusinessActivityComponent implements OnChanges {
   @Input() main = false;
   @Input() readonly = false;
   @Input() childBusy = false;
-  @Output() openChild = new EventEmitter<void>();
+  @Output() openChild = new EventEmitter<boolean>();
   @Input() nodes: { nodeKey: string; name: string; type: string }[] = [];
   @Input() variables: { variableKey: string }[] = [];
   @Output() configurationChange = new EventEmitter<string>();

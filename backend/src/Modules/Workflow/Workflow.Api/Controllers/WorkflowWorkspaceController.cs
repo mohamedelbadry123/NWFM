@@ -53,7 +53,20 @@ public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IW
     [HttpPost("children")]
     [Authorize(Policy = NwfmPolicies.ManageDefinitions)]
     public async Task<IActionResult> OpenChild(WorkspaceChildInput input, CancellationToken ct)
-    { var result = await workspace.OpenChildAsync(input, Context.ActorId, ct); return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error); }
+    {
+        var result = await workspace.OpenChildAsync(input, Context.ActorId, ct);
+        if (result.IsSuccess) return Ok(result.Value);
+        return result.Error.Code == "Workflow.Draft.Conflict" ? Conflict(result.Error) : BadRequest(result.Error);
+    }
+
+    [HttpGet("versions/{parentVersionId:guid}/child-outlines")]
+    [Authorize(Policy = NwfmPolicies.ManageDefinitions)]
+    public async Task<IActionResult> ChildOutlines(Guid parentVersionId, CancellationToken ct)
+    {
+        if (!TryResolveTenant(out _)) return Forbid();
+        var result = await workspace.ChildOutlinesAsync(parentVersionId, ct);
+        return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
+    }
 
     [HttpGet("children")]
     [Authorize(Policy = NwfmPolicies.ManageDefinitions)]

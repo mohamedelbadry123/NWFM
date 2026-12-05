@@ -56,23 +56,7 @@ export const activeTasks = (detail: Detail) =>
     )
     .filter((task) => ['Pending', 'Claimed'].includes(task.status));
 
-/** Creates uniquely named data only inside the launcher's disposable database. */
-export async function createActivityForms(browser: Browser) {
-  const api = apiFor(browser);
-  const suffix = randomUUID().replaceAll('-', '').slice(0, 10);
-  const name = 'E2E forms ' + suffix;
-  const catalog = await api<{ definitionKey: string; workspaceJson: string }[]>(
-    'workflow/workspace/catalog',
-  );
-  const demo = catalog.find((row) => row.definitionKey === 'DEMO-MAIN-STANDARD-VISUAL');
-  expect(demo).toBeDefined();
-  const mainSettings = JSON.parse(demo!.workspaceJson) as Record<string, unknown>;
-  const group = await api<{ id: string }>(
-    'workflow/assignment-groups',
-    'POST',
-    { code: 'E2E' + suffix, name, assignmentStrategy: 'RoundRobin' },
-    201,
-  );
+export async function addCurrentReviewer(api: ReturnType<typeof apiFor>, groupId: string) {
   const profile = await api<{ value: { userId: string } }>('v1/auth/me');
   const participants = await api<{ items: { id: string; userId: string }[] }>(
     'workflow/participants?pageSize=200',
@@ -90,11 +74,31 @@ export async function createActivityForms(browser: Browser) {
       201,
     ));
   await api(
-    `workflow/assignment-groups/${group.id}/members`,
+    `workflow/assignment-groups/${groupId}/members`,
     'POST',
     { participantId: participant.id, canClaim: true },
     201,
   );
+}
+
+/** Creates uniquely named data only inside the launcher's disposable database. */
+export async function createActivityForms(browser: Browser) {
+  const api = apiFor(browser);
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 10);
+  const name = 'E2E forms ' + suffix;
+  const catalog = await api<{ definitionKey: string; workspaceJson: string }[]>(
+    'workflow/workspace/catalog',
+  );
+  const demo = catalog.find((row) => row.definitionKey === 'DEMO-MAIN-STANDARD-VISUAL');
+  expect(demo).toBeDefined();
+  const mainSettings = JSON.parse(demo!.workspaceJson) as Record<string, unknown>;
+  const group = await api<{ id: string }>(
+    'workflow/assignment-groups',
+    'POST',
+    { code: 'E2E' + suffix, name, assignmentStrategy: 'RoundRobin' },
+    201,
+  );
+  await addCurrentReviewer(api, group.id);
   const forms: { id: string; nameEn: string }[] = [];
   for (let i = 1; i <= 3; i++) {
     const form = (

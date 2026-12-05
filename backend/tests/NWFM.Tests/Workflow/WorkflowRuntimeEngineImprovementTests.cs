@@ -1,12 +1,12 @@
 namespace NWFM.Tests.Modules.Workflow;
 
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Moq;
-using NWFM.Shared.Integration.Workflow;
 using global::Workflow.Domain.Entities;
 using global::Workflow.Domain.Enums;
 using global::Workflow.Infrastructure.Persistence.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Moq;
+using NWFM.Shared.Integration.Workflow;
 
 public sealed partial class WorkflowRuntimeEnginePathTests
 {
@@ -161,10 +161,11 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         (await _db.WorkflowTimers.SingleAsync()).DueAt.Should().Be(new DateTime(2026, 9, 19, 12, 30, 0, DateTimeKind.Utc));
     }
 
-    private (WorkflowBinding Binding, Guid Version) SeedSingleActivity(ActivityType type, string configuration, DateTime now, string? action = null)
+    private (WorkflowBinding Binding, Guid Version) SeedSingleActivity(ActivityType type, string configuration, DateTime now, string? action = null, Action<WorkflowVersion>? configure = null)
     {
         var definition = WorkflowDefinition.Create(_orgId, "improvement", "Improvement regression", now);
         var version = WorkflowVersion.CreateDraft(definition.Id, 1, Guid.NewGuid(), now);
+        configure?.Invoke(version);
         version.Publish(Guid.NewGuid(), now);
         var start = ActivityDefinition.Create(version.Id, "start", ActivityType.Start, "Start", now);
         var activity = ActivityDefinition.Create(version.Id, "activity", type, "Activity", now, actionKey: action, configurationJson: configuration);

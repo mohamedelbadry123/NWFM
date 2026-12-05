@@ -10,7 +10,25 @@ import { OrgLocation, OrgScopeLevel } from '@shared/components/org-scope/org-sco
  * A workflow's versioned settings. A main workflow is placed in the shared org hierarchy
  * (cluster → CBU → branch | operation area); a child takes its parent's place when it starts.
  */
+export interface ChildOutlineNode {
+  key: string;
+  name: string;
+  nameAr?: string;
+  type: string;
+  next: string[];
+  events: string[];
+}
+
+export interface ChildOutline {
+  taskTypeId: string;
+  nodes: ChildOutlineNode[];
+}
+
 export interface WorkspaceSettings {
+  businessStatusRules?: import('../designer/business-status-rules').BusinessStatusRules;
+  activityStatusCode?: string;
+  moreInfo?: import('../more-info/more-info.models').MoreInfoLayout;
+  taskTypeMoreInfo?: Record<string, import('../more-info/more-info.models').MoreInfoLayout>;
   schemaVersion?: number;
   organizationScopes?: WorkflowOrganizationScope[];
   /** Optional authored grouping of {@link organizationScopes}; absent on older saves. */
@@ -194,7 +212,13 @@ export interface WorkspaceTask {
   completionBlocked?: boolean;
   disabledReason?: string;
 }
+export interface WorkspaceBusinessStatus {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+}
 export interface WorkspaceActivity {
+  businessStatus?: WorkspaceBusinessStatus | null;
   id: string;
   nodeKey: string;
   name: string;
@@ -211,6 +235,7 @@ export interface WorkspaceActivity {
   tasks: WorkspaceTask[];
 }
 export interface WorkspaceExecution {
+  businessStatus?: WorkspaceBusinessStatus | null;
   id: string;
   parentInstanceId?: string;
   parentActivityInstanceId?: string;
@@ -268,8 +293,17 @@ export class WorkflowWorkspaceService {
   catalog() {
     return this.http.get<WorkspaceWorkflow[]>(`${this.base}/catalog`);
   }
-  openChild(parentVersionId: string, nodeKey: string) {
-    return this.http.post<WorkspaceWorkflow>(`${this.base}/children`, { parentVersionId, nodeKey });
+  openChild(parentVersionId: string, nodeKey: string, expectedRevision?: string) {
+    return this.http.post<WorkspaceWorkflow>(`${this.base}/children`, {
+      parentVersionId,
+      nodeKey,
+      expectedRevision,
+    });
+  }
+  childOutlines(parentVersionId: string) {
+    return this.http.get<Record<string, ChildOutline>>(
+      `${this.base}/versions/${parentVersionId}/child-outlines`,
+    );
   }
   children(selectedVersionId?: string) {
     return this.http.get<WorkspaceWorkflow[]>(`${this.base}/children`, {

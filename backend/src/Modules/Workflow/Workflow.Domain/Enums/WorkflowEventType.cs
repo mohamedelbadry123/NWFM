@@ -39,4 +39,7 @@ public enum WorkflowEventType
     IntegrationFailed = 34,
     SlaBreached = 35,
     FormSubmitted = 36,
+    BusinessStatusChanged = 37,
+    BranchStatusProposed = 38,
+    JoinStatusResolved = 39,
 }

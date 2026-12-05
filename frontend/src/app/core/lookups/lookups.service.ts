@@ -3,7 +3,17 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { EMPTY, expand, map, Observable, reduce } from 'rxjs';
 import { ApiResult, PaginatedResult } from '../api/api-result';
 
-export type LookupType = 'Department' | 'Cluster' | 'Cbu' | 'Branch' | 'OperationArea' | 'FieldActivityType' | 'ActivitySource';
+export type LookupType =
+  | 'Department'
+  | 'Cluster'
+  | 'Cbu'
+  | 'Branch'
+  | 'OperationArea'
+  | 'FieldActivityType'
+  | 'ActivitySource'
+  | 'ActivityStatus'
+  | 'TaskTypeStatus'
+  | 'StepStatus';
 
 export type ActivitySourceKind = 'Internal' | 'External';
 
@@ -36,6 +46,9 @@ const PATHS: Record<LookupType, string> = {
   Department: 'departments',
   FieldActivityType: 'field-activity-types',
   ActivitySource: 'activity-sources',
+  ActivityStatus: 'activity-statuses',
+  TaskTypeStatus: 'task-type-statuses',
+  StepStatus: 'step-statuses',
   Cluster: 'clusters',
   Cbu: 'cbus',
   Branch: 'branches',
@@ -54,28 +67,38 @@ export class LookupsService {
     searchTerm?: string,
     options?: { parentCode?: string; isActive?: boolean },
   ): Observable<ApiResult<PaginatedResult<LookupItem>>> {
-    let params = new HttpParams()
-      .set('pageNumber', pageNumber)
-      .set('pageSize', pageSize);
+    let params = new HttpParams().set('pageNumber', pageNumber).set('pageSize', pageSize);
     if (searchTerm) params = params.set('searchTerm', searchTerm);
     if (options?.parentCode) params = params.set('parentCode', options.parentCode);
     if (options?.isActive === true || options?.isActive === false) {
       params = params.set('isActive', options.isActive);
     }
-    return this.http.get<ApiResult<PaginatedResult<LookupItem>>>(`${this.baseUrl}/${PATHS[type]}`, { params });
+    return this.http.get<ApiResult<PaginatedResult<LookupItem>>>(`${this.baseUrl}/${PATHS[type]}`, {
+      params,
+    });
   }
 
-  listAll(type: LookupType, options?: { parentCode?: string; isActive?: boolean }): Observable<LookupItem[]> {
+  listAll(
+    type: LookupType,
+    options?: { parentCode?: string; isActive?: boolean },
+  ): Observable<LookupItem[]> {
     const pageSize = 500;
-    const page = (number: number) => this.list(type, number, pageSize, undefined, options)
-      .pipe(map(result => ({ number, value: result.value })));
+    const page = (number: number) =>
+      this.list(type, number, pageSize, undefined, options).pipe(
+        map((result) => ({ number, value: result.value })),
+      );
     return page(1).pipe(
-      expand(({ number, value }) => value?.items.length && number * pageSize < value.totalCount ? page(number + 1) : EMPTY),
+      expand(({ number, value }) =>
+        value?.items.length && number * pageSize < value.totalCount ? page(number + 1) : EMPTY,
+      ),
       reduce((items, { value }) => [...items, ...(value?.items ?? [])], [] as LookupItem[]),
     );
   }
 
-  create(type: LookupType, body: { code: string } & LookupWrite): Observable<ApiResult<LookupItem>> {
+  create(
+    type: LookupType,
+    body: { code: string } & LookupWrite,
+  ): Observable<ApiResult<LookupItem>> {
     return this.http.post<ApiResult<LookupItem>>(`${this.baseUrl}/${PATHS[type]}`, body);
   }
 
@@ -84,6 +107,8 @@ export class LookupsService {
   }
 
   setStatus(type: LookupType, id: string, isActive: boolean): Observable<ApiResult<LookupItem>> {
-    return this.http.put<ApiResult<LookupItem>>(`${this.baseUrl}/${PATHS[type]}/${id}/status`, { isActive });
+    return this.http.put<ApiResult<LookupItem>>(`${this.baseUrl}/${PATHS[type]}/${id}/status`, {
+      isActive,
+    });
   }
 }

@@ -16,6 +16,7 @@ public sealed class SaveWorkflowDraftXmlCommandHandler
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkflowVersionRepository _versionRepo;
     private readonly IWorkflowXmlCompiler _compiler;
+    private readonly Mapping.IDesignerMappingCatalog? _catalog;
     private readonly IWorkflowDraftLock? _draftLock;
     private readonly Microsoft.Extensions.Options.IOptions<Settings.WorkflowSettings>? _settings;
 
@@ -23,13 +24,14 @@ public sealed class SaveWorkflowDraftXmlCommandHandler
         IWorkflowFeatureGate gate,
         IWorkflowVersionRepository versionRepo,
         IWorkflowXmlCompiler compiler,
-        Microsoft.Extensions.Options.IOptions<Settings.WorkflowSettings>? settings = null, IWorkflowDraftLock? draftLock = null)
+        Microsoft.Extensions.Options.IOptions<Settings.WorkflowSettings>? settings = null, IWorkflowDraftLock? draftLock = null, Mapping.IDesignerMappingCatalog? catalog = null)
     {
         _gate = gate;
         _versionRepo = versionRepo;
         _compiler = compiler;
         _settings = settings;
         _draftLock = draftLock;
+        _catalog = catalog;
     }
 
     public Task<Result<WorkflowVersionDto>> Handle(SaveWorkflowDraftXmlCommand request, CancellationToken cancellationToken) =>
@@ -61,6 +63,8 @@ public sealed class SaveWorkflowDraftXmlCommandHandler
             return Result.Failure<WorkflowVersionDto>(compileResult.Error);
 
         var doc = compileResult.Value!;
+        if (Workspace.WorkflowActivityIdentity.ChangeError(version.WorkspaceJson, doc.WorkspaceJson) is { } activityError)
+            return Result.Failure<WorkflowVersionDto>(activityError);
         if (ScopeRowProblem(doc.WorkspaceJson) is { } scopeRowProblem)
             return Result.Failure<WorkflowVersionDto>(new Error(WorkflowScopeRows.InvalidCode, scopeRowProblem));
         if (Routing.RoutingDefinition.Enabled(doc.WorkspaceJson))
@@ -74,6 +78,8 @@ public sealed class SaveWorkflowDraftXmlCommandHandler
         }
         else if (Routing.RoutingDefinition.Enabled(version.WorkspaceJson))
             return Result.Failure<WorkflowVersionDto>(new Error("Routing.Downgrade", "A version 4 draft cannot silently revert to legacy routing."));
+        if (await Workspace.MoreInfoDraftValidation.CheckAsync(version, doc, _catalog, _versionRepo, cancellationToken) is { } layoutProblem)
+            return Result.Failure<WorkflowVersionDto>(new Error("Workflow.MoreInfo.Invalid", layoutProblem));
         var now = DateTime.UtcNow;
 
         version.UpdateXml(normalizedXml, canonicalHash, now);

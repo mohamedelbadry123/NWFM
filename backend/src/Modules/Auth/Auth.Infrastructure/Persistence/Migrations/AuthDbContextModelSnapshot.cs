@@ -336,6 +336,53 @@ namespace Auth.Infrastructure.Persistence.Migrations
                     b.ToTable("LKP_OPERATION_AREA", "Auth");
                 });
 
+            modelBuilder.Entity("Auth.Domain.Entities.Lookups.WorkflowStatusLookup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "Category", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("IX_LKP_WORKFLOW_STATUS_Organization_Category_Code");
+
+                    b.ToTable("LKP_WORKFLOW_STATUS", "Auth");
+                });
+
             modelBuilder.Entity("Auth.Domain.Entities.OrgScope", b =>
                 {
                     b.Property<Guid>("Id")

@@ -1,3 +1,6 @@
+import { AuthStore } from '@core/auth/auth.store';
+import { ADMINISTRATOR_ROLE, PERMISSIONS } from '@core/auth/permissions';
+import { WorkflowMoreInfoSnapshotComponent } from '../more-info/workflow-more-info-snapshot.component';
 import { WorkflowFormProgressComponent } from '../workspace/workflow-form-progress.component';
 import { WorkflowSelectedFormComponent } from '../workspace/workflow-selected-form.component';
 import {
@@ -48,7 +51,7 @@ import { WorkflowMappingService } from '../mapping/workflow-mapping.service';
 import type { MappingInvocationDto } from '../mapping/mapping.models';
 import { StepMappingMemory, preparingReason } from '../mapping/workflow-step-mapping';
 
-type TaskDetailTab = 'action' | 'details' | 'steps';
+type TaskDetailTab = 'action' | 'details' | 'steps' | 'moreInfo';
 
 @Component({
   selector: 'app-workflow-task-detail',
@@ -56,6 +59,7 @@ type TaskDetailTab = 'action' | 'details' | 'steps';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     WorkflowFormProgressComponent,
+    WorkflowMoreInfoSnapshotComponent,
     WorkflowSelectedFormComponent,
     DatePipe,
     ReactiveFormsModule,
@@ -71,6 +75,12 @@ type TaskDetailTab = 'action' | 'details' | 'steps';
   templateUrl: './workflow-task-detail.component.html',
 })
 export class WorkflowTaskDetailComponent implements OnInit {
+  private readonly auth = inject(AuthStore);
+  protected readonly canViewMoreInfo = computed(
+    () =>
+      this.auth.roles().includes(ADMINISTRATOR_ROLE) ||
+      this.auth.hasAnyPermission(PERMISSIONS.viewInstances),
+  );
   private readonly workItemsService = inject(WorkflowWorkItemsService);
   private readonly runtimeService = inject(WorkflowRuntimeService);
   private readonly groupsService = inject(WorkflowAssignmentGroupsService);

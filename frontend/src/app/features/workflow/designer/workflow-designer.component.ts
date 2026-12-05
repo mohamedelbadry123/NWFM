@@ -1,3 +1,12 @@
+import { WorkflowJoinStatusComponent } from './workflow-join-status.component';
+import {
+  updateStatusRule,
+  type TransitionStatusEffect,
+  type JoinStatusDecision,
+} from './business-status-rules';
+import { WorkflowStatusSelectComponent } from './workflow-status-select.component';
+import { WorkflowMoreInfoEditorComponent } from '../more-info/workflow-more-info-editor.component';
+import type { MoreInfoLayout } from '../more-info/more-info.models';
 import { WorkflowPropertySectionComponent } from './workflow-property-section.component';
 import { workflowElementLabel, workflowIssueLabel } from './workflow-element-presentation';
 import { WorkflowDesignDiagnostics } from './workflow-design-diagnostics';
@@ -84,9 +93,12 @@ import { WorkflowIntegrationEditorComponent } from '../integrations/workflow-int
 import { WorkflowBusinessActivityComponent } from '../workspace/workflow-business-activity.component';
 import { WorkflowLocationComponent } from '../workspace/workflow-location.component';
 import {
+  ChildOutline,
   WorkspaceSettings,
   ReferenceItem,
   normalizeWorkspaceSettings,
+  hasRequiredClassification,
+  hasRequiredLocation,
   WorkflowWorkspaceService,
   WorkspaceWorkflow,
 } from '../workspace/workflow-workspace.service';
@@ -98,6 +110,8 @@ import {
   of,
   debounceTime,
   defer,
+  EMPTY,
+  finalize,
   firstValueFrom,
   Observable,
   Subject,
@@ -257,6 +271,11 @@ export interface CanvasState {
   edges: CanvasEdge[];
   variables: CanvasVariable[];
 }
+
+type DesignerHistory = CanvasState & {
+  statusRules?: WorkspaceSettings['businessStatusRules'];
+  taskLayouts?: WorkspaceSettings['taskTypeMoreInfo'];
+};
 
 // ── Node dimensions ──────────────────────────────────────────────────────────
 const NODE_W = 210;
@@ -418,6 +437,8 @@ export interface ChildEditorContext {
   changed: (versionId: string) => void;
   close: () => void;
   save?: () => Promise<void>;
+  moreInfoRequested?: boolean;
+  showMoreInfo?: () => void;
   parentName?: string;
   /**
    * The Department and Field Activity Type of the Task Type Step this child belongs to (or of its main workflow).
@@ -443,6 +464,7 @@ export interface ChildEditorContext {
  */
 interface ChildEditorWindow {
   nodeId: string;
+  trigger?: HTMLElement;
   taskTypeId: string | undefined;
   name: string;
   minimized: boolean;
@@ -474,6 +496,9 @@ interface ChildEditorWindow {
     WorkflowFormActionsComponent,
     WorkflowRoutingEditorComponent,
     WorkflowPropertySectionComponent,
+    WorkflowMoreInfoEditorComponent,
+    WorkflowStatusSelectComponent,
+    WorkflowJoinStatusComponent,
     WorkflowRoutingSimulationComponent,
     WorkflowRoutingOutputsComponent,
     WorkflowChildPreviewComponent,
@@ -492,7 +517,7 @@ interface ChildEditorWindow {
     WorkflowLocationComponent,
   ],
   templateUrl: './workflow-designer.component.html',
-  styleUrls: ['./workflow-designer.component.css'],
+  styleUrls: ['./workflow-designer.component.css', './workflow-authoring.css'],
 })
 export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   @Input() editorContext?: ChildEditorContext;
@@ -762,7 +787,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     this.connectRoutingNodes(pending.sourceId, pending.targetId, conditional);
   }
   private serverRevision = '';
-  private saveFailureReported = false;
+  protected readonly saveFailure = signal('');
   protected async openRoutingSimulation(): Promise<void> {
     await this.refreshRoutingContext();
     if (this.routingProblem()) return;
@@ -1018,40 +1043,77 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   protected readonly childDesigner = WorkflowDesignerComponent;
   protected readonly activeChild = signal<string | null>(null);
 
-  protected openChildEditor(): void {
+  protected openChildEditor(moreInfo = false): void {
     const node = this.selectedNode();
     if (!node || node.type !== 'MainActivity' || this.childBusy()) return;
+    const openedFrom = this.authoringStep();
+    const parentVersionId = this.versionId();
     const taskTypeId = this.parseConfig(node.configurationJson || '{}')['taskTypeId'] as
       string | undefined;
     const existing = this.childWindows().find((w) => w.nodeId === node.id);
     if (existing) {
-      if (existing.taskTypeId === taskTypeId) this.restoreChild(node.id);
-      else
+      if (existing.taskTypeId === taskTypeId) {
+        if (moreInfo && existing.inputs.editorContext) {
+          const { definitionId, versionId } = existing.inputs.editorContext;
+          this.openTaskTypeMoreInfo(node, definitionId, versionId);
+        } else {
+          const trigger = this.guided() ? this.guideReturnFocus : undefined;
+          this.childWindows.update((windows) =>
+            windows.map((w) => (w.nodeId === node.id ? { ...w, trigger, name: node.name } : w)),
+          );
+          this.restoreChild(node.id);
+        }
+      } else
         void this.closeChild(node.id).then(() => {
-          if (!this.childWindows().some((w) => w.nodeId === node.id)) this.openChildEditor();
+          if (
+            this.versionId() === parentVersionId &&
+            this.selectedNodeId() === node.id &&
+            this.authoringStep() === openedFrom &&
+            !this.childWindows().some((w) => w.nodeId === node.id)
+          )
+            this.openChildEditor(moreInfo);
         });
       return;
     }
     this.childBusy.set(true);
     let parentSaved = false;
-    this.saveToBackend()
+    const pendingSave = this.saveStatus() === 'saved' ? of(null) : this.saveToBackend();
+    pendingSave
       .pipe(
         switchMap(() => {
           parentSaved = true;
-          return this.workspaceApi.openChild(this.versionId(), node.nodeKey);
+          if (this.versionId() !== parentVersionId) return EMPTY;
+          return this.workspaceApi.openChild(
+            parentVersionId,
+            node.nodeKey,
+            this.serverRevision || undefined,
+          );
         }),
         takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.childBusy.set(false)),
       )
       .subscribe({
         next: (child) => {
-          this.childBusy.set(false);
+          if (this.versionId() !== parentVersionId) return;
           this.linkChild(node.id, child, child.versionId, taskTypeId);
+          const selected = this.selectedNode();
+          if (
+            this.authoringStep() !== openedFrom ||
+            selected?.id !== node.id ||
+            this.parseConfig(selected.configurationJson || '{}')['taskTypeId'] !== taskTypeId
+          )
+            return;
+          if (moreInfo) {
+            this.openTaskTypeMoreInfo(selected, child.id, child.versionId);
+            return;
+          }
           this.childWindows.update((windows) => [
             ...windows,
             {
               nodeId: node.id,
               taskTypeId,
-              name: node.name,
+              name: selected.name,
+              trigger: this.guided() ? this.guideReturnFocus : undefined,
               minimized: false,
               maximized: false,
               inputs: {
@@ -1060,7 +1122,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
                   versionId: child.versionId,
                   parentName: this.definitionName(),
                   classification: this.stepClassification(
-                    this.parseConfig(node.configurationJson || '{}'),
+                    this.parseConfig(selected.configurationJson || '{}'),
                   ),
                   changed: (versionId) => this.linkChild(node.id, child, versionId, taskTypeId),
                   close: () => void this.closeChild(node.id),
@@ -1073,9 +1135,8 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
           this.activeChild.set(node.id);
         },
         error: (error: unknown) => {
-          this.childBusy.set(false);
           // The save path already reports its actionable error and retains local edits.
-          if (!parentSaved) return;
+          if (!parentSaved || this.versionId() !== parentVersionId) return;
           this.toast.error(
             workflowApiErrorMessage(error, this.translate, 'workflow.designer.child_open_failed'),
           );
@@ -1091,7 +1152,14 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   ): void {
     if (this.isReadonly()) return;
     const owner = this.nodes().find((node) => node.id === nodeId);
-    if (!owner || this.parseConfig(owner.configurationJson || '{}')['taskTypeId'] !== taskTypeId)
+    if (!owner) return;
+    const config = this.parseConfig(owner.configurationJson || '{}');
+    if (config['taskTypeId'] !== taskTypeId) return;
+    if (
+      config['definitionKey'] === child.definitionKey &&
+      config['versionId'] === versionId &&
+      config['waitForCompletion'] === true
+    )
       return;
     this.nodes.update((nodes) =>
       nodes.map((node) =>
@@ -1099,7 +1167,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
           ? {
               ...node,
               configurationJson: JSON.stringify({
-                ...this.parseConfig(node.configurationJson || '{}'),
+                ...config,
                 definitionKey: child.definitionKey,
                 versionId,
                 waitForCompletion: true,
@@ -1172,6 +1240,13 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       if (this.activeChild() === nodeId) this.activeChild.set(null);
       // The modal underneath becomes interactive again only after this render, so focus is returned to it explicitly.
       if (this.inspectorVisible()) this.focusPropertiesTitle();
+      else if (this.guided()) {
+        if (this.authoringStep() === 'steps') this.loadChildOutlines();
+        const trigger = child?.trigger;
+        afterNextRender(() => trigger?.isConnected && trigger.focus(), {
+          injector: this.childFocusInjector,
+        });
+      }
     } catch {
       /* Keep the editor open when its save fails. */
     }
@@ -1416,12 +1491,344 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
 
   // ── Canvas state
   protected readonly workspace = signal<WorkspaceSettings | undefined>(undefined);
+  protected readonly taskTypeMoreInfoEditor = signal<{
+    nodeKey: string;
+    name: string;
+    definitionId: string;
+    versionId: string;
+  } | null>(null);
+  protected readonly taskTypeMoreInfoOwner = () => this.taskTypeMoreInfoEditor()!;
+  protected readonly taskTypeMoreInfoRoot = () => ({
+    definitionId: this.definitionId(),
+    versionId: this.versionId(),
+  });
+  protected updateTaskTypeMoreInfo(nodeKey: string, layout: MoreInfoLayout) {
+    const settings = this.workspace();
+    if (settings?.kind === 'Main')
+      this.updateWorkspace({
+        ...settings,
+        taskTypeMoreInfo: { ...settings.taskTypeMoreInfo, [nodeKey]: layout },
+      });
+  }
+  private openTaskTypeMoreInfo(node: CanvasNode, definitionId: string, versionId: string): void {
+    this.closeProperties();
+    if (this.guided()) {
+      this.authoringStep.set('more-info');
+      this.lastGuidedStep.set('more-info');
+    }
+    this.taskTypeMoreInfoEditor.set({
+      nodeKey: node.nodeKey,
+      name: node.name,
+      definitionId,
+      versionId,
+    });
+    this.focusGuideHeading('#task-type-more-info-title');
+  }
+  protected closeTaskTypeMoreInfo(): void {
+    this.taskTypeMoreInfoEditor.set(null);
+    if (this.guided()) this.focusGuideHeading();
+  }
+  protected async finishTaskTypeMoreInfo() {
+    const editor = this.taskTypeMoreInfoEditor();
+    try {
+      await this.ensureSaved();
+      if (this.taskTypeMoreInfoEditor() === editor) this.closeTaskTypeMoreInfo();
+    } catch {
+      // The draft save reports the API error and keeps the editor open.
+    }
+  }
+  private removeDeletedTaskTypeLayouts(keys: string[]) {
+    const settings = this.workspace();
+    if (!settings?.taskTypeMoreInfo) return;
+    const remaining = Object.entries(settings.taskTypeMoreInfo).filter(
+      ([key]) => !keys.includes(key),
+    );
+    this.workspace.set({ ...settings, taskTypeMoreInfo: Object.fromEntries(remaining) });
+    const open = this.taskTypeMoreInfoEditor();
+    if (open && keys.includes(open.nodeKey)) this.taskTypeMoreInfoEditor.set(null);
+  }
+  protected readonly moreInfoOpen = signal(false);
+  protected readonly moreInfoRoot = () => {
+    const savedRoot = this.workspace()?.moreInfo?.treeRoot;
+    return !this.editorContext?.treeRoot && savedRoot
+      ? { definitionId: savedRoot.workflowDefinitionId, versionId: savedRoot.workflowVersionId }
+      : this.treeRoot();
+  };
+  protected readonly moreInfoOwner = () => ({
+    definitionId: this.definitionId(),
+    versionId: this.versionId(),
+  });
+  protected readonly saveMoreInfoDraft = () => this.ensureSaved();
+  protected updateMoreInfo(moreInfo: MoreInfoLayout) {
+    const settings = this.workspace();
+    if (settings?.kind === 'Child') this.updateWorkspace({ ...settings, moreInfo });
+  }
   protected readonly settingsOpen = signal(false);
   /** An organization scope entry that was started in setup but not yet added or cancelled. */
   protected readonly scopePending = signal(false);
+  protected readonly authoringSteps = ['setup', 'tasks', 'steps', 'more-info', 'review'] as const;
+  protected readonly authoringStep = signal<'graph' | (typeof this.authoringSteps)[number]>(
+    'graph',
+  );
+  protected readonly lastGuidedStep = signal<(typeof this.authoringSteps)[number]>('setup');
+  protected readonly canGuide = computed(
+    () => this.hierarchical() && this.workspace()?.kind === 'Main' && !this.editorContext,
+  );
+  protected readonly guided = computed(() => this.canGuide() && this.authoringStep() !== 'graph');
+  private readonly linearAuthoringPath = computed(() => {
+    const nodes = this.nodes();
+    if (nodes.some((node) => !['Start', 'MainActivity', 'End'].includes(node.type))) return null;
+    const starts = nodes.filter((node) => node.type === 'Start');
+    const ends = nodes.filter((node) => node.type === 'End');
+    if (starts.length !== 1 || ends.length !== 1) return null;
+    const edges = this.edges();
+    if (
+      edges.some(
+        (edge) => edge.conditionExpression || edge.outcomeKey || edge.automaticConditionSource,
+      )
+    )
+      return null;
+    const bySource = new Map(edges.map((edge) => [edge.fromNodeId, edge]));
+    const end = ends[0].id;
+    if (bySource.size !== edges.length || bySource.has(end)) return null;
+    const known = new Set(nodes.map((node) => node.id));
+    const ordered = [starts[0].id];
+    const visited = new Set(ordered);
+    for (let edge = bySource.get(ordered[0]); edge; edge = bySource.get(edge.toNodeId)) {
+      if (visited.has(edge.toNodeId) || !known.has(edge.toNodeId)) return null;
+      ordered.push(edge.toNodeId);
+      visited.add(edge.toNodeId);
+    }
+    if (ordered.length - 1 !== edges.length) return null;
+    return [
+      ...ordered.filter((id) => id !== end),
+      ...nodes
+        .filter((node) => node.type === 'MainActivity' && !visited.has(node.id))
+        .map((node) => node.id),
+      end,
+    ];
+  });
+  protected readonly taskTypesInDraft = computed(() => {
+    const nodes = this.nodes().filter((node) => node.type === 'MainActivity');
+    const order = this.linearAuthoringPath();
+    if (!order) return nodes;
+    return [...nodes].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  });
+  protected readonly canConnectStages = computed(() => {
+    const path = this.linearAuthoringPath();
+    return !this.isReadonly() && !!path && path.length > 2 && this.edges().length < path.length - 1;
+  });
+
+  protected connectAuthoringStages(): void {
+    const path = this.linearAuthoringPath();
+    if (!path || !this.canConnectStages()) return;
+    const current = new Map(this.edges().map((edge) => [edge.fromNodeId, edge]));
+    this.pushUndo();
+    this.edges.set(
+      path.slice(1).map((to, index) => {
+        const from = path[index];
+        const edge = current.get(from);
+        return edge
+          ? { ...edge, toNodeId: to }
+          : {
+              id: crypto.randomUUID(),
+              fromNodeId: from,
+              toNodeId: to,
+              transitionKey: `route_${crypto.randomUUID()}`,
+              labelEn: index ? 'Always' : '',
+              labelAr: '',
+              descriptionEn: '',
+              outcomeKey: '',
+              conditionExpression: '',
+              isDefault: true,
+              priority: 0,
+            };
+      }),
+    );
+    this.markUnsaved();
+    if (this.routingV4()) void this.refreshRoutingContext();
+  }
+  protected readonly setupReady = computed(() => {
+    const settings = this.workspace();
+    return (
+      !!settings &&
+      hasRequiredClassification(settings) &&
+      hasRequiredLocation(settings) &&
+      !this.scopePending()
+    );
+  });
+  protected readonly activityLocked = signal(false);
+  protected readonly outlines = signal<Record<string, ChildOutline>>({});
+  protected readonly outlineState = signal<'loading' | 'ready' | 'error'>('loading');
+  private outlineRequest = 0;
+  private readonly guideTypes = signal<ReferenceItem[]>([]);
+  protected taskTypeLabel(node: CanvasNode) {
+    const id = this.parseConfig(node.configurationJson || '{}')['taskTypeId'];
+    const item = this.guideTypes().find((type) => type.id === id);
+    return item ? this.guideText(item.nameEn, item.nameAr || item.nameEn) : '';
+  }
+  protected outlineFor(node: CanvasNode) {
+    const child = this.outlines()[node.nodeKey];
+    return child?.taskTypeId === this.parseConfig(node.configurationJson || '{}')['taskTypeId']
+      ? child
+      : undefined;
+  }
+  protected nextStepNames(outline: ChildOutline, keys: string[]): string {
+    return keys
+      .map((key) => {
+        const node = outline.nodes.find((item) => item.key === key);
+        return node ? this.guideText(node.name, node.nameAr || node.name) : key;
+      })
+      .join(this.guideText(', ', '، '));
+  }
+  protected loadChildOutlines(): void {
+    const version = this.versionId();
+    const request = ++this.outlineRequest;
+    this.outlineState.set('loading');
+    this.workspaceApi
+      .childOutlines(version)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (outlines) => {
+          if (this.versionId() !== version || request !== this.outlineRequest) return;
+          this.outlines.set(outlines);
+          this.outlineState.set('ready');
+        },
+        error: () => {
+          if (this.versionId() === version && request === this.outlineRequest)
+            this.outlineState.set('error');
+        },
+      });
+  }
+  private guideReturnFocus?: HTMLElement;
+
+  protected guideText(en: string, ar: string): string {
+    return this.locale.isRtl() ? ar : en;
+  }
+
+  protected authoringLabel(step: (typeof this.authoringSteps)[number]): string {
+    const labels = {
+      setup: this.guideText('Workflow setup', 'إعداد سير العمل'),
+      tasks: this.guideText('Task Types', 'أنواع المهام'),
+      steps: this.guideText('Steps and events', 'الخطوات والأحداث'),
+      'more-info': this.guideText('More Info', 'معلومات إضافية'),
+      review: this.guideText('Review & publish', 'المراجعة والنشر'),
+    };
+    return labels[step];
+  }
+
+  protected goToAuthoring(step: 'graph' | (typeof this.authoringSteps)[number]): void {
+    if (step === 'setup') this.settingsOpen.set(true);
+    if (step === 'steps') this.loadChildOutlines();
+    if ((step === 'tasks' || step === 'steps') && !this.guideTypes().length)
+      this.workspaceApi
+        .references('task-types')
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (types) => this.guideTypes.set(types),
+          error: () => undefined,
+        });
+    if (step !== 'more-info') this.taskTypeMoreInfoEditor.set(null);
+    this.authoringStep.set(step);
+    if (step === 'graph') this.switchTab('designer');
+    else {
+      this.lastGuidedStep.set(step);
+      this.focusGuideHeading();
+    }
+  }
+
+  protected authoringStatus(step: (typeof this.authoringSteps)[number]): string {
+    switch (step) {
+      case 'setup':
+        return this.setupReady()
+          ? this.guideText('Set up', 'تم الإعداد')
+          : this.guideText('Needs setup', 'يحتاج إعدادًا');
+      case 'tasks':
+        return this.guideText(
+          `${this.taskTypesInDraft().length} task types`,
+          `${this.taskTypesInDraft().length} أنواع مهام`,
+        );
+      case 'steps':
+        return this.guideText('Child workflows', 'مسارات العمل الفرعية');
+      case 'more-info':
+        return this.taskTypesInDraft().some((node) => this.moreInfoIncomplete(node))
+          ? this.guideText('Needs setup', 'يحتاج إعدادًا')
+          : this.taskTypesInDraft().some((node) => this.taskConfigurationCount(node) > 0)
+            ? this.guideText('Sections added', 'تمت إضافة أقسام')
+            : this.guideText('Optional', 'اختياري');
+      case 'review': {
+        const result = this.validationResult();
+        if (this.isReadonly()) return '';
+        if (this.validating() || this.checkState() === 'checking')
+          return this.guideText('Checking…', 'جارٍ التحقق…');
+        if (!result) return this.guideText('Check required', 'يلزم التحقق');
+        return result.isValid
+          ? this.guideText('Ready', 'جاهز')
+          : this.guideText(
+              `${result.errors?.length ?? 0} issues`,
+              `${result.errors?.length ?? 0} مشكلات`,
+            );
+      }
+    }
+  }
+
+  protected guideTask(
+    node: CanvasNode,
+    action: 'properties' | 'steps' | 'more-info',
+    event?: Event,
+  ): void {
+    this.guideReturnFocus =
+      event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+    this.selectedNodeId.set(node.id);
+    this.selectedNodeIds.set([node.id]);
+    this.selectedEdgeId.set(null);
+    this.patchPropsFromNode(node);
+    if (action === 'properties') {
+      this.inspectorTab.set('general');
+      this.openProperties();
+    } else this.openChildEditor(action === 'more-info');
+  }
+
+  protected hasSelectedTaskType(node: CanvasNode): boolean {
+    return !!this.parseConfig(node.configurationJson || '{}')['taskTypeId'];
+  }
+
+  protected taskConfigurationCount(node: CanvasNode): number {
+    return this.workspace()?.taskTypeMoreInfo?.[node.nodeKey]?.sections.length ?? 0;
+  }
+
+  protected moreInfoIncomplete(node: CanvasNode): boolean {
+    return !!this.workspace()?.taskTypeMoreInfo?.[node.nodeKey]?.sections.some(
+      (section) =>
+        !section.labelEn.trim() ||
+        !section.labelAr.trim() ||
+        !section.fields.length ||
+        section.fields.some((field) => !field.labelEn.trim() && !field.labelAr.trim()),
+    );
+  }
+
+  protected isSetupIssue(code?: string | null): boolean {
+    return (
+      !!code &&
+      (code.includes('SCOPE') || code.includes('LOCATION') || code === 'WORKSPACE_ACTIVITY')
+    );
+  }
+
+  protected checkAuthoring(): void {
+    if (this.blockedByScopeEntry()) return;
+    if (this.routingV4()) this.retryDesignCheck();
+    else this.validate();
+  }
+
+  private focusGuideHeading(selector = '[data-authoring-title]'): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.childFocusInjector,
+    });
+  }
   /** Explicit Save, Validate and Publish refuse while a scope entry is unfinished; autosave only ever sees completed entries. */
   private blockedByScopeEntry(): boolean {
     if (!this.scopePending() || this.isReadonly()) return false;
+    if (this.guided()) this.goToAuthoring('setup');
     this.settingsOpen.set(true);
     this.toast.error(
       this.locale.isRtl()
@@ -1828,6 +2235,23 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   );
 
   // ── Delete confirmation
+  private readonly deleteIds = signal<string[]>([]);
+  protected readonly deleteImpact = computed(() => {
+    const ids = new Set(this.deleteIds());
+    const nodes = this.nodes().filter((n) => ids.has(n.id));
+    const edges = this.edges().filter((e) => ids.has(e.fromNodeId) || ids.has(e.toNodeId));
+    const layouts = nodes.flatMap(
+      (n) => this.workspace()?.taskTypeMoreInfo?.[n.nodeKey]?.sections ?? [],
+    );
+    return {
+      nodes,
+      edges,
+      sections: layouts.length,
+      fields: layouts.reduce((count, s) => count + s.fields.length, 0),
+      taskTypes: nodes.filter((n) => n.type === 'MainActivity').length,
+      editorOpen: this.childWindows().some((w) => ids.has(w.nodeId)),
+    };
+  });
   protected readonly deleteTarget = signal<CanvasNode | null>(null);
 
   // ── Action catalog
@@ -1843,8 +2267,8 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   protected readonly slaPoliciesLoading = signal(false);
 
   // ── Undo/redo stacks
-  private undoStack: CanvasState[] = [];
-  private redoStack: CanvasState[] = [];
+  private undoStack: DesignerHistory[] = [];
+  private redoStack: DesignerHistory[] = [];
 
   // ── Clipboard
   protected readonly clipboard = signal<CanvasNode | null>(null);
@@ -1919,7 +2343,11 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   protected closeProperties(): void {
     if (!this.propertiesOpen()) return;
     this.propertiesOpen.set(false);
-    this.restoreCanvasFocus();
+    if (!this.guided()) this.restoreCanvasFocus();
+    else if (this.guideReturnFocus?.isConnected) {
+      const target = this.guideReturnFocus;
+      afterNextRender(() => target.focus(), { injector: this.childFocusInjector });
+    } else this.focusGuideHeading();
   }
   protected onPropertiesKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -2081,6 +2509,10 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   protected readonly GATEWAY_R = GATEWAY_R;
 
   ngOnInit(): void {
+    if (this.route.snapshot?.queryParamMap?.get('editor') === 'guided') {
+      this.authoringStep.set('setup');
+      this.settingsOpen.set(true);
+    }
     this.propsForm.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.applyProps());
@@ -2089,6 +2521,8 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       .subscribe(() => this.applyEdgeProps());
     if (this.editorContext) {
       // The toolbar Save of an ancestor calls this: it must reach the forms and child designers nested below too.
+      this.moreInfoOpen.set(!!this.editorContext.moreInfoRequested);
+      this.editorContext.showMoreInfo = () => this.moreInfoOpen.set(true);
       this.editorContext.save = () => this.saveEditors();
       this.editorContext.resolveLeave = () => this.resolveLeave();
       this.editorContext.hasDirtyForms = () => this.hasDirtyForms();
@@ -2102,6 +2536,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       this.checkCancelled.next();
       this.validationResult.set(null);
       this.saveStatus.set('saved');
+      this.saveFailure.set('');
       this.editRevision++;
       this.checkState.set('idle');
       this.undoStack = [];
@@ -2231,6 +2666,10 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
           } catch {
             this.workspace.set(undefined);
           }
+          this.activityLocked.set(
+            this.workspace()?.kind === 'Main' && !!this.workspace()?.fieldActivityTypeId,
+          );
+          if (this.authoringStep() === 'steps') this.loadChildOutlines();
           this.isLoading.set(false);
           this.initCanvasFromVersion(v);
           if (this.routingV4()) void this.refreshRoutingContext();
@@ -2780,9 +3219,11 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
         if (this.versionId() !== versionId) return result;
         this.serverRevision =
           (result as WorkflowVersionDto & { revision?: string }).revision || this.serverRevision;
+        if (state.workspace?.kind === 'Main' && state.workspace.fieldActivityTypeId)
+          this.activityLocked.set(true);
         if (revision === this.editRevision) {
           this.saveStatus.set('saved');
-          this.saveFailureReported = false;
+          this.saveFailure.set('');
           if (this.routingV4())
             this.routingApi
               .context(definitionId, versionId)
@@ -2799,12 +3240,16 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       }
       return result;
     } catch (error) {
-      if (this.versionId() === versionId) this.saveStatus.set('error');
-      if (!this.saveFailureReported)
-        this.toast.error(
-          workflowApiErrorMessage(error, this.translate, 'workflow.designer.save_failed'),
+      if (this.versionId() === versionId) {
+        const message = workflowApiErrorMessage(
+          error,
+          this.translate,
+          'workflow.designer.save_failed',
         );
-      this.saveFailureReported = true;
+        this.saveStatus.set('error');
+        if (message !== this.saveFailure()) this.toast.error(message);
+        this.saveFailure.set(message);
+      }
       throw new Error('save-failed', { cause: error });
     }
   }
@@ -4015,6 +4460,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     this.selectedNodeId.set(node.id);
     this.selectedNodeIds.set([node.id]);
     this.selectedEdgeId.set(null);
+    this.deleteIds.set([node.id]);
     this.deleteTarget.set(node);
   }
 
@@ -4023,18 +4469,42 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   }
 
   protected confirmDeleteNode(): void {
-    const node = this.deleteTarget();
-    if (!node) return;
-    this.pushUndo();
-    this.nodes.update((ns) => ns.filter((n) => n.id !== node.id));
-    this.edges.update((es) => es.filter((e) => e.fromNodeId !== node.id && e.toNodeId !== node.id));
-    if (this.selectedNodeId() === node.id) this.selectedNodeId.set(null);
-    this.selectedNodeIds.update((ids) => ids.filter((id) => id !== node.id));
+    if (!this.deleteTarget() || this.isReadonly() || this.deleteImpact().editorOpen) return;
+    this.removeNodes(this.deleteIds());
     this.deleteTarget.set(null);
+    if (this.guided()) this.focusGuideHeading();
+  }
+
+  private removeNodes(ids: string[]): void {
+    this.pushUndo();
+    const removedEdges = this.edges().filter(
+      (e) => ids.includes(e.fromNodeId) || ids.includes(e.toNodeId),
+    );
+    const keys = this.nodes()
+      .filter((n) => ids.includes(n.id) && n.type === 'MainActivity')
+      .map((n) => n.nodeKey);
+    const settings = this.workspace();
+    if (settings?.businessStatusRules) {
+      let rules = settings.businessStatusRules as WorkspaceSettings['businessStatusRules'];
+      for (const n of this.nodes().filter((n) => ids.includes(n.id)))
+        rules = updateStatusRule(rules, 'joins', n.nodeKey, undefined);
+      for (const edge of removedEdges)
+        rules = updateStatusRule(rules, 'transitions', edge.transitionKey, undefined);
+      this.workspace.set({ ...settings, businessStatusRules: rules });
+    }
+    this.nodes.update((ns) => ns.filter((n) => !ids.includes(n.id)));
+    for (const edge of removedEdges) this.removeEdgeRouting(edge);
+    this.edges.update((es) =>
+      es.filter((e) => !ids.includes(e.fromNodeId) && !ids.includes(e.toNodeId)),
+    );
+    this.removeDeletedTaskTypeLayouts(keys);
+    if (ids.includes(this.selectedNodeId() || '')) this.selectedNodeId.set(null);
+    this.selectedNodeIds.update((selected) => selected.filter((id) => !ids.includes(id)));
+    this.selectedEdgeId.set(null);
     this.markUnsaved();
   }
 
-  /** Immediate delete (keyboard shortcut) — no confirm dialog. */
+  /** Task Type removal always previews the impact, including keyboard and cut actions. */
   protected deleteSelectedNow(): void {
     if (this.isReadonly()) return;
     this.drawingEdge.set(null);
@@ -4057,14 +4527,8 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     if (!sel) return;
     const node = this.nodes().find((n) => n.id === sel);
     if (!node) return;
-    this.pushUndo();
-    this.nodes.update((ns) => ns.filter((n) => n.id !== node.id));
-    this.edges.update((es) => es.filter((e) => e.fromNodeId !== node.id && e.toNodeId !== node.id));
-    this.selectedNodeId.set(null);
-    this.selectedNodeIds.set([]);
-    this.selectedEdgeId.set(null);
-    this.deleteTarget.set(null);
-    this.markUnsaved();
+    if (node.type === 'MainActivity') this.requestDeleteNode(new MouseEvent('click'), node);
+    else this.removeNodes([node.id]);
   }
 
   // ── Edge deletion ─────────────────────────────────────────────────────────
@@ -4073,7 +4537,27 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     if (this.isReadonly()) return;
     this.pushUndo();
     const edge = this.edges().find((e) => e.id === edgeId);
-    if (this.routingV4() && edge)
+    if (edge) {
+      this.removeEdgeRouting(edge);
+      const settings = this.workspace();
+      if (settings?.businessStatusRules)
+        this.workspace.set({
+          ...settings,
+          businessStatusRules: updateStatusRule(
+            settings.businessStatusRules,
+            'transitions',
+            edge.transitionKey,
+            undefined,
+          ),
+        });
+    }
+    this.edges.update((es) => es.filter((e) => e.id !== edgeId));
+    if (this.selectedEdgeId() === edgeId) this.selectedEdgeId.set(null);
+    this.markUnsaved();
+  }
+
+  private removeEdgeRouting(edge: CanvasEdge): void {
+    if (this.routingV4())
       this.nodes.update((nodes) =>
         nodes.map((node) => {
           if (
@@ -4093,9 +4577,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
           return { ...node, configurationJson: JSON.stringify(config) };
         }),
       );
-    this.edges.update((es) => es.filter((e) => e.id !== edgeId));
-    if (this.selectedEdgeId() === edgeId) this.selectedEdgeId.set(null);
-    this.markUnsaved();
   }
 
   // ── Multi-select operations ───────────────────────────────────────────────
@@ -4117,14 +4598,13 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     if (this.isReadonly()) return;
     const ids = this.selectedNodeIds();
     if (ids.length === 0) return;
-    this.pushUndo();
-    this.nodes.update((ns) => ns.filter((n) => !ids.includes(n.id)));
-    this.edges.update((es) =>
-      es.filter((e) => !ids.includes(e.fromNodeId) && !ids.includes(e.toNodeId)),
-    );
-    this.selectedNodeIds.set([]);
-    this.selectedNodeId.set(null);
-    this.markUnsaved();
+    const task = this.nodes().find((n) => ids.includes(n.id) && n.type === 'MainActivity');
+    if (task) {
+      this.deleteIds.set([...ids]);
+      this.deleteTarget.set(task);
+      return;
+    }
+    this.removeNodes(ids);
   }
 
   // ── Alignment ─────────────────────────────────────────────────────────────
@@ -4439,7 +4919,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   onKeyDown(event: KeyboardEvent): void {
     if (event.target && !this.ownsElement(event.target)) return;
     // The SLA editor and form preview are modal: Escape, Delete or undo pressed inside them must not act on the canvas behind.
-    if (this.slaEditor() || this.formPreview() || this.activeChild()) return;
+    if (this.slaEditor() || this.formPreview() || this.activeChild() || this.deleteTarget()) return;
     const target = event.target as HTMLElement | null;
     const tag = target?.tagName ?? '';
     const inInput =
@@ -4454,7 +4934,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
 
     // Properties is modal: keep canvas shortcuts suspended, including from a focused button.
     // Escape is closed by the dialog itself (or onOrphanedEscape); typing in fields keeps its native behaviour.
-    if (this.inspectorVisible()) return;
+    if (this.inspectorVisible() || this.guided()) return;
 
     if (ctrl && event.key === '0') {
       event.preventDefault();
@@ -4571,6 +5051,8 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       nodes: structuredClone(this.nodes()),
       edges: structuredClone(this.edges()),
       variables: structuredClone(this.variables()),
+      statusRules: this.workspace()?.businessStatusRules,
+      taskLayouts: this.workspace()?.taskTypeMoreInfo,
     });
     this.redoStack = [];
     if (this.undoStack.length > 100) this.undoStack.shift();
@@ -4583,7 +5065,10 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       nodes: structuredClone(this.nodes()),
       edges: structuredClone(this.edges()),
       variables: structuredClone(this.variables()),
+      statusRules: this.workspace()?.businessStatusRules,
+      taskLayouts: this.workspace()?.taskTypeMoreInfo,
     });
+    this.restoreTaskLayouts(state);
     this.nodes.set(state.nodes);
     this.edges.set(state.edges);
     this.variables.set(state.variables ?? []);
@@ -4598,12 +5083,41 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       nodes: structuredClone(this.nodes()),
       edges: structuredClone(this.edges()),
       variables: structuredClone(this.variables()),
+      statusRules: this.workspace()?.businessStatusRules,
+      taskLayouts: this.workspace()?.taskTypeMoreInfo,
     });
+    this.restoreTaskLayouts(state);
     this.nodes.set(state.nodes);
     this.edges.set(state.edges);
     this.variables.set(state.variables ?? []);
     this.refreshSelectedForms();
     this.markUnsaved();
+  }
+
+  private restoreTaskLayouts(state: DesignerHistory): void {
+    const settings = this.workspace();
+    if (!settings) return;
+    const current = new Set(
+      this.nodes()
+        .filter((n) => n.type === 'MainActivity')
+        .map((n) => n.nodeKey),
+    );
+    const restored = new Set(
+      state.nodes.filter((n) => n.type === 'MainActivity').map((n) => n.nodeKey),
+    );
+    const layouts = { ...settings.taskTypeMoreInfo };
+    for (const key of current) if (!restored.has(key)) delete layouts[key];
+    for (const key of restored) {
+      const saved = state.taskLayouts?.[key];
+      if (!current.has(key) && saved) layouts[key] = saved;
+    }
+    this.workspace.set({
+      ...settings,
+      businessStatusRules: state.statusRules,
+      ...(settings.taskTypeMoreInfo || Object.keys(layouts).length
+        ? { taskTypeMoreInfo: layouts }
+        : {}),
+    });
   }
 
   // ── Node props form ───────────────────────────────────────────────────────
@@ -4667,6 +5181,63 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     this.markUnsaved();
   }
 
+  protected setJoinDecision(key: string, rule?: JoinStatusDecision) {
+    const settings = this.workspace();
+    if (!settings || this.isReadonly()) return;
+    this.pushUndo();
+    this.updateWorkspace({
+      ...settings,
+      businessStatusRules: updateStatusRule(settings.businessStatusRules, 'joins', key, rule),
+    });
+  }
+  protected setTransitionStatus(key: string, level: keyof TransitionStatusEffect, code?: string) {
+    const settings = this.workspace();
+    if (!settings || this.isReadonly()) return;
+    const effect = { ...settings.businessStatusRules?.transitions?.[key], [level]: code };
+    this.pushUndo();
+    this.updateWorkspace({
+      ...settings,
+      businessStatusRules: updateStatusRule(
+        settings.businessStatusRules,
+        'transitions',
+        key,
+        effect.activityStatusCode || effect.taskTypeStatusCode ? effect : undefined,
+      ),
+    });
+  }
+  protected inheritedActivity(destination: string) {
+    const node = this.nodes().find((n) => n.id === destination);
+    return node?.type === 'MainActivity'
+      ? this.parseConfig(node.configurationJson || '{}')['activityStatusCode']
+      : undefined;
+  }
+  protected updateNodeStatus(code: string | undefined, activityDefault = false): void {
+    const node = this.selectedNode();
+    if (this.isReadonly() || !node || (node.type !== 'MainActivity' && node.type !== 'UserTask'))
+      return;
+    const config = this.parseConfig(node.configurationJson ?? '{}');
+    const key =
+      activityDefault && node.type === 'MainActivity'
+        ? 'activityStatusCode'
+        : node.type === 'MainActivity'
+          ? 'taskTypeStatusCode'
+          : 'stepStatusCode';
+    if (code) config[key] = code;
+    else delete config[key];
+    this.pushUndo();
+    this.nodes.update((nodes) =>
+      nodes.map((n) =>
+        n.id === node.id ? { ...n, configurationJson: JSON.stringify(config) } : n,
+      ),
+    );
+    this.markUnsaved();
+  }
+
+  protected updateActivityStatus(code: string | undefined): void {
+    const settings = this.workspace();
+    if (settings?.kind === 'Main') this.updateWorkspace({ ...settings, activityStatusCode: code });
+  }
+
   protected applyTypedVariables(values: string): void {
     this.applyIntegrationConfiguration(
       JSON.stringify({
@@ -4688,6 +5259,27 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     if (!edge || Object.entries(v).every(([key, value]) => edge[key as keyof CanvasEdge] === value))
       return;
     this.pushUndo();
+    const settings = this.workspace();
+    const rule = settings?.businessStatusRules?.transitions?.[edge.transitionKey];
+    const renamed = v.transitionKey;
+    if (
+      settings &&
+      rule &&
+      renamed &&
+      renamed !== edge.transitionKey &&
+      !this.edges().some((e) => e.id !== edge.id && e.transitionKey === renamed)
+    ) {
+      const rest = updateStatusRule(
+        settings.businessStatusRules,
+        'transitions',
+        edge.transitionKey,
+        undefined,
+      );
+      this.workspace.set({
+        ...settings,
+        businessStatusRules: updateStatusRule(rest, 'transitions', renamed, rule),
+      });
+    }
     this.edges.update((es) =>
       es.map((e) =>
         e.id === edgeId
@@ -5038,9 +5630,18 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     errorCode?: string | null,
     field?: string | null,
   ): void {
-    if (!nodeKey) return;
+    if (!nodeKey) {
+      if (this.guided() && errorCode && this.isSetupIssue(errorCode)) this.goToAuthoring('setup');
+      return;
+    }
     const node = this.nodes().find((n) => n.nodeKey === nodeKey);
     if (!node) return;
+    if (this.guided() && errorCode === 'MORE_INFO_INVALID' && this.hasSelectedTaskType(node)) {
+      this.goToAuthoring('more-info');
+      this.guideTask(node, 'more-info');
+      return;
+    }
+    if (this.guided()) this.goToAuthoring('graph');
     this.selectedNodeId.set(node.id);
     this.selectedNodeIds.set([node.id]);
     this.selectedEdgeId.set(null);
@@ -6061,6 +6662,9 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
 }
 
 interface DesignerActivityConfiguration extends Record<string, unknown> {
+  activityStatusCode?: string;
+  taskTypeStatusCode?: string;
+  stepStatusCode?: string;
   slaPolicyId?: string;
   rejectTargetNodeKey?: string;
   triggerBinding?: { sourceNodeKey: string; trigger: string };

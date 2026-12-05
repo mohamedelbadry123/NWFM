@@ -2,6 +2,7 @@ namespace Workflow.Domain.Entities;
 
 using NWFM.Shared.Domain;
 using NWFM.Shared.Exceptions;
+using NWFM.Shared.Integration.Workflow;
 using NWFM.Shared.MultiTenancy;
 using NWFM.Shared.Organization;
 using Workflow.Domain.Enums;
@@ -13,6 +14,9 @@ using Workflow.Domain.Enums;
 /// </summary>
 public sealed class WorkflowInstance : Entity, ITenantAware
 {
+    public WorkflowLookupItem? BusinessStatus { get; private set; }
+    public void SetBusinessStatus(WorkflowLookupItem status) => BusinessStatus = status;
+
     public Guid OrganizationId { get; private set; }
     public Guid WorkflowBindingId { get; private set; }
     public Guid PinnedWorkflowVersionId { get; private set; }

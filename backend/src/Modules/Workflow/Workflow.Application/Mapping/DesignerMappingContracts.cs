@@ -79,6 +79,10 @@ public sealed record MappingDefinitionChoice(Guid DefinitionId, Guid VersionId, 
 public interface IDesignerMappingCatalog
 {
     Task<Result<MappingCatalog>> GetAsync(Guid definitionId, Guid versionId, CancellationToken ct);
+    Task<Result<MappingCatalog>> GetMoreInfoAsync(Guid definitionId, Guid versionId, CancellationToken ct);
+    Task<IReadOnlyList<MappingDefinitionChoice>> MoreInfoParentsAsync(Guid definitionId, Guid versionId, CancellationToken ct);
+    Task<IReadOnlyList<MappingDefinitionChoice>> MoreInfoRelatedAsync(Guid definitionId, Guid versionId, CancellationToken ct,
+        global::Workflow.Domain.Entities.WorkflowWorkspaceDefinition? proposed = null, MappingTreePin? candidate = null);
     Task<IReadOnlyList<MappingDefinitionChoice>> RelatedAsync(CancellationToken ct);
 }
 

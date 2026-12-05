@@ -14,7 +14,7 @@ public sealed class AuthTenantInventoryTests
         [
             "LKP_ACTIVITY_SOURCE", "LKP_BRANCH", "LKP_CBU", "LKP_CLUSTER", "LKP_DEPARTMENT",
             "LKP_FIELD_ACTIVITY_TYPE", "LKP_FIELD_ACTIVITY_TYPE_SOURCE", "LKP_OPERATION_AREA",
-            "OrgScopes", "OrgScopesActivityType", "OrgScopesDepartment", "Permissions",
+            "LKP_WORKFLOW_STATUS", "OrgScopes", "OrgScopesActivityType", "OrgScopesDepartment", "Permissions",
             "RolePermissions", "SsoAuthorizationCodes", "Teams", "RefreshTokens", "Roles",
             "Users", "RoleClaims", "UserClaims", "UserLogins", "UserRoles", "UserTokens"
         ];

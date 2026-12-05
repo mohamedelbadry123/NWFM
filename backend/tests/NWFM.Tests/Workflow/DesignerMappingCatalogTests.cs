@@ -62,11 +62,14 @@ public sealed class DesignerMappingCatalogTests
             field.Reference.FieldKey.Should().Be("a.b"); field.Reference.JsonPointer.Should().BeEmpty(); field.Availability.Should().Be("SubmittedForm");
             JsonSerializer.Serialize(result.Value, IntegrationJson.Options).Should().NotContain("answers");
         }
+        (await service.MoreInfoRelatedAsync(definition.Id, version.Id, default)).Count.Should().Be(sameTenant && territory ? 1 : 0);
+        (await service.MoreInfoRelatedAsync(definition.Id, version.Id, default, new("Main", "C", "OTHER"))).Should().BeEmpty();
         (await service.RelatedAsync(default)).Count.Should().Be(sameTenant && territory ? 1 : 0);
         actors.Setup(a => a.GetAsync(It.IsAny<Guid>(), default)).ReturnsAsync(new WorkflowActorAccess([], OrgScopeSet.Unrestricted(), hierarchy));
         user.Setup(u => u.HasPermission(It.IsAny<string>())).Returns(true);
         (await service.GetAsync(definition.Id, version.Id, default)).IsFailure.Should().BeTrue();
         (await service.RelatedAsync(default)).Should().BeEmpty();
+        (await service.MoreInfoRelatedAsync(definition.Id, version.Id, default)).Should().BeEmpty();
     }
     [Fact]
     public void ScopedClassificationIsCheckedTogetherWithTerritory()

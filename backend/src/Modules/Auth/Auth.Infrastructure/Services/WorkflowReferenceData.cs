@@ -10,6 +10,9 @@ internal sealed class WorkflowReferenceData(AuthDbContext db) : IWorkflowReferen
     {
         IQueryable<WorkflowLookupItem> query = kind switch
         {
+            "ActivityStatus" or "TaskTypeStatus" or "StepStatus" => db.WorkflowStatuses
+                .Where(x => x.Category == kind && x.IsActive)
+                .Select(x => new WorkflowLookupItem(x.Id, x.Code, x.NameEn, x.NameAr, null)),
             "departments" => db.Departments.Where(x => x.IsActive).Select(x => new WorkflowLookupItem(x.Id, x.Code, x.NameEn, x.NameAr, null)),
             // Activity types belong to no department, so a department passed as the parent narrows nothing.
             "field-activity-types" => db.FieldActivityTypes.Where(x => x.IsActive)

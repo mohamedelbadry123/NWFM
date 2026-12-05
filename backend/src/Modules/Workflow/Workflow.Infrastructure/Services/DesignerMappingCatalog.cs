@@ -17,7 +17,7 @@ using Workflow.Infrastructure.Persistence;
 
 namespace Workflow.Infrastructure.Services;
 
-internal sealed class DesignerMappingCatalog(WorkflowDbContext db, IWorkflowVersionRepository versions,
+internal sealed partial class DesignerMappingCatalog(WorkflowDbContext db, IWorkflowVersionRepository versions,
     ICurrentTenant tenant, ICurrentUser user, IWorkflowActorAccess actors, IFormGateway forms,
     IWorkflowTaskTypeCatalog taskTypes) : IDesignerMappingCatalog
 {
@@ -39,22 +39,53 @@ internal sealed class DesignerMappingCatalog(WorkflowDbContext db, IWorkflowVers
     }
     public async Task<IReadOnlyList<MappingDefinitionChoice>> RelatedAsync(CancellationToken ct)
     {
-        var access = await AccessAsync(ct); if (access is null) return [];
-        var scope = access.Scope; var hierarchy = access.Hierarchy;
-        var candidates = await (from v in db.WorkflowVersions.AsNoTracking()
-                                join d in db.WorkflowDefinitions.AsNoTracking() on v.WorkflowDefinitionId equals d.Id
-                                where d.OrganizationId == tenant.OrganizationId && d.IsActive && v.Status == WorkflowVersionStatus.Published
-                                orderby d.Name, v.VersionNumber descending
-                                select new { d.Id, d.Name, VersionId = v.Id, v.VersionNumber, v.WorkspaceJson }).Take(1000).ToListAsync(ct);
+        var access = await AccessAsync(ct);
+        return access is null ? [] : await RelatedCandidatesAsync(null, access, null, ct);
+    }
+
+    public async Task<IReadOnlyList<MappingDefinitionChoice>> MoreInfoRelatedAsync(Guid definitionId, Guid versionId,
+        CancellationToken ct, WorkflowWorkspaceDefinition? proposed = null, MappingTreePin? candidate = null)
+    {
+        var access = await AccessAsync(ct);
+        if (access is null) return [];
+        var json = await (from v in db.WorkflowVersions.AsNoTracking()
+                          join d in db.WorkflowDefinitions on v.WorkflowDefinitionId equals d.Id
+                          where v.Id == versionId && d.Id == definitionId && d.OrganizationId == tenant.OrganizationId
+                          select v.WorkspaceJson).SingleOrDefaultAsync(ct);
+        var root = WorkflowChildMatch.ReadChild(json);
+        if (root is null || !Allowed(root, access.Scope, access.Hierarchy)) return [];
+        if (proposed != null && (!Allowed(proposed, access.Scope, access.Hierarchy) ||
+            root.Kind == "Child" && !WorkflowChildMatch.SameMoreInfoScope(root, proposed))) return [];
+        return await RelatedCandidatesAsync(proposed ?? root, access, candidate, ct);
+    }
+
+    private async Task<IReadOnlyList<MappingDefinitionChoice>> RelatedCandidatesAsync(WorkflowWorkspaceDefinition? root,
+        WorkflowActorAccess access, MappingTreePin? pin, CancellationToken ct)
+    {
+        var query = from v in db.WorkflowVersions.AsNoTracking()
+                    join d in db.WorkflowDefinitions.AsNoTracking() on v.WorkflowDefinitionId equals d.Id
+                    where d.OrganizationId == tenant.OrganizationId && d.IsActive && v.Status == WorkflowVersionStatus.Published
+                    orderby d.Name, v.VersionNumber descending
+                    select new { d.Id, d.Name, VersionId = v.Id, v.VersionNumber, v.WorkspaceJson };
+        if (pin != null) query = query.Where(c => c.Id == pin.WorkflowDefinitionId && c.VersionId == pin.WorkflowVersionId);
+        if (root == null) query = query.Take(1000);
         var result = new List<MappingDefinitionChoice>();
-        foreach (var candidate in candidates)
+        await foreach (var candidate in query.AsAsyncEnumerable().WithCancellation(ct))
         {
-            try { var settings = WorkflowWorkspaceDefinition.Read(candidate.WorkspaceJson); if (settings?.Kind == WorkflowWorkspaceDefinition.MainKind && Allowed(settings, scope, hierarchy)) result.Add(new(candidate.Id, candidate.VersionId, candidate.VersionNumber, candidate.Name)); }
-            catch (JsonException) { /* Malformed drafts/metadata are not a source grant. */ }
+            var settings = WorkflowChildMatch.ReadChild(candidate.WorkspaceJson);
+            if (settings?.Kind == WorkflowWorkspaceDefinition.MainKind && Allowed(settings, access.Scope, access.Hierarchy) &&
+                (root is null || WorkflowChildMatch.SameMoreInfoScope(root, settings)))
+                result.Add(new(candidate.Id, candidate.VersionId, candidate.VersionNumber, candidate.Name));
         }
         return result;
     }
-    public async Task<Result<MappingCatalog>> GetAsync(Guid definitionId, Guid versionId, CancellationToken ct)
+    public Task<Result<MappingCatalog>> GetAsync(Guid definitionId, Guid versionId, CancellationToken ct) =>
+        BuildAsync(definitionId, versionId, false, ct);
+
+    public Task<Result<MappingCatalog>> GetMoreInfoAsync(Guid definitionId, Guid versionId, CancellationToken ct) =>
+        BuildAsync(definitionId, versionId, true, ct);
+
+    private async Task<Result<MappingCatalog>> BuildAsync(Guid definitionId, Guid versionId, bool moreInfo, CancellationToken ct)
     {
         var access = await AccessAsync(ct); if (access is null) return Result.Failure<MappingCatalog>(Missing);
         var scope = access.Scope; var hierarchy = access.Hierarchy;
@@ -94,6 +125,11 @@ internal sealed class DesignerMappingCatalog(WorkflowDbContext db, IWorkflowVers
                 }
                 var businessJson = (System.Text.Json.Nodes.JsonObject)config.DeepClone(); businessJson.Remove("typedMapping");
                 var business = IntegrationJson.Read<BusinessActivityConfiguration>(businessJson.ToJsonString());
+                if (moreInfo && node.ActivityType == ActivityType.UserTask &&
+                    Allowed(settings, scope, hierarchy, business.DepartmentCode, business.FieldActivityCode))
+                    foreach (var key in new[] { "Name", "Status", "StartedAt", "CompletedAt" })
+                        sources.Add(new(new(version.WorkflowDefinitionId, version.Id, node.NodeKey, "StepMetadata", key),
+                            key, [.. path, key], new("string"), "StepVisit"));
                 if (node.ActivityType == ActivityType.MainActivity)
                 {
                     var pin = pins.GetValueOrDefault(node.NodeKey, business.VersionId ?? Guid.Empty);
@@ -176,6 +212,7 @@ internal sealed class DesignerMappingCatalog(WorkflowDbContext db, IWorkflowVers
             var version = await Load(definitionId, versionId); if (version is null) return Result.Failure<MappingCatalog>(Missing);
             var name = await db.WorkflowDefinitions.Where(d => d.Id == definitionId).Select(d => d.Name).SingleAsync(ct);
             await Walk(version, [name], 0);
+            if (moreInfo) sources.RemoveAll(s => s.Sensitive || s.Reference.Kind == "InvocationInput");
             return Result.Success(new MappingCatalog(sources, targets, nodes, dependencies, diagnostics));
         }
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or NullReferenceException)

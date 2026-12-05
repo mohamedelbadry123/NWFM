@@ -96,16 +96,35 @@ public sealed class WorkflowScopeRowTests
         legacy.HasRequiredLocation.Should().BeTrue();
     }
 
-    private static async Task<(Result<global::Workflow.Application.DTOs.WorkflowVersionDto> Result, WorkflowVersion Version)> SaveDraft(string workspaceJson)
+    private static async Task<(Result<global::Workflow.Application.DTOs.WorkflowVersionDto> Result, WorkflowVersion Version)> SaveDraft(string workspaceJson, string? saved = null, int versionNumber = 1)
     {
         var xml = "<Workflow xmlns=\"https://privora.io/workflow/v1\" workspaceJson=\"" + System.Security.SecurityElement.Escape(workspaceJson) + "\"><Activities><Activity nodeKey=\"start\" type=\"Start\" name=\"Start\"/><Activity nodeKey=\"end\" type=\"End\" name=\"End\"/></Activities><Transitions><Transition key=\"finish\" from=\"start\" to=\"end\"/></Transitions></Workflow>";
-        var version = WorkflowVersion.CreateDraft(Guid.NewGuid(), 1, Guid.NewGuid(), DateTime.UtcNow);
+        var version = WorkflowVersion.CreateDraft(Guid.NewGuid(), versionNumber, Guid.NewGuid(), DateTime.UtcNow);
+        version.SetWorkspace(saved);
         var gate = new Mock<IWorkflowFeatureGate>();
         gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
         var repository = new Mock<IWorkflowVersionRepository>();
         repository.Setup(r => r.GetByIdAsync(version.Id, It.IsAny<CancellationToken>())).ReturnsAsync(version);
         var handler = new SaveWorkflowDraftXmlCommandHandler(gate.Object, repository.Object, new WorkflowXmlCompiler());
         return (await handler.Handle(new(version.Id, xml, "{}", ""), default), version);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task ClassifiedDraft_RejectsActivityChangesAndAllowsOtherSettings(int versionNumber)
+    {
+        var initial = new WorkflowWorkspaceDefinition("Main") { FieldActivityTypeId = Guid.NewGuid(), DepartmentCode = "WATER", FieldActivityCode = "REPAIR" };
+        string Settings(WorkflowWorkspaceDefinition value) => JsonSerializer.Serialize(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var original = Settings(initial);
+        foreach (var replacement in new[] { "{}", Settings(initial with { Kind = "Child" }), Settings(initial with { FieldActivityTypeId = Guid.NewGuid() }),
+            Settings(initial with { DepartmentCode = "OTHER" }), Settings(initial with { FieldActivityCode = "OTHER" }) })
+        {
+            var (result, version) = await SaveDraft(replacement, original, versionNumber);
+            result.Error.Code.Should().Be("Workflow.Activity.Immutable");
+            version.WorkspaceJson.Should().Be(original);
+        }
+        (await SaveDraft(Settings(initial with { ActivityStatusCode = "NEW" }), original, versionNumber)).Result.IsSuccess.Should().BeTrue();
     }
 
     [Fact]

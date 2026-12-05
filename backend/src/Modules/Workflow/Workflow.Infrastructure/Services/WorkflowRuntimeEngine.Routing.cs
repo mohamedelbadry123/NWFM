@@ -153,7 +153,7 @@ internal sealed partial class WorkflowRuntimeEngine
         var edge = version.Transitions.FirstOrDefault(e => e.FromActivityDefinitionId == node.Id && e.TransitionKey == connection);
         var next = edge is null ? null : version.Activities.FirstOrDefault(a => a.Id == edge.ToActivityDefinitionId);
         if (next is null) return await RoutingAttentionAsync(instance, node, token, "The selected destination no longer exists.", now, ct);
-        await RecordTransitionTakenAsync(instance, node.NodeKey, next.NodeKey, edge!, now, ct);
+        await RecordTransitionTakenAsync(instance, version, token, node.NodeKey, next.NodeKey, edge!, now, ct);
         instance.AdvanceTo(next.NodeKey, now);
         return await AdvanceFromNodeAsync(instance, version, next.NodeKey, now, ct, token);
     }
@@ -191,6 +191,11 @@ internal sealed partial class WorkflowRuntimeEngine
             var target = await RoutingScopeAsync(instance, gate.ParentTokenId, ct); var merged = RoutingValues(target);
             var changed = JsonSerializer.Deserialize<HashSet<string>>(target.ChangedNodesJson) ?? [];
             var qualifying = config.WaitFor == "Any" ? new[] { arrival!.Id } : states.Where(p => p.Value == "Met").Select(p => p.Key).ToArray();
+            if (StatusBindings(version)?.Rules?.Joins?.ContainsKey(node.NodeKey) == true)
+            {
+                var completed = await _db.WorkflowExecutionTokens.Where(t => t.ForkActivityInstanceId == gate.Id && qualifying.Contains(t.Id)).ToListAsync(ct);
+                await ResolveJoinStatusAsync(instance, version, node.NodeKey, gate.Id, completed, parent, now, ct);
+            }
             foreach (var branchId in qualifying)
             {
                 var branch = await RoutingScopeAsync(instance, branchId, ct);

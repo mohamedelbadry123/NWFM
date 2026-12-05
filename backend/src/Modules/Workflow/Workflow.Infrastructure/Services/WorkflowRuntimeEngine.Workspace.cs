@@ -61,7 +61,7 @@ internal sealed partial class WorkflowRuntimeEngine
             else
             {
                 result = await ExecuteHooksAsync(instance, activity, execution, ActionExecutionTrigger.OnEnter, null, now, ct);
-                if (result.IsSuccess) result = await CreateApprovalTaskAsync(instance, activity, execution, now, ct);
+                if (result.IsSuccess) result = await CreateApprovalTaskAsync(instance, version!, activity, execution, now, ct);
             }
             if (result.IsFailure)
             {

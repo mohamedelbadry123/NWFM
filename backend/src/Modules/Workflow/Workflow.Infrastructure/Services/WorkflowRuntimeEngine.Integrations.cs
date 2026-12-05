@@ -69,6 +69,7 @@ internal sealed partial class WorkflowRuntimeEngine
             var routingToken = ai.ExecutionTokenId is Guid tid ? await _tokenRepo.GetByIdAsync(tid, cancellationToken) : null;
             if (routingToken?.Status is ExecutionTokenStatus.Cancelled or ExecutionTokenStatus.Completed) return Result.Success();
             await CaptureRoutingResultAsync(instance, ai, outputs, outcome, now, cancellationToken);
+            if (_moreInfo is not null) await _moreInfo.CaptureTaskTypeAsync(instance, version, ai, cancellationToken);
             ai.Complete(now);
             var nextEdge = version.Transitions.SingleOrDefault(t => t.FromActivityDefinitionId == activity.Id);
             if (nextEdge is null) return await RoutingAttentionAsync(instance, activity, routingToken, error ?? "Configure the Event's continuation.", now, cancellationToken);
@@ -91,6 +92,7 @@ internal sealed partial class WorkflowRuntimeEngine
         var selectedKey = _transitionEvaluator.Evaluate(eligible, await _variableRepo.GetByInstanceIdAsync(instance.Id, cancellationToken));
         var transition = eligible.FirstOrDefault(t => t.TransitionKey == selectedKey);
         var next = transition is null ? null : version.Activities.FirstOrDefault(a => a.Id == transition.ToActivityDefinitionId);
+        if (_moreInfo is not null) await _moreInfo.CaptureTaskTypeAsync(instance, version, ai, cancellationToken);
         if (next is null)
         {
             var message = error ?? "No outgoing transition matches the activity outcome.";
@@ -106,8 +108,8 @@ internal sealed partial class WorkflowRuntimeEngine
         ai.Complete(now);
         await _events.AppendAsync(instance.OrganizationId, instance.Id, WorkflowEventType.ActivityCompleted, now, ai.ActivityNodeKey,
             payloadJson: JsonSerializer.Serialize(new { outcome }), cancellationToken: cancellationToken);
-        await RecordTransitionTakenAsync(instance, ai.ActivityNodeKey, next.NodeKey, transition!, now, cancellationToken);
         var token = ai.ExecutionTokenId is Guid tokenId ? await _tokenRepo.GetByIdAsync(tokenId, cancellationToken) : null;
+        await RecordTransitionTakenAsync(instance, version, token, ai.ActivityNodeKey, next.NodeKey, transition!, now, cancellationToken);
         instance.AdvanceTo(next.NodeKey, now);
         var result = await AdvanceFromNodeAsync(instance, version, next.NodeKey, now, cancellationToken, token);
         if (result.IsFailure) instance.Fail(result.Error.Message, now);

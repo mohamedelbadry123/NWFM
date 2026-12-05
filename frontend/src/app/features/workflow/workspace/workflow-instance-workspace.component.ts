@@ -1,3 +1,4 @@
+import { WorkflowMoreInfoSnapshotComponent } from '../more-info/workflow-more-info-snapshot.component';
 import { WorkflowFormProgressComponent } from './workflow-form-progress.component';
 import { WorkflowRoutingService, RoutingProgress } from '../designer/workflow-routing.service';
 import { WorkflowSelectedFormComponent } from './workflow-selected-form.component';
@@ -26,6 +27,7 @@ import { WorkflowIntegrationsService } from '../integrations/workflow-integratio
 import {
   WorkflowWorkspaceService,
   WorkspaceDetail,
+  WorkspaceBusinessStatus,
   WorkspaceExecution,
   WorkspaceLocationPart,
   WorkspaceTask,
@@ -36,6 +38,7 @@ import {
   standalone: true,
   imports: [
     WorkflowFormProgressComponent,
+    WorkflowMoreInfoSnapshotComponent,
     WorkflowSelectedFormComponent,
     WorkflowMappingInvocationsComponent,
     FormsModule,
@@ -61,6 +64,10 @@ import {
               @if (model.location.length) {
                 · {{ location(model.location) }}
               }
+              <span class="block">
+                {{ t('Activity status', 'حالة النشاط') }} ·
+                {{ statusLabel(model.tree[0].businessStatus) }}
+              </span>
             </p>
           </div>
           <button class="wf-btn-secondary" (click)="load()" [disabled]="loading()">
@@ -199,6 +206,16 @@ import {
                   {{ event.actorName || t('System', 'النظام') }} ·
                   {{ event.occurredAt | date: 'medium' }}
                 </div>
+                @if (statusHistory(event); as detail) {
+                  <p class="text-sm">
+                    {{ detail.level }} · {{ detail.previous || t('Not configured', 'غير محددة') }} →
+                    {{ detail.current || t('Not configured', 'غير محددة') }}
+                  </p>
+                  <small
+                    >{{ detail.rule }} · {{ detail.transitionKey || event.nodeKey }} ·
+                    {{ t('Version', 'الإصدار') }} {{ detail.versionId }}</small
+                  >
+                }
                 @if (comment(event.payloadJson)) {
                   <p class="whitespace-pre-wrap mt-1">{{ comment(event.payloadJson) }}</p>
                 }
@@ -222,6 +239,16 @@ import {
               <h2 class="font-semibold">{{ activity.name }}</h2>
               <span>{{ phase(activity.phase) || activity.status }}</span>
             </div>
+            @if (activity.type === 'MainActivity' || activity.type === 'UserTask') {
+              <p>
+                {{
+                  activity.type === 'MainActivity'
+                    ? t('Task Type status', 'حالة نوع المهمة')
+                    : t('Step status', 'حالة الخطوة')
+                }}
+                · {{ statusLabel(activity.businessStatus) }}
+              </p>
+            }
             <p class="text-xs opacity-70 mt-2">
               {{ activity.departmentCode }}
               @if (activity.fieldActivityCode) {
@@ -265,6 +292,22 @@ import {
                   )
                 }}
               </p>
+            }
+            @if (!demoActor && activity.type === 'MainActivity' && activity.status !== 'Pending') {
+              <button
+                type="button"
+                class="wf-btn-secondary mt-3"
+                [attr.aria-expanded]="moreInfoTask() === activity.id"
+                (click)="moreInfoTask.set(moreInfoTask() === activity.id ? null : activity.id)"
+              >
+                {{ t('More Info', 'معلومات إضافية') }}
+              </button>
+              @if (moreInfoTask() === activity.id) {
+                <app-workflow-more-info-snapshot
+                  [instanceId]="run.id"
+                  [taskTypeExecutionId]="activity.id"
+                />
+              }
             }
             @for (child of children(run.id, activity.id); track child.id) {
               <details class="mt-4 border-s-2 ps-4" open>
@@ -431,6 +474,7 @@ export class WorkflowInstanceWorkspaceComponent implements OnInit {
   readonly invocations = signal<MappingInvocationDto[]>([]);
   readonly error = signal('');
   readonly loading = signal(false);
+  readonly moreInfoTask = signal<string | null>(null);
   readonly busy = signal(false);
   demoActor = '';
   comments: Record<string, string> = {};
@@ -445,6 +489,28 @@ export class WorkflowInstanceWorkspaceComponent implements OnInit {
   private loadSequence = 0;
   t(en: string, ar: string) {
     return this.locale.locale() === 'ar' ? ar : en;
+  }
+  statusLabel(status?: WorkspaceBusinessStatus | null) {
+    return status ? this.t(status.nameEn, status.nameAr) : this.t('Not configured', 'غير محددة');
+  }
+  statusHistory(event: WorkspaceDetail['history'][number]) {
+    if (
+      !event.payloadJson ||
+      !['BusinessStatusChanged', 'BranchStatusProposed', 'JoinStatusResolved'].includes(event.type)
+    )
+      return null;
+    try {
+      return JSON.parse(event.payloadJson) as {
+        level: string;
+        previous?: string;
+        current?: string;
+        rule: string;
+        transitionKey?: string;
+        versionId: string;
+      };
+    } catch {
+      return null;
+    }
   }
   canManage() {
     return (
