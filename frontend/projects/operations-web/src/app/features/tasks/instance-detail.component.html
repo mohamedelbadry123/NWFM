@@ -28,6 +28,15 @@
     >
       <span class="font-mono text-lg font-semibold tracking-tight">{{ referenceText() }}</span>
       <p-tag [value]="label(root.status)" [severity]="severity(root.status)" />
+      @if (statusName(root.businessStatus); as activityStatus) {
+        <p-tag
+          [value]="activityStatus"
+          severity="info"
+          icon="pi pi-flag"
+          [attr.title]="t('Activity status', 'حالة النشاط')"
+          data-testid="activity-status"
+        />
+      }
       @if (main) {
         <p-tag
           [value]="priorityLabel(main.priority)"
@@ -111,6 +120,10 @@
         <div class="ops-fact">
           <span>{{ t('Reference', 'المرجع') }}</span>
           <span>{{ main?.reference || reference() || '-' }}</span>
+        </div>
+        <div class="ops-fact">
+          <span>{{ t('Activity status', 'حالة النشاط') }}</span>
+          <span>{{ statusName(root.businessStatus) || t('Not configured', 'غير محددة') }}</span>
         </div>
         <div class="ops-fact">
           <span>{{ t('Department', 'الإدارة') }}</span>
@@ -215,6 +228,9 @@
       </section>
     </div>
 
+    <!-- Task Types: statuses, current steps and More Info, all as the published workflow sends them. -->
+    <ops-task-types [visits]="taskTypes()" />
+
     <!-- The work waiting on a person. -->
     <section class="flex flex-col gap-2">
       <h3 class="text-sm font-semibold">{{ t('Open tasks', 'المهام المفتوحة') }}</h3>
@@ -225,6 +241,11 @@
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-semibold">{{ open.activity.name }}</span>
             <p-tag [value]="label(task.status)" [severity]="severity(task.status)" />
+            @if (statusName(open.activity.businessStatus); as stepStatus) {
+              <span class="app-badge app-badge--brand"
+                ><i class="pi pi-flag text-[0.65rem]"></i> {{ stepStatus }}</span
+              >
+            }
             @if (isOverdue(task.dueAt)) {
               <p-tag [value]="t('Overdue', 'متأخرة')" severity="danger" />
             }
@@ -664,6 +685,9 @@
                   <th class="px-2 py-2 text-start">{{ t('Step', 'الخطوة') }}</th>
                   <th class="px-2 py-2 text-start">{{ t('Status', 'الحالة') }}</th>
                   <th class="px-2 py-2 text-start">
+                    {{ t('Business status', 'حالة العمل') }}
+                  </th>
+                  <th class="px-2 py-2 text-start">
                     {{ t('Assigned group', 'المجموعة المسندة') }}
                   </th>
                   <th class="px-2 py-2 text-start">{{ t('Started', 'البدء') }}</th>
@@ -696,6 +720,7 @@
                           [severity]="severity(activity.status)"
                         />
                       </td>
+                      <td class="px-2 py-2">{{ statusName(activity.businessStatus) || '-' }}</td>
                       <td class="px-2 py-2">{{ activity.assignedGroup || '-' }}</td>
                       <td class="px-2 py-2">{{ activity.startedAt | date: 'yyyy-MM-dd HH:mm' }}</td>
                       <td class="px-2 py-2">

@@ -375,6 +375,11 @@
           <td>
             <div class="flex flex-wrap items-center gap-1">
               <p-tag [value]="item.statusLabel" [severity]="item.severity" />
+              @if (item.businessStatus) {
+                <span class="app-badge app-badge--brand"
+                  ><i class="pi pi-flag text-[0.65rem]"></i> {{ item.businessStatus }}</span
+                >
+              }
               @if (item.task.overdue) {
                 <p-tag [value]="t('Overdue', 'متأخرة')" severity="danger" />
               }

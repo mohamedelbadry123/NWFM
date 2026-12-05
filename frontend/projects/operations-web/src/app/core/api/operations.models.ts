@@ -68,6 +68,16 @@ export interface OperationsCurrentStep {
   assignedTeamName?: string | null;
   /** The step is completed through a Form Engine form. */
   hasForm?: boolean;
+  /** The step's status, as the published workflow's rules set it; absent when none is configured. */
+  businessStatus?: BusinessStatus | null;
+}
+
+/** A business status the workflow runtime sets on a field activity, a Task Type or a step (a tenant lookup). */
+export interface BusinessStatus {
+  id?: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
 }
 
 export interface OperationsInstanceRow {
@@ -88,6 +98,8 @@ export interface OperationsInstanceRow {
   dueAt: string | null;
   /** The Field Activity Type of the request's main workflow version. */
   activityTypeCode: string | null;
+  /** The field activity's status, as the workflow runtime last set it. */
+  businessStatus?: BusinessStatus | null;
 }
 
 export type InstancePriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
@@ -145,6 +157,10 @@ export interface OperationsTaskRow {
   actionTaken: string | null;
   /** The Field Activity Type of the field activity the task belongs to. */
   activityTypeCode: string | null;
+  /** The step's status, as the published workflow's rules set it. */
+  businessStatus?: BusinessStatus | null;
+  /** The field activity's status, as the workflow runtime last set it. */
+  requestBusinessStatus?: BusinessStatus | null;
 }
 
 /** The query the Tasks page sends; empty values are left out. Dates are local `yyyy-MM-dd`. */
@@ -393,6 +409,64 @@ export interface WorkspaceActivity {
   fieldActivityCode: string | null;
   tasks: WorkspaceTask[];
   assignedGroup: string | null;
+  /** A Task Type's or a step's status, as the published workflow's rules set it. */
+  businessStatus?: BusinessStatus | null;
+  /** Task Types (`MainActivity`) only: the More Info the workflow publishes for this visit. */
+  moreInfo?: TaskTypeMoreInfo | null;
+  /** Task Types only: whether this visit is still in progress. */
+  isCurrentTaskType?: boolean | null;
+  /** Task Types only: the steps waiting inside it right now, sub-workflows included. */
+  currentSteps?: TaskTypeCurrentStep[] | null;
+}
+
+/** A step waiting inside a Task Type, with the work items that hold it. */
+export interface TaskTypeCurrentStep {
+  instanceId: string;
+  stepExecutionId: string;
+  nodeKey: string;
+  name: string;
+  status: string;
+  businessStatus?: BusinessStatus | null;
+  workItemIds: string[];
+}
+
+export interface MoreInfoPlacement {
+  row: number;
+  column: number;
+  span: number;
+}
+
+/**
+ * One More Info value. The workflow decides which fields exist, so the client renders whatever
+ * arrives: `value` is any JSON, read only when `state` is `Available`.
+ */
+export interface MoreInfoField {
+  id: string;
+  labelEn: string;
+  labelAr: string;
+  state: 'Available' | 'Missing' | 'Restricted' | 'Unavailable';
+  value: unknown;
+  placement?: MoreInfoPlacement | null;
+}
+
+export interface MoreInfoSection {
+  id: string;
+  titleEn: string;
+  titleAr: string;
+  fields: MoreInfoField[];
+}
+
+/** The More Info panel of one Task Type visit. */
+export interface TaskTypeMoreInfo {
+  taskTypeId: string;
+  taskTypeExecutionId: string;
+  taskTypeName: string;
+  taskTypeNodeKey: string;
+  state: 'Active' | 'Historical' | 'Unconfigured' | 'Unavailable';
+  sections: MoreInfoSection[];
+  executionStatus: string;
+  startedAt: string;
+  endedAt: string | null;
 }
 
 export interface WorkspaceExecution {
@@ -402,6 +476,8 @@ export interface WorkspaceExecution {
   name: string;
   status: string;
   activities: WorkspaceActivity[];
+  /** The execution's status; on the root this is the field activity's status. */
+  businessStatus?: BusinessStatus | null;
 }
 
 export interface WorkspaceHistory {

@@ -109,7 +109,7 @@ internal sealed partial class WorkflowOperationsBoard
                 step.StepName, step.Phase, step.Status, step.AssignedGroup, step.ClaimedByUserId, step.ClaimedByName,
                 step.AssignedTeamId, step.AssignedTeamName, step.DueAt, step.Overdue, step.ClaimedByMe, step.Eligible, step.HasForm,
                 facts.CreatedAt, facts.CompletedAt, facts.CompletedByName, facts.ActionTaken,
-                types.GetValueOrDefault(root.PinnedWorkflowVersionId));
+                types.GetValueOrDefault(root.PinnedWorkflowVersionId), step.BusinessStatus, root.BusinessStatus);
         }).ToList();
     }
 

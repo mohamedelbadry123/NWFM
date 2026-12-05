@@ -27,6 +27,7 @@ import { GeoMapComponent } from '@nwfm/shared/components/geo-map/geo-map.compone
 import type { GeoPoint } from '@nwfm/shared/components/geo-map/google-maps.types';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
 import {
+  BusinessStatus,
   FormVisit,
   InstanceDetail,
   OperationsMainData,
@@ -53,9 +54,12 @@ import {
   StepFormView,
 } from './step-form-dialog.component';
 import { resolveStepMapping } from './step-mapping';
+import { TaskTypesComponent } from './task-types.component';
+import { taskTypeVisits } from './task-types';
 import {
   TagSeverity,
   answerText,
+  businessStatusName,
   newRequestId,
   orderedExecutions,
   schemaFields,
@@ -125,6 +129,7 @@ interface TaskDraft {
     EditInstanceDialogComponent,
     CancelInstanceDialogComponent,
     AssignTeamDialogComponent,
+    TaskTypesComponent,
   ],
   templateUrl: './instance-detail.component.html',
   styles: `
@@ -202,6 +207,9 @@ export class InstanceDetailComponent {
   protected readonly canAssign = computed(() => mayDo(this.store, PERMISSIONS.assignTasks));
 
   protected readonly executions = computed(() => orderedExecutions(this.detail()?.tree ?? []));
+
+  /** The Task Types of the request, as the instance response describes them. */
+  protected readonly taskTypes = computed(() => taskTypeVisits(this.executions()));
 
   private readonly allTasks = computed<StepTask[]>(() =>
     this.executions().flatMap(({ execution }) =>
@@ -322,6 +330,11 @@ export class InstanceDetailComponent {
 
   protected severity(status: string): TagSeverity {
     return statusSeverity(status);
+  }
+
+  /** A business status in the reader's language, or null when the workflow sets none. */
+  protected statusName(status: BusinessStatus | null | undefined): string | null {
+    return businessStatusName(status, this.locale.locale());
   }
 
   protected priorityLabel(priority: string): string {

@@ -52,6 +52,7 @@ import {
   TagSeverity,
   assignmentState,
   canFillTask,
+  businessStatusName,
   dayParam,
   isOpenTask,
   locationText,
@@ -76,6 +77,8 @@ interface TaskGridRow {
   step: string;
   statusLabel: string;
   severity: TagSeverity;
+  /** The step's business status, as the published workflow's rules set it; empty when none. */
+  businessStatus: string;
   priority: InstancePriority;
   priorityLabel: string;
   prioritySeverity: TagSeverity;
@@ -240,6 +243,7 @@ export class TaskListPageComponent implements OnInit {
         step: task.stepName,
         statusLabel: statusView(task.status, lang).label,
         severity: statusSeverity(task.status),
+        businessStatus: businessStatusName(task.businessStatus, lang) ?? '',
         priority: priority.value,
         priorityLabel: lang === 'ar' ? priority.ar : priority.en,
         prioritySeverity: priority.severity as TagSeverity,

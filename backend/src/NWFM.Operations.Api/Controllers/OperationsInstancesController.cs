@@ -20,11 +20,13 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
 {
     /// <summary>
     /// The instance tree with every activity, its tasks, deadlines, permitted actions and history.
+    /// Each Task Type (main activity) carries its business status, its current steps and its More Info
+    /// panel, all shaped by the published workflow, so the client renders them as they come.
     /// Accounts without ClaimTasks may follow work but are told why they cannot act.
     /// </summary>
     [HttpGet("{instanceId:guid}")]
     [ProducesResponseType(typeof(WorkspaceDetail), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Get(Guid instanceId, CancellationToken ct)
+    public async Task<IActionResult> Get(Guid instanceId, [FromServices] IWorkItemMoreInfo moreInfo, CancellationToken ct)
     {
         var result = await workspace.GetAsync(instanceId, ActorId, administrator: false, demoActorId: null, ct);
         if (result.IsFailure) return Failure(result.Error);
@@ -40,7 +42,15 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
                     }).ToList()
                 }).ToList()
             };
-        return Ok(detail);
+        // As the workflow workspace does: only a root whose Task Types have started has More Info to read.
+        IReadOnlyList<TaskTypeMoreInfoDto> panels = [];
+        if (detail.Tree.FirstOrDefault() is { ParentInstanceId: null } root
+            && root.Activities.Any(activity => activity.Type == "MainActivity" && activity.Status != "Pending"))
+        {
+            var visits = await moreInfo.ReadInstanceTaskTypesAsync(tenant.OrganizationId, instanceId, ActorId, ct);
+            if (visits.IsSuccess) panels = visits.Value;
+        }
+        return Ok(detail.WithTaskTypeDetails(panels));
     }
 
     /// <summary>The request's main data: reference, location, department, priority, due date, notes and map point.</summary>

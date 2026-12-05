@@ -102,7 +102,7 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
             root.StartedByUserId is Guid starter ? starters.GetValueOrDefault(starter) : null, root.Location,
             active.Where(a => rootOf[a.WorkflowInstanceId] == root.Id).OrderBy(a => a.StartedAt).Select(a => a.Name).Distinct().ToList(),
             steps.Where(s => rootOf[s.InstanceId] == root.Id).ToList(), root.Priority, root.DepartmentCode, root.DueAt,
-            types.GetValueOrDefault(root.PinnedWorkflowVersionId))).ToList();
+            types.GetValueOrDefault(root.PinnedWorkflowVersionId), root.BusinessStatus)).ToList();
         return query.OnlyMine
             ? rows.Where(r => r.CurrentSteps.Any(s => s.ClaimedByMe || s.Eligible && s.Status == nameof(WorkItemStatus.Pending))).ToList()
             : rows;
@@ -283,7 +283,7 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
                            join a in db.ActivityInstances on w.ActivityInstanceId equals a.Id
                            orderby w.CreatedAt
                            join i in db.WorkflowInstances on w.WorkflowInstanceId equals i.Id
-                           select new { Item = w, a.Name, a.Phase, a.ActivityNodeKey, i.PinnedWorkflowVersionId }).ToListAsync(ct);
+                           select new { Item = w, a.Name, a.Phase, a.ActivityNodeKey, a.BusinessStatus, i.PinnedWorkflowVersionId }).ToListAsync(ct);
         if (items.Count == 0) return [];
         var versionIds = items.Select(i => i.PinnedWorkflowVersionId).Distinct().ToList();
         var nodeKeys = items.Select(i => i.ActivityNodeKey).Distinct().ToList();
@@ -317,7 +317,7 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
                 item.ClaimedByUserId is Guid claimer ? people.GetValueOrDefault(claimer) : null,
                 item.DueAt, open && item.DueAt < now, item.ClaimedByUserId == actor, eligible,
                 item.AssignedTeamId, item.AssignedTeamId is Guid held ? teams.GetValueOrDefault(held) : null,
-                withForm.Contains((row.PinnedWorkflowVersionId, row.ActivityNodeKey)));
+                withForm.Contains((row.PinnedWorkflowVersionId, row.ActivityNodeKey)), row.BusinessStatus);
             steps.Add(new StepFacts(step, item.CreatedAt, item.CompletedAt,
                 item.CompletedByUserId is Guid completer ? people.GetValueOrDefault(completer) : null, item.ActionTaken));
         }

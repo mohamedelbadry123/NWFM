@@ -214,6 +214,9 @@
           <th pSortableColumn="statusLabel">
             {{ t('Status', 'الحالة') }} <p-sortIcon field="statusLabel" />
           </th>
+          <th pSortableColumn="businessStatus">
+            {{ t('Activity status', 'حالة النشاط') }} <p-sortIcon field="businessStatus" />
+          </th>
           <th pSortableColumn="priority">
             {{ t('Priority', 'الأولوية') }} <p-sortIcon field="priority" />
           </th>
@@ -265,6 +268,15 @@
               }
             </div>
           </td>
+          <td>
+            @if (item.businessStatus) {
+              <span class="app-badge app-badge--brand"
+                ><i class="pi pi-flag text-[0.65rem]"></i> {{ item.businessStatus }}</span
+              >
+            } @else {
+              —
+            }
+          </td>
           <td><p-tag [value]="item.priorityLabel" [severity]="item.prioritySeverity" /></td>
           <td>
             {{ item.step || '—' }}
@@ -315,7 +327,7 @@
 
       <ng-template pTemplate="emptymessage">
         <tr>
-          <td colspan="11" class="p-8 text-center">
+          <td colspan="12" class="p-8 text-center">
             @if (rowsError()) {
               <p-message severity="error" [text]="rowsError()" styleClass="w-full" />
             } @else {

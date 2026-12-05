@@ -60,6 +60,7 @@ import {
   locationText,
   narrowestCode,
   needsMe,
+  businessStatusName,
   statusSeverity,
   statusView,
 } from './task-display';
@@ -71,6 +72,8 @@ interface GridRow {
   reference: string;
   statusLabel: string;
   severity: TagSeverity;
+  /** The field activity's business status, as the workflow runtime last set it; empty when none. */
+  businessStatus: string;
   priority: InstancePriority;
   priorityLabel: string;
   prioritySeverity: TagSeverity;
@@ -245,6 +248,7 @@ export class FieldActivitiesPageComponent implements OnInit {
         reference: row.reference || '#' + row.id.slice(0, 8),
         statusLabel: view.label,
         severity: statusSeverity(row.status),
+        businessStatus: businessStatusName(row.businessStatus, lang) ?? '',
         priority: priority.value,
         priorityLabel: lang === 'ar' ? priority.ar : priority.en,
         prioritySeverity: priority.severity as TagSeverity,

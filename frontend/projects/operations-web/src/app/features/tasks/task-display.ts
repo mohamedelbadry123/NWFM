@@ -1,4 +1,5 @@
 import type {
+  BusinessStatus,
   OperationsCurrentStep,
   OperationsInstanceRow,
   OrgLocation,
@@ -206,7 +207,96 @@ const HISTORY: Record<string, { en: string; ar: string }> = {
   InstanceUpdated: { en: 'Request details changed', ar: 'تم تعديل بيانات الطلب' },
   WorkItemAssignedToTeam: { en: 'Assigned to a team', ar: 'أُسندت إلى فريق' },
   WorkItemTeamCleared: { en: 'Returned to its pool', ar: 'أعيدت إلى مجموعتها' },
+  // Business statuses the published workflow's rules set; the label is refined from the payload's level.
+  BusinessStatusChanged: { en: 'Status changed', ar: 'تغيرت الحالة' },
+  JoinStatusResolved: { en: 'Activity status changed', ar: 'تغيرت حالة النشاط' },
 };
+
+/** A business status in the reader's language; null when the workflow configures none. */
+export function businessStatusName(
+  status: BusinessStatus | null | undefined,
+  lang: 'en' | 'ar',
+): string | null {
+  if (!status) return null;
+  const name = lang === 'ar' ? status.nameAr || status.nameEn : status.nameEn || status.nameAr;
+  return name || status.code;
+}
+
+/** Every business status the tree mentions, by code, to name the codes a status event records. */
+export function businessStatusesByCode(
+  executions: readonly WorkspaceExecution[],
+): Map<string, BusinessStatus> {
+  const known = new Map<string, BusinessStatus>();
+  const add = (status: BusinessStatus | null | undefined) => {
+    if (status?.code && !known.has(status.code)) known.set(status.code, status);
+  };
+  for (const execution of executions) {
+    add(execution.businessStatus);
+    for (const activity of execution.activities) {
+      add(activity.businessStatus);
+      for (const step of activity.currentSteps ?? []) add(step.businessStatus);
+    }
+  }
+  return known;
+}
+
+const STATUS_EVENTS = new Set([
+  'BusinessStatusChanged',
+  'BranchStatusProposed',
+  'JoinStatusResolved',
+]);
+
+/** The runtime's business-status events: a change, a parallel branch's proposal, or a join's resolution. */
+export function isStatusEvent(type: string): boolean {
+  return STATUS_EVENTS.has(type);
+}
+
+function statusPayload(
+  payloadJson: string | null,
+): { previous?: unknown; current?: unknown; level?: unknown } | null {
+  if (!payloadJson) return null;
+  try {
+    const payload = JSON.parse(payloadJson) as unknown;
+    return payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Which status a status event moved: the field activity's, a Task Type's or a step's. */
+export function statusEventLabel(
+  type: string,
+  payloadJson: string | null,
+  lang: 'en' | 'ar',
+): string {
+  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
+  if (type === 'BranchStatusProposed') return t('Branch status proposed', 'اقتراح حالة الفرع');
+  switch (statusPayload(payloadJson)?.level) {
+    case 'TaskType':
+      return t('Task type status changed', 'تغيرت حالة نوع المهمة');
+    case 'Step':
+      return t('Step status changed', 'تغيرت حالة الخطوة');
+    default:
+      return t('Activity status changed', 'تغيرت حالة النشاط');
+  }
+}
+
+/** "Previous → current" for a status event, naming each code from the statuses the tree knows. */
+export function statusChangeDetail(
+  payloadJson: string | null,
+  known: ReadonlyMap<string, BusinessStatus>,
+  lang: 'en' | 'ar',
+): string | null {
+  const payload = statusPayload(payloadJson);
+  if (!payload || !('current' in payload || 'previous' in payload)) return null;
+  const name = (code: unknown) =>
+    typeof code === 'string' && code
+      ? (businessStatusName(known.get(code), lang) ?? code)
+      : lang === 'ar'
+        ? 'غير محددة'
+        : 'Not set';
+  return `${name(payload.previous)} → ${name(payload.current)}`;
+}
 
 /** Events an operator follows; engine bookkeeping (transitions, variables, notifications) is hidden by default. */
 export function isKeyHistoryEvent(type: string): boolean {
@@ -278,6 +368,9 @@ const TIMELINE_LOOK: Record<string, [TimelineTone, string]> = {
   WorkItemTeamCleared: ['amber', 'pi-users'],
   InstanceUpdated: ['amber', 'pi-pencil'],
   InstanceSuspended: ['amber', 'pi-pause'],
+  BusinessStatusChanged: ['indigo', 'pi-flag'],
+  JoinStatusResolved: ['indigo', 'pi-flag'],
+  BranchStatusProposed: ['slate', 'pi-flag'],
   CommentAdded: ['slate', 'pi-comment'],
   InstanceCancelled: ['red', 'pi-times'],
   WorkItemCancelled: ['red', 'pi-times'],
@@ -355,6 +448,7 @@ export function timelineEntries(
     }
     return nodeKey;
   };
+  const statuses = businessStatusesByCode(executions);
 
   return shown
     .map((event): TimelineEntry => {
@@ -363,6 +457,15 @@ export function timelineEntries(
       const sub = child && instanceEvent ? SUB_WORKFLOW[event.type] : undefined;
       const node = nodeOf.get(event.id);
       const [tone, icon] = TIMELINE_LOOK[event.type] ?? ['slate', 'pi-cog'];
+      if (isStatusEvent(event.type))
+        return {
+          event,
+          label: statusEventLabel(event.type, event.payloadJson, lang),
+          badge: node ? stepName(event.instanceId, node) : null,
+          detail: statusChangeDetail(event.payloadJson, statuses, lang),
+          icon,
+          tone,
+        };
       return {
         event,
         label: sub ? (lang === 'ar' ? sub.ar : sub.en) : historyLabel(event.type, lang),

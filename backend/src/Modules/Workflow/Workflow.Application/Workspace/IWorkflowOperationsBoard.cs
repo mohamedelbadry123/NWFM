@@ -1,3 +1,4 @@
+using NWFM.Shared.Integration.Workflow;
 using NWFM.Shared.Organization;
 using NWFM.Shared.Results;
 
@@ -27,7 +28,10 @@ public sealed record OperationsInstanceQuery(string? Status = null, string? Sear
     string? BranchCode = null, string? OperationAreaCode = null, DateOnly? StartedFrom = null, DateOnly? StartedTo = null,
     string? ActivityTypeCode = null);
 
-/// <summary>An open task somewhere in an instance tree: the step it waits at and who holds it.</summary>
+/// <summary>
+/// An open task somewhere in an instance tree: the step it waits at and who holds it.
+/// <see cref="BusinessStatus"/> is the step's status as the published workflow's rules set it, if any.
+/// </summary>
 public sealed record OperationsCurrentStep(
     Guid WorkItemId,
     Guid InstanceId,
@@ -43,9 +47,13 @@ public sealed record OperationsCurrentStep(
     bool Eligible,
     Guid? AssignedTeamId = null,
     string? AssignedTeamName = null,
-    bool HasForm = false);
+    bool HasForm = false,
+    WorkflowLookupItem? BusinessStatus = null);
 
-/// <summary>One root instance (field activity) row; <see cref="ActivityTypeCode"/> comes from its main workflow version.</summary>
+/// <summary>
+/// One root instance (field activity) row; <see cref="ActivityTypeCode"/> comes from its main workflow version and
+/// <see cref="BusinessStatus"/> is the activity status the runtime last set on it.
+/// </summary>
 public sealed record OperationsInstanceRow(
     Guid Id,
     Guid DefinitionId,
@@ -62,7 +70,8 @@ public sealed record OperationsInstanceRow(
     string Priority = "NORMAL",
     string? DepartmentCode = null,
     DateTime? DueAt = null,
-    string? ActivityTypeCode = null);
+    string? ActivityTypeCode = null,
+    WorkflowLookupItem? BusinessStatus = null);
 
 /// <summary>
 /// Filters for the tasks grid, which lists work items across every request in coverage. <see cref="Status"/> is
@@ -108,7 +117,9 @@ public sealed record OperationsTaskRow(
     DateTime? CompletedAt,
     string? CompletedByName,
     string? ActionTaken,
-    string? ActivityTypeCode = null);
+    string? ActivityTypeCode = null,
+    WorkflowLookupItem? BusinessStatus = null,
+    WorkflowLookupItem? RequestBusinessStatus = null);
 
 /// <summary>Someone who may act on a task, and how they qualify for it.</summary>
 public sealed record OperationsCandidate(Guid? UserId, string Name, string Source);
