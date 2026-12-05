@@ -36,20 +36,28 @@ Connection security, request size limits, key-ring storage and provider configur
 
 All paths below start with `/api/workflow/workspace`. Tenant resolution is server-side. Normal actions use the JWT identity; participant headers cannot impersonate another user.
 
-| Method and path | Purpose / permission |
-| --- | --- |
-| `GET lookups/{kind}?parentCode=...` | Active clusters, regions, cities, departments, field-activity-types; ViewWorkflows. |
-| `GET groups`, `GET children` | Assigned groups / published child choices; ManageDefinitions. |
-| `POST definitions` | Name, optional Arabic name, Main/Child settings, organization scopes, and kind-specific type selection; ManageDefinitions. Returns definition/version IDs for navigation. |
-| `GET catalog` | Published main workflows; StartWorkflows. |
-| `POST definitions/{id}/instances` | Request ID, optional reference and administrator-only demo flag; StartWorkflows. Resolves default tenant and internal binding. |
-| `GET instances?search=...` | Latest 200 roots filtered by workflow name/reference; ViewInstances. |
-| `GET instances/{id}?demoActorId=...` | Tree, tasks, permitted actions, deadlines, comments/history and delivery results; ViewInstances. Demo actor only on demo instances for administrators. |
-| `POST tasks/{id}/actions` | Configured outcome, comment, form values and stable request ID; ClaimTasks plus actual effective-user membership. |
-| `POST tasks/{id}/comments` | Standalone comment; never completes a task. Same authorization. |
-| `POST demo/tasks/{id}/actions` | Explicit demo action route; Administrator and ClaimTasks. Requires a marked demo instance and demo participant. The common action contract also validates an optional demo actor identically. |
+| Method and path                      | Purpose / permission                                                                                                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET lookups/{kind}?parentCode=...`  | Active clusters, regions, cities, departments, field-activity-types; ViewWorkflows.                                                                                                           |
+| `GET groups`, `GET children`         | Assigned groups / published child choices; ManageDefinitions.                                                                                                                                 |
+| `POST definitions`                   | Name, optional Arabic name, Main/Child settings, organization scopes, and kind-specific type selection; ManageDefinitions. Returns definition/version IDs for navigation.                     |
+| `GET catalog`                        | Published main workflows; StartWorkflows.                                                                                                                                                     |
+| `POST definitions/{id}/instances`    | Request ID, optional reference and administrator-only demo flag; StartWorkflows. Resolves default tenant and internal binding.                                                                |
+| `GET instances?search=...`           | Latest 200 roots filtered by workflow name/reference; ViewInstances.                                                                                                                          |
+| `GET instances/{id}?demoActorId=...` | Tree, tasks, permitted actions, deadlines, comments/history and delivery results; ViewInstances. Demo actor only on demo instances for administrators.                                        |
+| `POST tasks/{id}/actions`            | Configured outcome, comment, form values and stable request ID; ClaimTasks plus actual effective-user membership.                                                                             |
+| `POST tasks/{id}/comments`           | Standalone comment; never completes a task. Same authorization.                                                                                                                               |
+| `POST demo/tasks/{id}/actions`       | Explicit demo action route; Administrator and ClaimTasks. Requires a marked demo instance and demo participant. The common action contract also validates an optional demo actor identically. |
 
 Existing definition/version/XML APIs extend their contracts with `workspaceJson`; business activity configuration contains department/FA, child, SLA, rejection target and event configuration. Child pins are stored with the published version. The existing integration replay and authenticated webhook endpoints are retained.
+
+### Reading a request in one call
+
+Call `GET /api/workflow/workspace/instances/{rootInstanceId}` with a bearer token carrying `ViewInstances`. The root entry in `tree` contains the workflow execution `status` and the Activity `businessStatus`. Each `MainActivity` in `tree[].activities` represents one Task Type visit. Identify it by its execution `id`, including when the same Task Type runs again.
+
+- `activity.businessStatus` is the Task Type status. Render a missing business status as **Not configured**.
+- `activity.isCurrentTaskType` identifies each current visit. Its `currentSteps` lists active user steps, their owning instance and step execution IDs, business statuses, and work item IDs. Parallel work can produce several entries. A current visit waiting for a timer or final approval can have an empty list.
+- `activity.moreInfo` contains the same viewer-authorized panel as the Task Type More Info endpoint. Use its localized section titles, field states, values and placements. Completed visits retain their historical panels. A null panel means there is no panel to display for this caller or context, including demo impersonation.
 
 ## Migrations and deployment
 

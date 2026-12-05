@@ -1,10 +1,11 @@
-using NWFM.Shared.Caching;
-using NWFM.Shared.Constants;
 using Auth.Application.Common.Interfaces;
 using Auth.Application.Constants;
 using Auth.Application.Lookups.Queries;
+using Auth.Domain.Entities.Lookups;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using NWFM.Shared.Caching;
+using NWFM.Shared.Constants;
 using NWFM.Shared.Results;
 
 namespace Auth.Application.Lookups.Commands.SetLookupStatus;
@@ -17,6 +18,7 @@ public sealed class SetLookupStatusCommandHandler(IAuthDbContext context, ICache
         var type = request.LookupType.Trim();
         Result<LookupItemDto> updated = type switch
         {
+            _ when WorkflowStatusLookup.Supports(type) => await SetWorkflowStatus(type, request, ct),
             "Department" => await SetDepartment(request, ct),
             "FieldActivityType" => await SetFieldActivityType(request, ct),
             "ActivitySource" => await SetActivitySource(request, ct),
@@ -91,5 +93,13 @@ public sealed class SetLookupStatusCommandHandler(IAuthDbContext context, ICache
         if (entity is null) return Result<LookupItemDto>.Failure(AuthErrors.LookupNotFound);
         entity.SetActive(request.IsActive);
         return new LookupItemDto { Id = entity.Id, Code = entity.Code, NameEn = entity.NameEn, NameAr = entity.NameAr, IsActive = entity.IsActive, ParentCode = entity.CbuCode };
+    }
+
+    private async Task<Result<LookupItemDto>> SetWorkflowStatus(string category, SetLookupStatusCommand request, CancellationToken ct)
+    {
+        var entity = await context.WorkflowStatuses.SingleOrDefaultAsync(x => x.Category == category && x.Id == request.Id, ct);
+        if (entity is null) return Result<LookupItemDto>.Failure(AuthErrors.LookupNotFound);
+        entity.SetActive(request.IsActive);
+        return new LookupItemDto { Id = entity.Id, Code = entity.Code, NameEn = entity.NameEn, NameAr = entity.NameAr, IsActive = entity.IsActive };
     }
 }

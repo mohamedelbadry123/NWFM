@@ -46,7 +46,9 @@ steps use `chatgpt('gpt-6-luna')`; no OAuth credentials belong in Git or CI.
 
 Each run creates a labelled SQL Server container, a fresh NWFM_E2E database,
 the API on 5081, local HTTP/SMTP transports on 5091/2525, and Angular on 4200.
-All four ports must be free. Existing services are never reused or stopped.
+All test ports must be free. Set `NWFM_E2E_PORT_OFFSET=1000` to run beside the
+normal development servers. Both tenant APIs, frontend origins and local
+transports use the same offset. Existing services are never reused or stopped.
 Only the launcher-owned process groups and labelled container are cleaned up.
 No business database, real email/SMS provider, or C2M service is used.
 The development seeder's account is supplied by the wrapper via environment,

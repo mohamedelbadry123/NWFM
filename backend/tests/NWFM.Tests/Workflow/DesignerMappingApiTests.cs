@@ -53,6 +53,19 @@ public sealed class DesignerMappingApiTests
         (await new WorkflowMappingController(catalog.Object).Preview(owner.WorkflowDefinitionId, owner.WorkflowVersionId, new(config, [], owner), default)).Should().BeOfType<BadRequestObjectResult>();
     }
     [Fact]
+    public async Task RelatedFieldsRequireEligibilityAgainstTheRequestedRoot()
+    {
+        var root = new MappingTreePin(Guid.NewGuid(), Guid.NewGuid());
+        var source = new MappingTreePin(Guid.NewGuid(), Guid.NewGuid());
+        var catalog = new Mock<IDesignerMappingCatalog>(MockBehavior.Strict);
+        catalog.Setup(c => c.MoreInfoRelatedAsync(root.WorkflowDefinitionId, root.WorkflowVersionId, default, null, source)).ReturnsAsync([]);
+        var controller = new WorkflowMappingController(catalog.Object);
+        var response = await controller.MoreInfoSources(root.WorkflowDefinitionId, root.WorkflowVersionId, default, source.WorkflowDefinitionId, source.WorkflowVersionId);
+        response.Should().BeOfType<NotFoundResult>();
+        catalog.Verify(c => c.GetMoreInfoAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), default), Times.Never);
+    }
+
+    [Fact]
     public async Task TypedSendTestRoutesOnlyThroughPreparedTransportContract()
     {
         var integrations = new Mock<IWorkflowIntegrations>(MockBehavior.Strict);

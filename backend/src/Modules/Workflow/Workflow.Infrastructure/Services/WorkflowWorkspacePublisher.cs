@@ -6,6 +6,7 @@ using NWFM.Shared.Integration.Workflow;
 using NWFM.Shared.Results;
 using Workflow.Application.DTOs;
 using Workflow.Application.Integrations;
+using Workflow.Application.Mapping;
 using Workflow.Application.Workspace;
 using Workflow.Domain.Entities;
 using Workflow.Domain.Enums;
@@ -16,7 +17,8 @@ namespace Workflow.Infrastructure.Services;
 
 internal sealed partial class WorkflowWorkspacePublisher(WorkflowDbContext db, IWorkflowReferenceData references,
     IWorkflowVersionRepository versions, IOrgDirectory directory, IWorkflowTaskTypeCatalog? taskTypes = null, IFormGateway? forms = null,
-    IWorkflowRoleDirectory? roleDirectory = null, Workflow.Application.Routing.IWorkflowRouting? routing = null, MappingPublicationValidator? mappingValidator = null) : IWorkflowWorkspacePublisher
+    IWorkflowRoleDirectory? roleDirectory = null, Workflow.Application.Routing.IWorkflowRouting? routing = null, MappingPublicationValidator? mappingValidator = null,
+    IDesignerMappingCatalog? sourceCatalog = null) : IWorkflowWorkspacePublisher
 {
     public async Task<IReadOnlyList<WorkflowValidationIssueDto>> ValidateAsync(WorkflowVersion version, CancellationToken ct)
     {
@@ -46,7 +48,29 @@ internal sealed partial class WorkflowWorkspacePublisher(WorkflowDbContext db, I
         WorkflowWorkspaceDefinition? hierarchy;
         try { hierarchy = WorkflowWorkspaceDefinition.Read(version.WorkspaceJson); }
         catch (JsonException) { return [new("WORKSPACE_INVALID", "Workflow settings are invalid.")]; }
+        PublishedBusinessStatuses? compiledStatuses = null;
+        var childProposals = new HashSet<string>();
+        if (version.IsDraft)
+        {
+            var check = await BusinessStatusPublication.CompileAsync(version, hierarchy, references, ct);
+            compiledStatuses = check.Snapshot;
+            errors.AddRange(check.Errors);
+        }
         if (hierarchy?.IsHierarchical == true) ValidateHierarchy(version, hierarchy, errors);
+        if (hierarchy?.MoreInfo is not null && await MoreInfoPublication.ValidateAsync(version, hierarchy, sourceCatalog, ct) is { } moreInfoError)
+            errors.Add(new("MORE_INFO_INVALID", moreInfoError));
+        if (hierarchy?.TaskTypeMoreInfo is not null)
+        {
+            try
+            {
+                var layouts = MoreInfoLayout.ReadTaskTypes(hierarchy);
+                if (!hierarchy.IsHierarchical || hierarchy.Kind != WorkflowWorkspaceDefinition.MainKind ||
+                    layouts.Any(pair => pair.Value is null || !version.Activities.Any(node =>
+                        node.NodeKey == pair.Key && node.ActivityType == ActivityType.MainActivity)))
+                    errors.Add(new("MORE_INFO_INVALID", "Configure each More Info layout on a Task Type in this main workflow."));
+            }
+            catch (JsonException) { errors.Add(new("MORE_INFO_INVALID", "The Task Type More Info configuration is invalid.")); }
+        }
         if (version.IsDraft)
             foreach (var activity in version.Activities.Where(a => a.ActivityType is ActivityType.UserTask or ActivityType.MainActivity))
             {
@@ -142,12 +166,36 @@ internal sealed partial class WorkflowWorkspacePublisher(WorkflowDbContext db, I
                 if (child is null) Error("MAIN_CHILD", workspace.IsHierarchical ? "Open this Task Type’s child workflow and publish it before publishing the main workflow." : "Select a published child workflow.");
                 else
                 {
+                    if (version.IsDraft)
+                    {
+                        var statusCheck = await BusinessStatusPublication.CompileAsync(child, WorkflowChildMatch.ReadChild(child.WorkspaceJson), references, ct);
+                        if (child.PublishedBusinessStatusesJson != null && BusinessStatusPublication.ProposesActivity(statusCheck.Snapshot))
+                            childProposals.Add(activity.NodeKey);
+                        foreach (var issue in statusCheck.Errors) Error(issue.Code, issue.Message);
+                    }
                     if (exactMatchRequired && !WorkflowChildMatch.Matches(workspace, WorkflowChildMatch.ReadChild(child.WorkspaceJson), config.TaskTypeId))
                         Error("MAIN_CHILD_MATCH", "The child workflow must have the same Task Type as this activity and exactly the same organization scope as the main workflow.");
                     if (workspace.IsHierarchical && WorkflowWorkspaceDefinition.Read(child.WorkspaceJson) is { } childSettings
                         && (childSettings.ParentDefinitionId != version.WorkflowDefinitionId || childSettings.ParentNodeKey != activity.NodeKey))
                         Error("MAIN_CHILD_OWNER", "Create this child workflow from its owning Task Type.");
                     if (WorkflowWorkspaceDefinition.KindOf(child.WorkspaceJson) != WorkflowWorkspaceDefinition.ChildKind) Error("MAIN_CHILD_KIND", "Main activities require a workflow published as Child.");
+                    if (WorkflowWorkspaceDefinition.Read(child.WorkspaceJson) is { MoreInfo: not null } childLayout &&
+                        await MoreInfoPublication.ValidateAsync(child, childLayout, sourceCatalog, ct, new(version.WorkflowDefinitionId, version.Id)) is { } childInfoError)
+                        Error("MORE_INFO_INVALID", childInfoError);
+                    if (workspace.TaskTypeMoreInfo is { ValueKind: JsonValueKind.Object } layouts &&
+                        layouts.TryGetProperty(activity.NodeKey, out var layoutJson))
+                    {
+                        try
+                        {
+                            var layout = layoutJson.Deserialize<MoreInfoLayout>(IntegrationJson.Options);
+                            if (layout is null || WorkflowWorkspaceDefinition.Read(child.WorkspaceJson) is not { } taskChild)
+                                Error("MORE_INFO_INVALID", "Select a child workflow for this Task Type's More Info.");
+                            else if (await MoreInfoPublication.ValidateLayoutAsync(child, taskChild, layout, sourceCatalog, ct,
+                                new(version.WorkflowDefinitionId, version.Id), owningVersion: version) is { } taskInfoError)
+                                Error("MORE_INFO_INVALID", taskInfoError);
+                        }
+                        catch (JsonException) { Error("MORE_INFO_INVALID", "The Task Type More Info configuration is invalid."); }
+                    }
                     if (!await CheckTreeAsync(child, new HashSet<Guid> { version.WorkflowDefinitionId }, 1, ct, new(version.WorkflowDefinitionId, version.Id)))
                         Error("CHILD_RECURSION", "Child workflow references must be acyclic and at most 16 levels deep.");
                 }
@@ -175,6 +223,8 @@ internal sealed partial class WorkflowWorkspacePublisher(WorkflowDbContext db, I
                     Error("EVENT_CONNECTION", "Select a compatible connection in this tenant.");
             }
         }
+        if (version.IsDraft && errors.Count == 0)
+            BusinessStatusPublication.ValidateParallelRegions(version, compiledStatuses, childProposals, errors);
         return errors;
     }
 
@@ -196,13 +246,23 @@ internal sealed partial class WorkflowWorkspacePublisher(WorkflowDbContext db, I
                 activity.SetPublishedConfiguration(config.ToJsonString());
             }
         var pins = new Dictionary<string, Guid>();
+        var childProposals = new HashSet<string>();
         foreach (var activity in version.Activities.Where(a => a.ActivityType is ActivityType.MainActivity or ActivityType.CallActivity))
         {
             var child = await ResolveChildAsync(IntegrationJson.Read<BusinessActivityConfiguration>(activity.ConfigurationJson), ct);
-            if (child is not null) pins[activity.NodeKey] = child.Id;
+            if (child is null) continue;
+            var childStatuses = await BusinessStatusPublication.CompileAsync(child, WorkflowChildMatch.ReadChild(child.WorkspaceJson), references, ct);
+            if (childStatuses.Errors.FirstOrDefault() is { } issue) return Result.Failure(new Error(issue.Code, issue.Message));
+            if (child.PublishedBusinessStatusesJson != null && BusinessStatusPublication.ProposesActivity(childStatuses.Snapshot))
+                childProposals.Add(activity.NodeKey);
+            pins[activity.NodeKey] = child.Id;
         }
-        version.PinChildVersions(JsonSerializer.Serialize(pins));
         var settings = WorkflowWorkspaceDefinition.Read(version.WorkspaceJson)!;
+        var status = await BusinessStatusPublication.CompileAsync(version, settings, references, ct);
+        BusinessStatusPublication.ValidateParallelRegions(version, status.Snapshot, childProposals, status.Errors);
+        if (status.Errors.FirstOrDefault() is { } invalid) return Result.Failure(new Error(invalid.Code, invalid.Message));
+        version.PinBusinessStatuses(status.Snapshot == null ? null : JsonSerializer.Serialize(status.Snapshot, IntegrationJson.Options));
+        version.PinChildVersions(JsonSerializer.Serialize(pins));
         if (settings.Kind == WorkflowWorkspaceDefinition.MainKind)
         {
             var definition = await db.WorkflowDefinitions.SingleAsync(d => d.Id == version.WorkflowDefinitionId, ct);

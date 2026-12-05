@@ -77,6 +77,8 @@ public sealed class AuthDatabaseInitializer
                 _logger.LogInformation("Skipping SQL programmable objects (DatabaseStartup:ApplySqlObjects=false).");
             }
 
+            if (_startupOptions.ApplyMigrations || _startupOptions.SeedData)
+                await _context.Database.ExecuteSqlRawAsync(Migrations.TenantWorkflowStatusCatalog.SeedBoundTenant);
             if (_startupOptions.SeedData)
             {
                 _logger.LogInformation("Seeding Auth database (DatabaseStartup:SeedData=true).");

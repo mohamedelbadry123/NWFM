@@ -2,13 +2,13 @@ namespace NWFM.Tests.Modules.Workflow;
 
 using System.Text.Json;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Moq;
-using NWFM.Shared.Results;
 using global::Workflow.Application.Integrations;
 using global::Workflow.Domain.Entities;
 using global::Workflow.Domain.Enums;
 using global::Workflow.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+using Moq;
+using NWFM.Shared.Results;
 
 public sealed partial class WorkflowRuntimeEnginePathTests
 {
@@ -83,9 +83,14 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var now = DateTime.UtcNow;
         var integrations = Integrations();
         var connection = await Connection(integrations, "Http", "http://127.0.0.1:5091", "None");
-        var configuration = Config(new { timerType = "Duration", duration = "01:00:00", events = new[] {
+        var configuration = Config(new
+        {
+            timerType = "Duration",
+            duration = "01:00:00",
+            events = new[] {
             new { id = "failure", trigger = "OnFailure", kind = "Http", required = true, configuration = new { connectionId = connection } }
-        } });
+        }
+        });
         var seeded = SeedSingleActivity(ActivityType.Timer, configuration, now);
         var engine = BuildEngine(_db, integrations);
         var instance = (await engine.StartAsync(_orgId, seeded.Binding.Id, "case", "failure-notification", now, pinnedWorkflowVersionId: seeded.Version)).Value;
@@ -105,59 +110,62 @@ public sealed partial class WorkflowRuntimeEnginePathTests
     {
         var now = DateTime.UtcNow; var integrations = Integrations();
         var connection = await Connection(integrations, "Http", "http://127.0.0.1:5091", "None");
-        var config = Config(new { events = new[] { new { id="comment",name="Comment notification",trigger="OnComment",kind="Http",required=false,
-            configuration=new { connectionId=connection,outputMappings=new { route="body.status" } } } } });
+        var config = Config(new
+        {
+            events = new[] { new { id="comment",name="Comment notification",trigger="OnComment",kind="Http",required=false,
+            configuration=new { connectionId=connection,outputMappings=new { route="body.status" } } } }
+        });
         var seeded = SeedSingleActivity(ActivityType.Timer, "{\"duration\":\"00:00:00\"}", now);
         var engine = BuildEngine(_db, integrations);
         var instance = (await engine.StartAsync(_orgId, seeded.Binding.Id, "case", "comments", now, pinnedWorkflowVersionId: seeded.Version)).Value;
-        var execution = await _db.ActivityInstances.SingleAsync(a=>a.ActivityType==ActivityType.Timer);
-        var definition = ActivityDefinition.Create(seeded.Version,"comment-config",ActivityType.UserTask,"Comment config",now,configurationJson:config);
-        var events = new WorkflowActivityEvents(_db,integrations);
-        (await events.QueueAsync(instance,definition,execution,"OnComment","first",default)).Value.Should().BeTrue();
-        await events.QueueAsync(instance,definition,execution,"OnComment","first",default);
-        await events.QueueAsync(instance,definition,execution,"OnComment","second",default);
+        var execution = await _db.ActivityInstances.SingleAsync(a => a.ActivityType == ActivityType.Timer);
+        var definition = ActivityDefinition.Create(seeded.Version, "comment-config", ActivityType.UserTask, "Comment config", now, configurationJson: config);
+        var events = new WorkflowActivityEvents(_db, integrations);
+        (await events.QueueAsync(instance, definition, execution, "OnComment", "first", default)).Value.Should().BeTrue();
+        await events.QueueAsync(instance, definition, execution, "OnComment", "first", default);
+        await events.QueueAsync(instance, definition, execution, "OnComment", "second", default);
         (await _db.IntegrationJobs.CountAsync()).Should().Be(2);
         instance.Complete(now); execution.Complete(now); await _db.SaveChangesAsync();
         var job = await _db.IntegrationJobs.FirstAsync();
-        job.RecordDelivery(Config(new IntegrationResult(true,200,"{\"status\":\"wrong-route\"}",null)),200); await _db.SaveChangesAsync();
-        await new WorkflowIntegrationProcessor(_db,integrations,new WorkflowIntegrationTransport(),engine).ProcessJobAsync(job.Id,default);
+        job.RecordDelivery(Config(new IntegrationResult(true, 200, "{\"status\":\"wrong-route\"}", null)), 200); await _db.SaveChangesAsync();
+        await new WorkflowIntegrationProcessor(_db, integrations, new WorkflowIntegrationTransport(), engine).ProcessJobAsync(job.Id, default);
         job.Status.Should().Be("Completed");
-        (await _db.WorkflowVariables.AnyAsync(v=>v.VariableName=="route")).Should().BeFalse();
+        (await _db.WorkflowVariables.AnyAsync(v => v.VariableName == "route")).Should().BeFalse();
     }
 
     [Fact]
     public async Task RequiredEvents_BlockAdvancement_ThenApplyResponseBeforeRouting()
     {
-        var now=DateTime.UtcNow;var integrations=Integrations();var connection=await Connection(integrations,"Http","http://127.0.0.1:5091","None");
-        var config=Config(new { events=new[] { new {id="required",name="Required API",trigger="OnApprove",kind="Http",required=true,configuration=new{connectionId=connection,outputMappings=new{externalId="body.id"}}} } });
-        var seeded=SeedSingleActivity(ActivityType.UserTask,config,now);
-        _assignmentResolver.Setup(r=>r.ResolveGroupAsync(It.IsAny<Guid>(),It.IsAny<Guid>(),It.IsAny<string?>(),It.IsAny<Guid?>(),It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(Guid.NewGuid()));
-        _candidateFactory.Setup(f=>f.CreateCandidatesAsync(It.IsAny<Guid>(),It.IsAny<Guid>(),It.IsAny<Guid>(),It.IsAny<DateTime>(),It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
-        var engine=BuildEngine(_db,integrations);var instance=(await engine.StartAsync(_orgId,seeded.Binding.Id,"case","required",now,pinnedWorkflowVersionId:seeded.Version)).Value;
-        var task=await _db.WorkItems.SingleAsync();var actor=Guid.NewGuid();task.Claim(actor,now);task.Complete(actor,"APPROVE",now);await _db.SaveChangesAsync();
-        (await engine.AdvanceAsync(instance.Id,task.Id,now)).IsSuccess.Should().BeTrue();
+        var now = DateTime.UtcNow; var integrations = Integrations(); var connection = await Connection(integrations, "Http", "http://127.0.0.1:5091", "None");
+        var config = Config(new { events = new[] { new { id = "required", name = "Required API", trigger = "OnApprove", kind = "Http", required = true, configuration = new { connectionId = connection, outputMappings = new { externalId = "body.id" } } } } });
+        var seeded = SeedSingleActivity(ActivityType.UserTask, config, now);
+        _assignmentResolver.Setup(r => r.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(Guid.NewGuid()));
+        _candidateFactory.Setup(f => f.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
+        var engine = BuildEngine(_db, integrations); var instance = (await engine.StartAsync(_orgId, seeded.Binding.Id, "case", "required", now, pinnedWorkflowVersionId: seeded.Version)).Value;
+        var task = await _db.WorkItems.SingleAsync(); var actor = Guid.NewGuid(); task.Claim(actor, now); task.Complete(actor, "APPROVE", now); await _db.SaveChangesAsync();
+        (await engine.AdvanceAsync(instance.Id, task.Id, now)).IsSuccess.Should().BeTrue();
         instance.Status.Should().Be(WorkflowInstanceStatus.Running);
-        var execution=await _db.ActivityInstances.SingleAsync(a=>a.ActivityType==ActivityType.UserTask);execution.Phase.Should().Be("WaitingForOutcomeEvents");
-        var job=await _db.IntegrationJobs.SingleAsync();job.RecordDelivery(Config(new IntegrationResult(true,200,"{\"id\":\"accepted\"}",null)),200);await _db.SaveChangesAsync();
-        await new WorkflowIntegrationProcessor(_db,integrations,new WorkflowIntegrationTransport(),engine).ProcessJobAsync(job.Id,default);
-        await engine.ResumeActivityEventsAsync(execution.Id,default);
+        var execution = await _db.ActivityInstances.SingleAsync(a => a.ActivityType == ActivityType.UserTask); execution.Phase.Should().Be("WaitingForOutcomeEvents");
+        var job = await _db.IntegrationJobs.SingleAsync(); job.RecordDelivery(Config(new IntegrationResult(true, 200, "{\"id\":\"accepted\"}", null)), 200); await _db.SaveChangesAsync();
+        await new WorkflowIntegrationProcessor(_db, integrations, new WorkflowIntegrationTransport(), engine).ProcessJobAsync(job.Id, default);
+        await engine.ResumeActivityEventsAsync(execution.Id, default);
         instance.Status.Should().Be(WorkflowInstanceStatus.Completed);
-        (await _db.WorkflowVariables.SingleAsync(v=>v.VariableName=="externalId")).ValueJson.Should().Be("\"accepted\"");
-        await engine.ResumeActivityEventsAsync(execution.Id,default);
-        (await _db.ActivityInstances.CountAsync(a=>a.ActivityType==ActivityType.End)).Should().Be(1);
+        (await _db.WorkflowVariables.SingleAsync(v => v.VariableName == "externalId")).ValueJson.Should().Be("\"accepted\"");
+        await engine.ResumeActivityEventsAsync(execution.Id, default);
+        (await _db.ActivityInstances.CountAsync(a => a.ActivityType == ActivityType.End)).Should().Be(1);
     }
 
     [Fact]
     public async Task PublishedParent_StillUsesPinnedChildAfterChildRetirement()
     {
-        var now=DateTime.UtcNow;var seeded=SeedWorkspace(now);
-        (await _db.WorkflowVersions.FindAsync(seeded.ChildVersion))!.Retire(now);await _db.SaveChangesAsync();
-        var root=await BuildEngine(_db).StartAsync(_orgId,seeded.Binding.Id,"case","retired-child",now,pinnedWorkflowVersionId:seeded.Version);
-        root.IsSuccess.Should().BeTrue(root.IsFailure?root.Error.Message:"");
-        (await _db.WorkflowInstances.SingleAsync(i=>i.ParentInstanceId==root.Value.Id)).PinnedWorkflowVersionId.Should().Be(seeded.ChildVersion);
+        var now = DateTime.UtcNow; var seeded = SeedWorkspace(now);
+        (await _db.WorkflowVersions.FindAsync(seeded.ChildVersion))!.Retire(now); await _db.SaveChangesAsync();
+        var root = await BuildEngine(_db).StartAsync(_orgId, seeded.Binding.Id, "case", "retired-child", now, pinnedWorkflowVersionId: seeded.Version);
+        root.IsSuccess.Should().BeTrue(root.IsFailure ? root.Error.Message : "");
+        (await _db.WorkflowInstances.SingleAsync(i => i.ParentInstanceId == root.Value.Id)).PinnedWorkflowVersionId.Should().Be(seeded.ChildVersion);
     }
 
-    private (WorkflowBinding Binding, Guid Version, Guid ChildVersion) SeedWorkspace(DateTime now)
+    private (WorkflowBinding Binding, Guid Version, Guid ChildVersion) SeedWorkspace(DateTime now, Action<WorkflowVersion>? configure = null)
     {
         var child = WorkflowDefinition.Create(_orgId, "workspace-child", "Field checklist", now);
         var childVersion = WorkflowVersion.CreateDraft(child.Id, 1, Guid.NewGuid(), now);
@@ -167,7 +175,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var end = ActivityDefinition.Create(childVersion.Id, "end", ActivityType.End, "End", now);
         _db.WorkflowDefinitions.Add(child); _db.WorkflowVersions.Add(childVersion); _db.ActivityDefinitions.AddRange(start, timer, end);
         _db.WorkflowTransitions.AddRange(WorkflowTransition.Create(childVersion.Id, start.Id, timer.Id, "child-enter", 1, now), WorkflowTransition.Create(childVersion.Id, timer.Id, end.Id, "child-exit", 1, now));
-        var parent = SeedSingleActivity(ActivityType.MainActivity, Config(new { definitionKey = child.DefinitionKey, versionId = childVersion.Id, slaDurationHours = 24, rejectTargetNodeKey = "activity" }), now);
+        var parent = SeedSingleActivity(ActivityType.MainActivity, Config(new { definitionKey = child.DefinitionKey, versionId = childVersion.Id, slaDurationHours = 24, rejectTargetNodeKey = "activity" }), now, configure: configure);
         var version = _db.WorkflowVersions.Find(parent.Version)!;
         // Pre-hierarchy shape on purpose: every test built on this seed also exercises the legacy read.
         version.SetWorkspace("{\"kind\":\"Main\",\"clusterCode\":\"CC\",\"regionCode\":\"R1\",\"cityCode\":\"C1\"}");

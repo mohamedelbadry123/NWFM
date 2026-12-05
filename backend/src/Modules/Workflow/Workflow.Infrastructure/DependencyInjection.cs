@@ -34,6 +34,8 @@ public static class DependencyInjection
         services.AddScoped<IWorkflowFeatureGate, WorkflowFeatureGate>();
         services.AddScoped<Workflow.Application.Mapping.IDesignerMappingCatalog, DesignerMappingCatalog>();
         services.AddScoped<MappingSourceResolver>();
+        services.AddScoped<WorkItemMoreInfo>();
+        services.AddScoped<Workflow.Application.Workspace.IWorkItemMoreInfo>(sp => sp.GetRequiredService<WorkItemMoreInfo>());
         services.AddScoped<Workflow.Application.Mapping.IMappingSourceResolver>(sp => sp.GetRequiredService<MappingSourceResolver>());
         services.AddScoped<WorkflowMappingRuntime>();
         services.AddScoped<MappingPublicationValidator>();

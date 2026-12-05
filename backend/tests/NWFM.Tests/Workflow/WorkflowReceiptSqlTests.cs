@@ -190,6 +190,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
                         var attempt = item.FormReceiptAttempt; var draftKey = item.FormDraftKey(item.Id);
                         Func<Task> down = () => db.GetService<IMigrator>().MigrateAsync("20261110232446_MappingStatusEligibility");
                         (await down.Should().ThrowAsync<SqlException>()).Which.Number.Should().Be(51041);
+                        await db.Database.MigrateAsync(); // Restore later migrations before resuming the current application model.
                         await db.Entry(item).ReloadAsync(); item.FormReceiptAttempt.Should().Be(attempt); item.FormDraftKey(item.Id).Should().Be(draftKey);
                         item.CompletedFormReceiptKey.Should().BeNull("this first boundary protects an active attempt with an orphaned native receipt");
                         (await Forms(db, actorA).Gateway.GetByClientIdAsync(form.Id, keyA, "WorkItem", contextId, default))!.SubmissionId.Should().Be(receiptA);

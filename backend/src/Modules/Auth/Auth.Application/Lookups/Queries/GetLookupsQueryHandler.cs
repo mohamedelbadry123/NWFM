@@ -1,4 +1,5 @@
 using Auth.Application.Common.Interfaces;
+using Auth.Domain.Entities.Lookups;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using NWFM.Shared.Results;
@@ -13,35 +14,68 @@ public sealed class GetLookupsQueryHandler(IAuthDbContext context)
     {
         IQueryable<LookupItemDto> query = request.LookupType switch
         {
+            var type when WorkflowStatusLookup.Supports(type) => context.WorkflowStatuses.AsNoTracking()
+                .Where(x => x.Category == type)
+                .Select(x => new LookupItemDto { Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive }),
             "Department" => context.Departments.AsNoTracking().Select(x => new LookupItemDto
             {
-                Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive
+                Id = x.Id,
+                Code = x.Code,
+                NameEn = x.NameEn,
+                NameAr = x.NameAr,
+                IsActive = x.IsActive
             }),
             "FieldActivityType" => context.FieldActivityTypes.AsNoTracking().Select(x => new LookupItemDto
             {
-                Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive
+                Id = x.Id,
+                Code = x.Code,
+                NameEn = x.NameEn,
+                NameAr = x.NameAr,
+                IsActive = x.IsActive
             }),
             "ActivitySource" => context.ActivitySources.AsNoTracking().Select(x => new LookupItemDto
             {
-                Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive, Kind = x.Kind, Url = x.Url
+                Id = x.Id,
+                Code = x.Code,
+                NameEn = x.NameEn,
+                NameAr = x.NameAr,
+                IsActive = x.IsActive,
+                Kind = x.Kind,
+                Url = x.Url
             }),
             "Cluster" => context.Clusters.AsNoTracking().Select(x => new LookupItemDto
             {
-                Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive
+                Id = x.Id,
+                Code = x.Code,
+                NameEn = x.NameEn,
+                NameAr = x.NameAr,
+                IsActive = x.IsActive
             }),
             "Cbu" => context.Cbus.AsNoTracking().Select(x => new LookupItemDto
             {
-                Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive,
+                Id = x.Id,
+                Code = x.Code,
+                NameEn = x.NameEn,
+                NameAr = x.NameAr,
+                IsActive = x.IsActive,
                 ParentCode = x.ClusterCode
             }),
             "Branch" => context.Branches.AsNoTracking().Select(x => new LookupItemDto
             {
-                Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive,
+                Id = x.Id,
+                Code = x.Code,
+                NameEn = x.NameEn,
+                NameAr = x.NameAr,
+                IsActive = x.IsActive,
                 ParentCode = x.CbuCode
             }),
             "OperationArea" => context.OperationAreas.AsNoTracking().Select(x => new LookupItemDto
             {
-                Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive,
+                Id = x.Id,
+                Code = x.Code,
+                NameEn = x.NameEn,
+                NameAr = x.NameAr,
+                IsActive = x.IsActive,
                 ParentCode = x.CbuCode
             }),
             _ => throw new ArgumentException($"Unknown lookup type: {request.LookupType}")

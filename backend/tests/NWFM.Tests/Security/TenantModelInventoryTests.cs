@@ -29,7 +29,7 @@ public sealed class TenantModelInventoryTests
             "WorkflowIncident", "WorkflowInstance", "WorkflowIntegrationConnection", "WorkflowIntegrationInbox",
             "WorkflowIntegrationJob", "WorkflowIntegrationOutbox", "WorkflowNotificationLog", "WorkflowParticipant",
             "WorkflowRequest", "WorkflowTimer", "WorkflowVariable", "WorkflowWorkspaceAction",
-            "WorkflowMappingInvocation", "WorkflowFormReceiptReservation", "WorkflowRoutingScope",
+            "WorkflowMappingInvocation", "WorkflowFormReceiptReservation", "WorkflowMoreInfoInputs", "WorkItemMoreInfoSnapshot", "WorkflowRoutingScope",
             "WorkflowRoutingResult", "WorkflowRoutingActivation", "WorkflowRoutingUpgradeSnapshot", "OperationsSavedView",
         ];
         string[] parentScoped =

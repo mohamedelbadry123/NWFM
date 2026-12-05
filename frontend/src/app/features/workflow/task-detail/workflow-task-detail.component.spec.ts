@@ -193,6 +193,25 @@ describe('Workflow task detail draft attempts (rendered host)', () => {
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await settle(fixture);
   };
+  it('shows More Info only when the task viewer can view instances', async () => {
+    const fixture = await open();
+    const hasTab = () =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('[role="tab"]') as NodeListOf<HTMLElement>,
+      ).some((tab) => tab.textContent?.trim() === 'Task Type More Info');
+    expect(hasTab()).toBe(false);
+    TestBed.inject(AuthStore).updateProfile({
+      userId: 'user-1',
+      userName: 'sara',
+      email: null,
+      roles: [],
+      permissions: ['ClaimTasks', 'ViewInstances'],
+      teamId: null,
+      isUnrestrictedScope: false,
+    });
+    await settle(fixture);
+    expect(hasTab()).toBe(true);
+  });
   const clickTab = async (fixture: Fixture, index: number) => {
     (fixture.nativeElement.querySelectorAll('button[role="tab"]')[index] as HTMLElement).click();
     await settle(fixture);

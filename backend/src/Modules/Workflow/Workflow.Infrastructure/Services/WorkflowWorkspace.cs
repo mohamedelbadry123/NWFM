@@ -262,9 +262,9 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
                 activityDtos.Add(new(activity.Id, activity.ActivityNodeKey, activity.Name, activity.ActivityType.ToString(), activity.Status.ToString(), activity.Phase,
                     activity.StartedAt, activity.CompletedAt, activity.DueAt, config.DepartmentCode, config.FieldActivityCode, tasks,
                     config.AssignmentRoleIds is { Count: > 0 } assignedRoles ? $"{assignedRoles.Count} account roles" : definition.AssignmentRules.FirstOrDefault(r => r.IsActive)?.ReferenceId is Guid assigned ? groupNames.GetValueOrDefault(assigned) : null,
-                    WorkspaceDesign.Configuration(definition.ConfigurationJson)["publishedSla"]?.Deserialize<PublishedSla>(IntegrationJson.Options)));
+                    WorkspaceDesign.Configuration(definition.ConfigurationJson)["publishedSla"]?.Deserialize<PublishedSla>(IntegrationJson.Options), activity.BusinessStatus));
             }
-            tree.Add(new(instance.Id, instance.ParentInstanceId, instance.ParentActivityInstanceId, name, instance.Status.ToString(), activityDtos));
+            tree.Add(new(instance.Id, instance.ParentInstanceId, instance.ParentActivityInstanceId, name, instance.Status.ToString(), activityDtos, instance.BusinessStatus));
         }
         var ids = all.Select(i => i.Id).ToArray();
         var audit = await db.WorkflowEvents.AsNoTracking().Where(e => ids.Contains(e.WorkflowInstanceId)).OrderByDescending(e => e.OccurredAt).Take(1000).ToListAsync(ct);

@@ -467,7 +467,8 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
     // ═══════════════════════════════════════════════════════════════════════
 
     private WorkflowRuntimeEngine BuildEngine(WorkflowDbContext db, global::Workflow.Application.Integrations.IWorkflowIntegrationRuntime? integrations = null,
-        IWorkflowRoleAssignments? roleAssignments = null, global::Workflow.Application.Mapping.IStepMappingRuntime? stepMappings = null)
+        IWorkflowRoleAssignments? roleAssignments = null, global::Workflow.Application.Mapping.IStepMappingRuntime? stepMappings = null,
+        WorkItemMoreInfo? moreInfo = null)
     {
         // Real DB-backed repositories
         var bindingRepo = new WorkflowBindingRepository(db);
@@ -516,7 +517,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
             _notifPublisher.Object,
             tokenRepo,
             _outcomeDispatcher.Object,
-            _requestProjector.Object, integrations, integrations is null ? null : new WorkflowActivityEvents(db, integrations, stepMappings as WorkflowMappingRuntime), roleAssignments: roleAssignments, stepMappings: stepMappings);
+            _requestProjector.Object, integrations, integrations is null ? null : new WorkflowActivityEvents(db, integrations, stepMappings as WorkflowMappingRuntime), roleAssignments: roleAssignments, stepMappings: stepMappings, moreInfo: moreInfo);
     }
 
     private sealed class StubTenant(Guid orgId) : ICurrentTenant

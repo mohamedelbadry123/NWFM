@@ -126,7 +126,7 @@ public static class TenantDatabaseBoundary
             foreach (var table in tables)
             {
                 // These classified defaults are shared only inside this one tenant's database.
-                var sharedDefault = table is "[Workflow].[BusinessCalendars]" or "[Workflow].[SlaPolicies]";
+                var sharedDefault = table is "[Workflow].[business_calendars]" or "[Workflow].[sla_policies]";
                 var invalidOwner = sharedDefault ? "OrganizationId <> @tenant" : "OrganizationId IS NULL OR OrganizationId <> @tenant";
                 command.CommandText = $"IF EXISTS (SELECT 1 FROM {table} WHERE {invalidOwner}) THROW 51002, 'Database contains another tenant or unowned records.', 1;";
                 await command.ExecuteNonQueryAsync(cancellationToken);

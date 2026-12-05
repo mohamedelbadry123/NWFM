@@ -181,7 +181,13 @@
           }
         </div>
         <h3>
-          <a [routerLink]="designer(workflow)">{{ name(workflow) }}</a>
+          <a
+            [routerLink]="designer(workflow)"
+            [queryParams]="
+              workflow.kind === 'Main' && workflow.versionId ? { editor: 'guided' } : null
+            "
+            >{{ name(workflow) }}</a
+          >
         </h3>
         @if (workflow.description) {
           <p class="description">
@@ -275,6 +281,9 @@
         <a
           class="open-link"
           [routerLink]="designer(workflow)"
+          [queryParams]="
+            workflow.kind === 'Main' && workflow.versionId ? { editor: 'guided' } : null
+          "
           [attr.aria-label]="
             (workflow.versionStatus === 'Draft'
               ? t('Continue editing ', 'متابعة تعديل ')

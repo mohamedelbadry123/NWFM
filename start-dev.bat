@@ -20,7 +20,7 @@ if errorlevel 1 (
 )
 where node >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Install Node.js 22.12 or newer in the 22.x release line.
+    echo ERROR: Install Node.js 22.22.3 or newer in the 22.x release line.
     goto failed
 )
 where npm >nul 2>&1
@@ -63,15 +63,16 @@ if "%openBrowser%"=="1" (
     start "NWFM Browser" /min /D "%~dp0" "%ComSpec%" /c ""%~f0" browser"
 )
 
+echo Waiting for the APIs and frontends to be ready...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\wait-dev-service.ps1" -Component backend,frontend,operations-backend,operations-frontend
+if errorlevel 1 goto failed
+
 echo.
 echo Frontend:                http://localhost:4200
 echo API explorer:            http://localhost:5081/swagger
 echo Operations frontend:     http://localhost:4210
 echo Operations API explorer: http://localhost:5082/swagger
 echo.
-echo Wait for the server windows to report that they are ready.
-if "%openBrowser%"=="1" echo Each application opens in your browser as soon as it is ready.
-echo SQL Server must be running with the configured NWFM connection.
 echo To stop an application, press Ctrl+C in its server window.
 exit /b 0
 

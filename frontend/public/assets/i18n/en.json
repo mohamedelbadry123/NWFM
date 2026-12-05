@@ -2080,7 +2080,10 @@
       "branches": "Cities",
       "operationAreas": "Operation areas",
       "activityTypes": "Activity",
-      "activitySources": "Activity Sources"
+      "activitySources": "Activity Sources",
+      "activityStatuses": "Activity Statuses",
+      "taskTypeStatuses": "Task Type Statuses",
+      "stepStatuses": "Step Statuses"
     },
     "kind": "Type",
     "url": "URL",

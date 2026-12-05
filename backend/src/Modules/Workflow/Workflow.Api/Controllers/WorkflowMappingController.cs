@@ -22,6 +22,31 @@ public sealed class WorkflowMappingController(IDesignerMappingCatalog catalog) :
     }
     [HttpGet("related-definitions")]
     public Task<IReadOnlyList<MappingDefinitionChoice>> Related(CancellationToken ct) => catalog.RelatedAsync(ct);
+    [HttpGet("more-info-related")]
+    public Task<IReadOnlyList<MappingDefinitionChoice>> MoreInfoRelated(Guid definitionId, Guid versionId, CancellationToken ct) =>
+        catalog.MoreInfoRelatedAsync(definitionId, versionId, ct);
+
+    [HttpGet("more-info-sources")]
+    [ProducesResponseType(typeof(MappingCatalog), 200)]
+    public async Task<IActionResult> MoreInfoSources(Guid definitionId, Guid versionId, CancellationToken ct,
+        [FromQuery] Guid? relatedDefinitionId = null, [FromQuery] Guid? relatedVersionId = null)
+    {
+        if (relatedDefinitionId.HasValue || relatedVersionId.HasValue)
+        {
+            if (relatedDefinitionId is not Guid sourceDefinition || relatedVersionId is not Guid sourceVersion)
+                return NotFound();
+            var candidate = new MappingTreePin(sourceDefinition, sourceVersion);
+            var eligible = await catalog.MoreInfoRelatedAsync(definitionId, versionId, ct, candidate: candidate);
+            if (!eligible.Any(c => c.DefinitionId == sourceDefinition && c.VersionId == sourceVersion)) return NotFound();
+            definitionId = sourceDefinition;
+            versionId = sourceVersion;
+        }
+        var result = await catalog.GetMoreInfoAsync(definitionId, versionId, ct);
+        return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
+    }
+    [HttpGet("more-info-parents")]
+    public Task<IReadOnlyList<MappingDefinitionChoice>> MoreInfoParents(Guid definitionId, Guid versionId, CancellationToken ct) =>
+        catalog.MoreInfoParentsAsync(definitionId, versionId, ct);
     [HttpPost("validate")]
     [ProducesResponseType(typeof(MappingValidationResponse), 200)]
     public async Task<IActionResult> Validate(Guid definitionId, Guid versionId, MappingAuthoringRequest input, CancellationToken ct)

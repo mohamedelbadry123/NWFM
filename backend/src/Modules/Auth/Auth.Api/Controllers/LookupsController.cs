@@ -3,12 +3,12 @@ using Auth.Application.Lookups.Commands.CreateLookup;
 using Auth.Application.Lookups.Commands.SetLookupStatus;
 using Auth.Application.Lookups.Commands.UpdateLookup;
 using Auth.Application.Lookups.Queries;
-using NWFM.Shared.Constants;
+using Auth.Domain.Entities.Lookups;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using NWFM.Shared.Results;
+using NWFM.Shared.Constants;
 
 namespace Auth.Api.Controllers;
 
@@ -46,6 +46,51 @@ public sealed class LookupsController(ISender sender) : ControllerBase
     [HttpPut("activity-sources/{id:guid}/status")]
     [Authorize(Policy = NwfmPolicies.ManageLookups)]
     public Task<IActionResult> SetActivitySourceStatus(Guid id, SetLookupStatusRequest request, CancellationToken ct) => SetStatus("ActivitySource", id, request, ct);
+
+    [HttpGet("activity-statuses")]
+    public Task<IActionResult> GetActivityStatuses([FromQuery] LookupListQuery query, CancellationToken ct) => Get(WorkflowStatusLookup.Activity, query, ct);
+
+    [HttpPost("activity-statuses")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> CreateActivityStatus(CreateLookupRequest request, CancellationToken ct) => Create(WorkflowStatusLookup.Activity, request, ct);
+
+    [HttpPut("activity-statuses/{id:guid}")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> UpdateActivityStatus(Guid id, UpdateLookupRequest request, CancellationToken ct) => Update(WorkflowStatusLookup.Activity, id, request, ct);
+
+    [HttpPut("activity-statuses/{id:guid}/status")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> SetActivityStatusActive(Guid id, SetLookupStatusRequest request, CancellationToken ct) => SetStatus(WorkflowStatusLookup.Activity, id, request, ct);
+
+    [HttpGet("task-type-statuses")]
+    public Task<IActionResult> GetTaskTypeStatuses([FromQuery] LookupListQuery query, CancellationToken ct) => Get(WorkflowStatusLookup.TaskType, query, ct);
+
+    [HttpPost("task-type-statuses")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> CreateTaskTypeStatus(CreateLookupRequest request, CancellationToken ct) => Create(WorkflowStatusLookup.TaskType, request, ct);
+
+    [HttpPut("task-type-statuses/{id:guid}")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> UpdateTaskTypeStatus(Guid id, UpdateLookupRequest request, CancellationToken ct) => Update(WorkflowStatusLookup.TaskType, id, request, ct);
+
+    [HttpPut("task-type-statuses/{id:guid}/status")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> SetTaskTypeStatusActive(Guid id, SetLookupStatusRequest request, CancellationToken ct) => SetStatus(WorkflowStatusLookup.TaskType, id, request, ct);
+
+    [HttpGet("step-statuses")]
+    public Task<IActionResult> GetStepStatuses([FromQuery] LookupListQuery query, CancellationToken ct) => Get(WorkflowStatusLookup.Step, query, ct);
+
+    [HttpPost("step-statuses")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> CreateStepStatus(CreateLookupRequest request, CancellationToken ct) => Create(WorkflowStatusLookup.Step, request, ct);
+
+    [HttpPut("step-statuses/{id:guid}")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> UpdateStepStatus(Guid id, UpdateLookupRequest request, CancellationToken ct) => Update(WorkflowStatusLookup.Step, id, request, ct);
+
+    [HttpPut("step-statuses/{id:guid}/status")]
+    [Authorize(Policy = NwfmPolicies.ManageLookups)]
+    public Task<IActionResult> SetStepStatusActive(Guid id, SetLookupStatusRequest request, CancellationToken ct) => SetStatus(WorkflowStatusLookup.Step, id, request, ct);
 
     [HttpGet("departments")]
     public Task<IActionResult> GetDepartments([FromQuery] LookupListQuery query, CancellationToken ct) =>

@@ -19,7 +19,7 @@ test('coverage accounts for source examples, paragraphs, risks, do/dont points a
   for (const kind of ['example', 'requirement', 'strategy', 'prose'])
     assert.ok(units.some((unit) => unit.kind === kind));
   assert.equal(sourceUnits(source.replaceAll('\n', '\r\n')).length, units.length);
-  const prohibition = units.find((unit) => unit.text.includes('Skip authorization merely'));
+  const prohibition = units.find((unit) => unit.text.includes('Skip authorization because'));
   assert.ok(prohibition.heading.endsWith("/ Don't"));
   const obligation = units.find((unit) => unit.text.includes('Derive tenant context from'));
   assert.ok(obligation.heading.endsWith('/ Do'));
@@ -90,6 +90,9 @@ test('expanded requirements retain explicit operational gaps instead of claiming
   assert.match(appendOnly.reason, /not a WORM ledger/);
   assert.match(appendOnly.deploymentRequirement, /every required audit class/);
   assert.equal(find('Authorize the exact tenant, object, and operation').status, 'repository');
+  const crossTenant = find('Restrict cross-tenant operations to explicitly authorized');
+  assert.equal(crossTenant.status, 'repository-and-deployment');
+  assert.match(crossTenant.deploymentRequirement, /audit record for each cross-tenant operation/);
   assert.equal(find('Restrict signed URLs to the required object').status, 'not-applicable');
   assert.equal(
     find('Generate tenant API credentials with a cryptographically secure').status,

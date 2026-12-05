@@ -4,6 +4,7 @@ import { chatgpt } from 'e2e/oauth/chatgpt';
 import { replayOnly } from './scripts/e2e/replay-only.js';
 import { replayReceipt } from './scripts/e2e/replay-receipt.js';
 import { designerFixtureUsers } from './scripts/e2e/fixture-users.js';
+import { e2ePorts } from './scripts/e2e/ports.js';
 
 const replay =
   process.env.NWFM_E2E_REPLAY === '1' ||
@@ -74,7 +75,7 @@ export default {
         timezoneId: 'Asia/Riyadh',
       }),
       app: {
-        url: 'http://localhost:4200',
+        url: `http://localhost:${e2ePorts.frontend}`,
         identity: 'nwfm-isolated-e2e',
         environment: 'test',
         command: {
@@ -82,6 +83,7 @@ export default {
           args: ['scripts/e2e/start-app.mjs'],
           inheritEnv: [
             'NWFM_E2E_OWNER_RUN_ID',
+            'NWFM_E2E_PORT_OFFSET',
             'NWFM_TEST_PASSWORD',
             'DOTNET_*',
             'NUGET_*',

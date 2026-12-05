@@ -1,6 +1,7 @@
 namespace Workflow.Domain.Entities;
 
 using NWFM.Shared.Domain;
+using NWFM.Shared.Integration.Workflow;
 using NWFM.Shared.MultiTenancy;
 using Workflow.Domain.Enums;
 
@@ -10,6 +11,9 @@ using Workflow.Domain.Enums;
 /// </summary>
 public sealed class ActivityInstance : Entity, ITenantAware
 {
+    public WorkflowLookupItem? BusinessStatus { get; private set; }
+    public void SetBusinessStatus(WorkflowLookupItem status) => BusinessStatus = status;
+
     public Guid OrganizationId { get; private set; }
     public Guid WorkflowInstanceId { get; private set; }
     public string ActivityNodeKey { get; private set; } = string.Empty;
@@ -19,6 +23,8 @@ public sealed class ActivityInstance : Entity, ITenantAware
     public DateTime StartedAt { get; private set; }
     public DateTime? CompletedAt { get; private set; }
     public DateTime? FailedAt { get; private set; }
+    public string? MoreInfoSnapshotJson { get; private set; }
+    public void CaptureMoreInfo(string? snapshot) => MoreInfoSnapshotJson ??= snapshot;
     public string? FailureReason { get; private set; }
     public Guid? ExecutionTokenId { get; private set; }
     public string? Phase { get; private set; }
@@ -34,7 +40,13 @@ public sealed class ActivityInstance : Entity, ITenantAware
     public void MarkSlaBreached(DateTime at) => SlaBreachedAt ??= at;
     public void SetPendingOutcome(string? outcome) => PendingOutcome = outcome;
     public void AttachToken(Guid? tokenId) => ExecutionTokenId = tokenId;
-    public void Reopen() { Status = ActivityInstanceStatus.Active; FailedAt = null; FailureReason = null; }
+    public void Reopen()
+    {
+        Status = ActivityInstanceStatus.Active;
+        FailedAt = null;
+        FailureReason = null;
+        MoreInfoSnapshotJson = null;
+    }
 
     private ActivityInstance() { }
 
@@ -48,21 +60,21 @@ public sealed class ActivityInstance : Entity, ITenantAware
     {
         return new ActivityInstance
         {
-            Id                 = Guid.NewGuid(),
-            OrganizationId     = organizationId,
+            Id = Guid.NewGuid(),
+            OrganizationId = organizationId,
             WorkflowInstanceId = workflowInstanceId,
-            ActivityNodeKey    = activityNodeKey,
-            ActivityType       = activityType,
-            Name               = name,
-            Status             = ActivityInstanceStatus.Active,
-            StartedAt          = startedAt,
-            CreatedAt          = startedAt,
+            ActivityNodeKey = activityNodeKey,
+            ActivityType = activityType,
+            Name = name,
+            Status = ActivityInstanceStatus.Active,
+            StartedAt = startedAt,
+            CreatedAt = startedAt,
         };
     }
 
     public void Complete(DateTime completedAt)
     {
-        Status      = ActivityInstanceStatus.Completed;
+        Status = ActivityInstanceStatus.Completed;
         Phase = "Completed";
         CompletedAt = completedAt;
         SetUpdated(completedAt);
@@ -70,16 +82,16 @@ public sealed class ActivityInstance : Entity, ITenantAware
 
     public void Skip(DateTime skippedAt)
     {
-        Status      = ActivityInstanceStatus.Skipped;
+        Status = ActivityInstanceStatus.Skipped;
         CompletedAt = skippedAt;
         SetUpdated(skippedAt);
     }
 
     public void Fail(string reason, DateTime failedAt)
     {
-        Status        = ActivityInstanceStatus.Failed;
+        Status = ActivityInstanceStatus.Failed;
         FailureReason = reason;
-        FailedAt      = failedAt;
+        FailedAt = failedAt;
         SetUpdated(failedAt);
     }
 }

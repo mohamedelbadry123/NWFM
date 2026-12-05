@@ -1,6 +1,7 @@
 export const designerSuites = [
   'create-scope',
   'scope-rows',
+  'status-lookups',
   'designer-autosave',
   'draft-preservation',
   'embedded-forms',
@@ -9,7 +10,9 @@ export const designerSuites = [
   'hierarchy',
   'library',
   'mapping-acceptance',
+  'more-info',
   'ordered-routing',
+  'release-compatibility',
   'role-assignment',
   'routing',
   'routing-runtime',

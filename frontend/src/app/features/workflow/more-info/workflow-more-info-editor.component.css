@@ -1,0 +1,91 @@
+.placement-board {
+  display: grid;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+.widget-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.3rem;
+  align-items: stretch;
+}
+.widget,
+.drop {
+  grid-row: 1;
+  border: 1px solid var(--ds-border);
+  border-radius: 0.4rem;
+  min-height: 2rem;
+  min-width: 0;
+}
+.widget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--ds-surface);
+  padding: 0.25rem 0.5rem;
+}
+.widget-label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: start;
+  flex: 1;
+  min-width: 0;
+}
+.move {
+  cursor: grab;
+  padding: 0.35rem;
+  color: var(--ds-text-2);
+}
+.drop {
+  border-style: dashed;
+  color: var(--ds-text-2);
+  background: transparent;
+}
+.drop:disabled {
+  opacity: 0.45;
+}
+.drop.available {
+  z-index: 1;
+  background: var(--ds-surface);
+  border-color: var(--ds-primary);
+  color: var(--ds-primary);
+}
+.drop.over,
+.drop.available:focus-visible,
+.drop.available:hover {
+  background: var(--ds-primary-soft);
+}
+button[aria-pressed='true'] {
+  outline: 2px solid var(--ds-primary);
+  outline-offset: -2px;
+}
+
+.widget-section {
+  container-type: inline-size;
+  min-width: 0;
+}
+.widget-workspace {
+  display: grid;
+  gap: 0.75rem;
+}
+.widget-workspace > button {
+  justify-self: start;
+}
+@container (min-width: 42rem) {
+  .widget-workspace.choosing {
+    grid-template-columns: minmax(0, 3fr) minmax(15rem, 2fr);
+    align-items: start;
+  }
+  .choosing > .placement-board {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .choosing > .source-panel {
+    grid-row: 1;
+    grid-column: 2;
+    min-width: 0;
+  }
+  .choosing > :not(.source-panel):not(.placement-board) {
+    grid-column: 1 / -1;
+  }
+}

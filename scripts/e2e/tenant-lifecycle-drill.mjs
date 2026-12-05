@@ -7,7 +7,7 @@ import path from 'node:path';
 // Every probe uses a third database inside the launcher's disposable SQL container.
 // The application tenants stay active. Assertions inspect SQL state after the actual
 // operator CLI has completed; no generated success report can replace these checks.
-export async function runTenantLifecycleDrill({ containerId, runId, sqlPort, sql }) {
+export async function runTenantLifecycleDrill({ containerId, runId, sqlPort, sql, cliPath }) {
   assert.equal(process.env.NWFM_E2E_ISOLATED, '1');
   assert.match(containerId, /^[a-f0-9]{64}$/);
   assert.match(runId, /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
@@ -34,9 +34,6 @@ export async function runTenantLifecycleDrill({ containerId, runId, sqlPort, sql
   const operatorConnection = connection(target, operator, operatorPassword);
   const recoveryConnection = connection(recovery, operator, operatorPassword);
   const deniedConnection = connection(target, denied, deniedPassword);
-  const cliPath = path.resolve(
-    'backend/tools/NWFM.TenantAdmin/bin/Release/net10.0/NWFM.TenantAdmin.dll',
-  );
 
   // A real SQL backup/restore also exercises persisted metadata and identity SIDs.
   // Remove copied request credentials immediately: a recovery copy is never an

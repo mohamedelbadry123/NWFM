@@ -53,7 +53,20 @@ public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IW
     [HttpPost("children")]
     [Authorize(Policy = NwfmPolicies.ManageDefinitions)]
     public async Task<IActionResult> OpenChild(WorkspaceChildInput input, CancellationToken ct)
-    { var result = await workspace.OpenChildAsync(input, Context.ActorId, ct); return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error); }
+    {
+        var result = await workspace.OpenChildAsync(input, Context.ActorId, ct);
+        if (result.IsSuccess) return Ok(result.Value);
+        return result.Error.Code == "Workflow.Draft.Conflict" ? Conflict(result.Error) : BadRequest(result.Error);
+    }
+
+    [HttpGet("versions/{parentVersionId:guid}/child-outlines")]
+    [Authorize(Policy = NwfmPolicies.ManageDefinitions)]
+    public async Task<IActionResult> ChildOutlines(Guid parentVersionId, CancellationToken ct)
+    {
+        if (!TryResolveTenant(out _)) return Forbid();
+        var result = await workspace.ChildOutlinesAsync(parentVersionId, ct);
+        return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
+    }
 
     [HttpGet("children")]
     [Authorize(Policy = NwfmPolicies.ManageDefinitions)]
@@ -70,7 +83,9 @@ public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IW
 
     [HttpGet("instances/{id:guid}")]
     [Authorize(Policy = NwfmPolicies.ViewInstances)]
-    public async Task<IActionResult> Get(Guid id, [FromQuery] Guid? demoActorId, CancellationToken ct)
+    [ProducesResponseType(typeof(WorkspaceDetail), Microsoft.AspNetCore.Http.StatusCodes.Status200OK)]
+    public async Task<IActionResult> Get(Guid id, [FromQuery] Guid? demoActorId, CancellationToken ct,
+        [FromServices] IWorkItemMoreInfo moreInfo)
     {
         var result = await workspace.GetAsync(id, Context.ActorId, Administrator, demoActorId, ct);
         if (result.IsFailure) return BadRequest(result.Error);
@@ -86,7 +101,14 @@ public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IW
                     }).ToList()
                 }).ToList()
             };
-        return Ok(detail);
+        IReadOnlyList<TaskTypeMoreInfoDto> panels = [];
+        if (demoActorId is null && detail.Tree.FirstOrDefault() is { ParentInstanceId: null } root
+            && root.Activities.Any(activity => activity.Type == "MainActivity" && activity.Status != "Pending"))
+        {
+            var visits = await moreInfo.ReadInstanceTaskTypesAsync(Context.OrganizationId, id, Context.ActorId, ct);
+            if (visits.IsSuccess) panels = visits.Value;
+        }
+        return Ok(detail.WithTaskTypeDetails(panels));
     }
 
     [HttpPost("tasks/{id:guid}/actions")]

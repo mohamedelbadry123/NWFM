@@ -1,6 +1,6 @@
 # Tenant security implementation and operating requirements
 
-Source: [OWASP Multi-Tenant Application Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html), retrieved 2026-11-12.
+Source: [OWASP Multi-Tenant Application Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html), retrieved 2026-12-05.
 The unmodified article and its CC-BY-SA-4.0 license are in `vendor/`. The adapted
 requirement mapping in `tenant-controls.json` is also attributed to the OWASP Cheat
 Sheet Series Team and provided under CC-BY-SA-4.0.
@@ -179,9 +179,24 @@ repository. These are explicit obligations, not passing automated checks:
 - Verify encryption, key isolation, key rotation and recoverability against the
   selected managed services.
 
+## Upstream reconciliation, 2026-12-05
+
+The current OWASP snapshot has SHA-256
+`ed7322778a3ff954e4667f05f9c1c4ba24657b326a3df6b591e04456e3bd458d`.
+It contains 123 source units. The catalog maps 69 to repository controls, 38 to
+repository and deployment controls, 2 to deployment controls, and 14 to
+implementation examples or strategies classified as inapplicable.
+
+OWASP consolidated examples for tenant identity, resource lookup and caching.
+The revised ORM guidance maps to NWFM's dedicated SQL Server database boundary
+and constrained application role. The explicit cross-tenant operator requirement
+maps to the offline lifecycle path and deployment evidence for privileged access
+and audit records. The existing retention, restore and monitoring obligations
+continue to apply.
+
 ## Upstream reconciliation, 2026-11-12
 
-The current pin is SHA-256
+The November snapshot had SHA-256
 `b546aa45feefa54f42d025e9823cd15d2cc67f1eb8d4c7b555775650321c050a`.
 Its **146 source units** comprise **75 repository**, **47 repository-and-deployment**,
 **2 deployment**, and **22 not-applicable** mappings. **49 units still require

@@ -39,5 +39,8 @@
   "version": "0.0.0",
   "engines": {
     "node": ">=22.22.3 <23"
+  },
+  "overrides": {
+    "tar": "8.1.3"
   }
 }

@@ -1,6 +1,7 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { randomUUID } from 'node:crypto';
+import { e2ePorts } from '../scripts/e2e/ports.js';
 import { apiFor, type Task } from './support/activity-forms.js';
 import { designerAccounts } from './support/designer-accounts.js';
 const accounts = designerAccounts('unrc');
@@ -114,7 +115,7 @@ for (const scenario of ['FAIL-', 'COMPLETE-']) {
       expect(release.attempts).toBe(3);
       expect(active(blocked, 'contractor')).toHaveLength(0);
       expect(blocked.tree.every((r) => r.status !== 'Completed')).toBe(true);
-      const recovery = await fetch('http://127.0.0.1:5091/unrc/recover', {
+      const recovery = await fetch(`http://127.0.0.1:${e2ePorts.httpTransport}/unrc/recover`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reference }),

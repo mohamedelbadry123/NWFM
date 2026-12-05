@@ -140,6 +140,12 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var context = new MappingResolutionContext(_orgId, actor, ownRoot.Id, invocation.Id, now, selections);
         var result = await resolver.ResolveAsync(eventSource, context, default); result.Value.GetInt32().Should().Be(7); result.InstanceId.Should().Be(selectedChild.Id);
         var form = await resolver.ResolveAsync(formSource, context, default); form.Value.GetInt32().Should().Be(13); form.SubmissionId.Should().Be(submissionId); form.FormVisitId.Should().Be(visitId);
+        var capturedForm = await resolver.ResolveMoreInfoAsync(item, new("answer", "Answer", "Answer", formSource with { SelectorId = null }), actor, default);
+        capturedForm.Value.GetInt32().Should().Be(13);
+        capturedForm.SubmissionId.Should().Be(submissionId);
+        var capturedEvent = await resolver.ResolveMoreInfoAsync(item, new("event", "Event", "Event", eventSource with { SelectorId = null }), actor, default);
+        capturedEvent.Value.GetInt32().Should().Be(7);
+        capturedEvent.InstanceId.Should().Be(selectedChild.Id);
         invocation.Bind("[]", Config(selections), Config(new[] { result, form })); await _db.SaveChangesAsync();
         ChildInstance(selected, "repeated-child", 88); await _db.SaveChangesAsync();
         (await resolver.ResolveAsync(eventSource, context, default)).Value.GetInt32().Should().Be(7);

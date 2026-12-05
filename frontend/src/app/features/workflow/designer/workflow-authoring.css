@@ -1,0 +1,150 @@
+.authoring-diagram-hidden,
+.authoring-content [hidden] {
+  display: none;
+}
+
+.authoring-content {
+  display: contents;
+}
+
+.authoring-guided {
+  display: block;
+  flex: 1;
+  overflow: auto;
+  padding: clamp(16px, 3vw, 32px);
+  color: var(--ds-text);
+  background: var(--ds-bg);
+}
+
+.authoring-header,
+.authoring-steps,
+.authoring-entry {
+  padding: 12px clamp(16px, 3vw, 32px);
+  border-block-end: 1px solid var(--ds-border);
+}
+
+.authoring-header,
+.authoring-list li,
+.authoring-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.authoring-header,
+.authoring-list li {
+  justify-content: space-between;
+}
+
+.authoring-header h1,
+.authoring-lead h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.authoring-caption,
+.authoring-lead p {
+  color: var(--ds-text-2);
+  font-size: 0.875rem;
+}
+
+.authoring-steps ol {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.authoring-steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  color: var(--ds-text);
+  text-align: start;
+  font-size: 0.875rem;
+}
+
+.authoring-steps button[aria-current='step'] {
+  border-color: var(--ds-primary);
+  background: var(--ds-primary-soft);
+  font-weight: 650;
+}
+
+.authoring-steps small {
+  display: block;
+  color: var(--ds-text-2);
+  font-weight: 400;
+}
+
+.authoring-step-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ds-border);
+  border-radius: 50%;
+}
+
+.authoring-steps button[aria-current='step'] .authoring-step-number {
+  color: var(--ds-primary);
+  border-color: currentColor;
+}
+
+.authoring-lead,
+.authoring-card,
+.authoring-next,
+.authoring-guided .designer-settings,
+.authoring-guided .authoring-more-info {
+  max-width: 920px;
+  margin-inline: auto;
+}
+
+.authoring-card,
+.authoring-guided .designer-settings,
+.authoring-guided .authoring-more-info {
+  margin-block-start: 18px;
+  padding: 16px;
+  border: 1px solid var(--ds-border);
+  border-radius: 12px;
+  background: var(--ds-surface, var(--ds-bg));
+}
+
+.authoring-guided .designer-settings,
+.authoring-guided .authoring-more-info {
+  max-height: none;
+  overflow: visible;
+}
+
+.authoring-list li {
+  padding-block: 12px;
+  border-block-end: 1px solid var(--ds-border);
+}
+
+.authoring-list li:last-child {
+  border-block-end: 0;
+}
+
+.authoring-next,
+.authoring-review > .authoring-actions,
+.authoring-review h3 {
+  margin-block-start: 16px;
+}
+
+.authoring-more-info {
+  flex-shrink: 0;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+@media (max-width: 660px) {
+  .authoring-steps ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

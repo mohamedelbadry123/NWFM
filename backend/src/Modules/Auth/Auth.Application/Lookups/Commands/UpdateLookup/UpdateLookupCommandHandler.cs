@@ -1,10 +1,11 @@
-using NWFM.Shared.Caching;
-using NWFM.Shared.Constants;
 using Auth.Application.Common.Interfaces;
 using Auth.Application.Constants;
 using Auth.Application.Lookups.Queries;
+using Auth.Domain.Entities.Lookups;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using NWFM.Shared.Caching;
+using NWFM.Shared.Constants;
 using NWFM.Shared.Exceptions;
 using NWFM.Shared.Results;
 
@@ -22,6 +23,7 @@ public sealed class UpdateLookupCommandHandler(IAuthDbContext context, ICacheSer
                 return Result<LookupItemDto>.Failure(new Error("Auth.LookupParentInvalid", "Select an active parent lookup."));
             Result<LookupItemDto> updated = type switch
             {
+                _ when WorkflowStatusLookup.Supports(type) => await UpdateWorkflowStatus(type, request, ct),
                 "Department" => await UpdateDepartment(request, ct),
                 "FieldActivityType" => await UpdateFieldActivityType(request, ct),
                 "ActivitySource" => await UpdateActivitySource(request, ct),
@@ -111,5 +113,13 @@ public sealed class UpdateLookupCommandHandler(IAuthDbContext context, ICacheSer
         if (entity is null) return Result<LookupItemDto>.Failure(AuthErrors.LookupNotFound);
         entity.Update(request.NameEn, request.NameAr, request.Kind ?? "", request.Url);
         return ActivityLookups.Map(entity);
+    }
+
+    private async Task<Result<LookupItemDto>> UpdateWorkflowStatus(string category, UpdateLookupCommand request, CancellationToken ct)
+    {
+        var entity = await context.WorkflowStatuses.SingleOrDefaultAsync(x => x.Category == category && x.Id == request.Id, ct);
+        if (entity is null) return Result<LookupItemDto>.Failure(AuthErrors.LookupNotFound);
+        entity.Update(request.NameEn, request.NameAr);
+        return Map(entity.Id, entity.Code, entity.NameEn, entity.NameAr, entity.IsActive, null);
     }
 }

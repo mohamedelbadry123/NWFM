@@ -383,13 +383,10 @@ export class WorkflowWorkspaceComponent implements OnInit {
     this.api.create(this.name, this.nameAr, this.settings).subscribe({
       next: (r) => {
         this.busy.set(false);
-        this.router.navigate([
-          '/admin/workflow/definitions',
-          r.definitionId,
-          'versions',
-          r.versionId,
-          'designer',
-        ]);
+        this.router.navigate(
+          ['/admin/workflow/definitions', r.definitionId, 'versions', r.versionId, 'designer'],
+          { queryParams: { editor: 'guided' } },
+        );
       },
       error: (e) => {
         this.busy.set(false);

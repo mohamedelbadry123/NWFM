@@ -56,15 +56,23 @@ public sealed class CreateWorkflowDraftCommandHandler
             request.ChangeSummary);
 
         // A fresh canvas still belongs to the same workflow classification and eligible territory.
-        // Published JSON is copied verbatim; the source version and its content hash stay immutable.
-        var previous = await _versionRepo.GetLatestPublishedAsync(request.DefinitionId, cancellationToken);
+        var previous = await PreviousVersionAsync(_versionRepo, request.DefinitionId, nextNumber, cancellationToken);
         if (previous?.WorkspaceJson is { } workspaceJson)
-            version.SetWorkspace(workspaceJson);
+            version.SetWorkspace(Workspace.MoreInfoDraftPins.Rebind(workspaceJson, request.DefinitionId, previous.Id, version.Id,
+                includeTaskTypes: false));
 
         await _versionRepo.AddAsync(version, cancellationToken);
         await _versionRepo.SaveChangesAsync(cancellationToken);
 
         return Result.Success(MapToDto(version));
+    }
+
+    internal static async Task<WorkflowVersion?> PreviousVersionAsync(IWorkflowVersionRepository versions, Guid definitionId, int nextNumber, CancellationToken ct)
+    {
+        var published = await versions.GetLatestPublishedAsync(definitionId, ct);
+        if (published is not null || nextNumber <= 1) return published;
+        var history = await versions.GetPagedByDefinitionAsync(definitionId, 1, 1, ct);
+        return history.Items.FirstOrDefault();
     }
 
     internal static WorkflowVersionDto MapToDto(WorkflowVersion v) =>

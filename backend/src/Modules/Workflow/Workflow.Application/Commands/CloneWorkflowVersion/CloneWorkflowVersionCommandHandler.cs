@@ -7,7 +7,6 @@ using Workflow.Application.Commands.CreateWorkflowDraft;
 using Workflow.Application.Constants;
 using Workflow.Application.DTOs;
 using Workflow.Domain.Entities;
-using Workflow.Domain.Enums;
 using Workflow.Domain.Repositories;
 
 public sealed class CloneWorkflowVersionCommandHandler
@@ -16,15 +15,17 @@ public sealed class CloneWorkflowVersionCommandHandler
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkflowDefinitionRepository _definitionRepo;
     private readonly IWorkflowVersionRepository _versionRepo;
+    private readonly IWorkflowXmlCompiler _compiler;
 
     public CloneWorkflowVersionCommandHandler(
         IWorkflowFeatureGate gate,
         IWorkflowDefinitionRepository definitionRepo,
-        IWorkflowVersionRepository versionRepo)
+        IWorkflowVersionRepository versionRepo, IWorkflowXmlCompiler compiler)
     {
         _gate = gate;
         _definitionRepo = definitionRepo;
         _versionRepo = versionRepo;
+        _compiler = compiler;
     }
 
     public async Task<Result<WorkflowVersionDto>> Handle(
@@ -54,6 +55,14 @@ public sealed class CloneWorkflowVersionCommandHandler
         var nextNumber = await _versionRepo.GetNextVersionNumberAsync(
             source.WorkflowDefinitionId, cancellationToken);
 
+        // Older source versions can predate the workflow's binding to an Activity.
+        if (nextNumber > 2)
+        {
+            var previous = await CreateWorkflowDraftCommandHandler.PreviousVersionAsync(_versionRepo, source.WorkflowDefinitionId, nextNumber, cancellationToken);
+            if (Workspace.WorkflowActivityIdentity.ChangeError(previous?.WorkspaceJson, source.WorkspaceJson) is { } activityError)
+                return Result.Failure<WorkflowVersionDto>(activityError);
+        }
+
         var now = DateTime.UtcNow;
         var draft = WorkflowVersion.CreateDraft(
             source.WorkflowDefinitionId,
@@ -62,9 +71,24 @@ public sealed class CloneWorkflowVersionCommandHandler
             now,
             request.ChangeSummary ?? $"Cloned from v{source.VersionNumber}");
 
+        var settings = Workspace.MoreInfoDraftPins.Rebind(source.WorkspaceJson, source.WorkflowDefinitionId, source.Id, draft.Id);
+        draft.SetWorkspace(settings);
         if (!string.IsNullOrEmpty(source.XmlContent))
-            draft.UpdateXml(source.XmlContent, source.XmlHash ?? string.Empty, now);
-            draft.SetWorkspace(source.WorkspaceJson);
+        {
+            var xml = source.XmlContent;
+            var hash = source.XmlHash ?? string.Empty;
+            if (settings != source.WorkspaceJson)
+            {
+                using var reader = System.Xml.XmlReader.Create(new StringReader(xml), new System.Xml.XmlReaderSettings
+                { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 512 * 1024 });
+                var document = System.Xml.Linq.XDocument.Load(reader, System.Xml.Linq.LoadOptions.PreserveWhitespace);
+                document.Root!.SetAttributeValue("workspaceJson", settings);
+                xml = document.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
+                var result = _compiler.Compile(xml, out hash);
+                if (result.IsFailure) return Result.Failure<WorkflowVersionDto>(result.Error);
+            }
+            draft.UpdateXml(xml, hash, now);
+        }
 
         if (!string.IsNullOrEmpty(source.DesignerJson))
             draft.UpdateDesignerJson(source.DesignerJson, now);

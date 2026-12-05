@@ -240,6 +240,9 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<string>("BusinessStatus")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("datetime2");
 
@@ -258,6 +261,9 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Property<string>("FailureReason")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("MoreInfoSnapshotJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -837,6 +843,36 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.ToTable("work_item_candidates", "Workflow");
                 });
 
+            modelBuilder.Entity("Workflow.Domain.Entities.WorkItemMoreInfoSnapshot", b =>
+                {
+                    b.Property<Guid>("ActivityInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("OrganizationId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SectionsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("WorkItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkflowVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ActivityInstanceId");
+
+                    b.HasIndex("WorkItemId")
+                        .IsUnique();
+
+                    b.ToTable("work_item_more_info", "Workflow");
+                });
+
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowAssignmentGroup", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1393,6 +1429,9 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ParentTokenId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ProposedActivityStatusCode")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1591,6 +1630,9 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("BusinessStatus")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("datetime2");
@@ -2247,6 +2289,24 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.HasIndex("Status", "Deadline");
 
                     b.ToTable("mapping_invocations", "Workflow");
+                });
+
+            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowMoreInfoInputs", b =>
+                {
+                    b.Property<Guid>("WorkflowInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ValuesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("WorkflowInstanceId");
+
+                    b.ToTable("workflow_more_info_inputs", "Workflow");
                 });
 
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowNotificationLog", b =>
@@ -2923,6 +2983,9 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("PublishedBusinessStatusesJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid?>("PublishedByUserId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3091,6 +3154,15 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Navigation("Calendar");
                 });
 
+            modelBuilder.Entity("Workflow.Domain.Entities.WorkItemMoreInfoSnapshot", b =>
+                {
+                    b.HasOne("Workflow.Domain.Entities.WorkItem", null)
+                        .WithOne()
+                        .HasForeignKey("Workflow.Domain.Entities.WorkItemMoreInfoSnapshot", "WorkItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowDepartmentMember", b =>
                 {
                     b.HasOne("Workflow.Domain.Entities.WorkflowDepartment", "Department")
@@ -3127,6 +3199,15 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Navigation("AssignmentGroup");
 
                     b.Navigation("Participant");
+                });
+
+            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowMoreInfoInputs", b =>
+                {
+                    b.HasOne("Workflow.Domain.Entities.WorkflowInstance", null)
+                        .WithOne()
+                        .HasForeignKey("Workflow.Domain.Entities.WorkflowMoreInfoInputs", "WorkflowInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowTransition", b =>
