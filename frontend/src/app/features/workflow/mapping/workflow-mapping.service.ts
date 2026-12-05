@@ -1,3 +1,4 @@
+import type { MoreInfoSourceChoice } from '../more-info/more-info.models';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ApiConfiguration } from '@shared/models/api-configuration';
@@ -37,6 +38,26 @@ export class WorkflowMappingService {
   catalog(rootDefinitionId: string, rootVersionId: string) {
     return this.http.get<MappingCatalog>(
       `${this.mapping(rootDefinitionId, rootVersionId)}/sources`,
+    );
+  }
+  moreInfoParents(definitionId: string, versionId: string) {
+    return this.http.get<MappingDefinitionChoice[]>(
+      `${this.mapping(definitionId, versionId)}/more-info-parents`,
+    );
+  }
+  moreInfoRelated(definitionId: string, versionId: string) {
+    return this.http.get<MappingDefinitionChoice[]>(
+      `${this.mapping(definitionId, versionId)}/more-info-related`,
+    );
+  }
+  moreInfoSources(definitionId: string, versionId: string, related?: MappingDefinitionChoice) {
+    return this.http.get<{ sources: MoreInfoSourceChoice[] }>(
+      `${this.mapping(definitionId, versionId)}/more-info-sources`,
+      {
+        params: related
+          ? { relatedDefinitionId: related.definitionId, relatedVersionId: related.versionId }
+          : {},
+      },
     );
   }
   /** Published workflows the signed-in user may read from; no values and no criteria are involved. */

@@ -11,6 +11,7 @@ public sealed class WorkflowInstanceConfiguration : IEntityTypeConfiguration<Wor
     {
         builder.ToTable("workflow_instances", "Workflow");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.BusinessStatus).HasConversion<BusinessStatusConverter>();
 
         builder.Property(x => x.OrganizationId).IsRequired();
         builder.Property(x => x.WorkflowBindingId).IsRequired();

@@ -29,12 +29,20 @@ public sealed record WorkflowWorkspaceDefinition(
     /// Never authoritative: <see cref="WorkflowScopeRows.Validate"/> requires them to expand to exactly the canonical scopes.
     /// </summary>
     public IReadOnlyList<WorkflowScopeRow>? ScopeRows { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? BusinessStatusRules { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActivityStatusCode { get; init; }
     public Guid? FieldActivityTypeId { get; init; }
     public string? DepartmentCode { get; init; }
     public string? FieldActivityCode { get; init; }
     public Guid? TaskTypeId { get; init; }
     public Guid? ParentDefinitionId { get; init; }
     public string? ParentNodeKey { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? MoreInfo { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? TaskTypeMoreInfo { get; init; }
 
     [JsonIgnore]
     public bool IsHierarchical => DesignerVersion is 3 or 4;
@@ -121,12 +129,16 @@ public sealed record WorkflowWorkspaceDefinition(
             SchemaVersion = settings["schemaVersion"]?.Deserialize<int?>() ?? 1,
             OrganizationScopes = settings["organizationScopes"]?.Deserialize<List<WorkflowOrganizationScope>>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }),
             ScopeRows = settings["scopeRows"]?.Deserialize<List<WorkflowScopeRow>>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }),
+            ActivityStatusCode = Text("activityStatusCode"),
+            BusinessStatusRules = settings["businessStatusRules"]?.Deserialize<JsonElement>(),
             FieldActivityTypeId = settings["fieldActivityTypeId"]?.Deserialize<Guid?>(),
             DepartmentCode = Text("departmentCode"),
             FieldActivityCode = Text("fieldActivityCode"),
             TaskTypeId = settings["taskTypeId"]?.Deserialize<Guid?>(),
             ParentDefinitionId = settings["parentDefinitionId"]?.Deserialize<Guid?>(),
             ParentNodeKey = Text("parentNodeKey"),
+            MoreInfo = settings["moreInfo"]?.Deserialize<JsonElement>(),
+            TaskTypeMoreInfo = settings["taskTypeMoreInfo"]?.Deserialize<JsonElement>(),
         };
     }
 

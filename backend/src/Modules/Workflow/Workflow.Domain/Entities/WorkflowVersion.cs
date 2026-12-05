@@ -90,6 +90,13 @@ public sealed class WorkflowVersion : Entity
         return copy;
     }
 
+    public string? PublishedBusinessStatusesJson { get; private set; }
+    public void PinBusinessStatuses(string? json)
+    {
+        if (!IsDraft) throw new InvalidOperationException("Status bindings belong to an immutable published version.");
+        PublishedBusinessStatusesJson = json;
+    }
+
     public bool IsDraft => Status == WorkflowVersionStatus.Draft;
 
     public void UpdateDesignerJson(string designerJson, DateTime updatedAt)

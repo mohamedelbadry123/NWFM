@@ -1,10 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
+import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runTenantLifecycleDrill } from './tenant-lifecycle-drill.mjs';
 import { createTenantProxy } from './tenant-proxy.mjs';
 import { designerFixtureUsers } from './fixture-users.ts';
+import { e2ePorts } from './ports.ts';
 
 if (process.env.NWFM_E2E_ISOLATED !== '1')
   throw new Error('This launcher requires the isolated e2e config.');
@@ -228,7 +231,7 @@ async function ready(check, label) {
   throw new Error(label + ' did not become ready.');
 }
 try {
-  for (const port of [4200, 4201, 5081, 5082, 5091, 2525]) await freePort(port);
+  for (const port of Object.values(e2ePorts)) await freePort(port);
   containerId = docker([
     'create',
     '--name',
@@ -262,12 +265,12 @@ try {
     'SQL Server',
   );
   start('node', ['scripts/workflow-demo-transports.mjs'], {
-    DEMO_HTTP_PORT: '5091',
-    DEMO_SMTP_PORT: '2525',
+    DEMO_HTTP_PORT: String(e2ePorts.httpTransport),
+    DEMO_SMTP_PORT: String(e2ePorts.smtpTransport),
   });
   await ready(async () => {
     try {
-      const response = await fetch('http://127.0.0.1:5091/health', {
+      const response = await fetch(`http://127.0.0.1:${e2ePorts.httpTransport}/health`, {
         signal: AbortSignal.timeout(2000),
       });
       return response.ok && (await response.text()) === 'ok';
@@ -278,7 +281,7 @@ try {
   await ready(
     () =>
       new Promise((resolve) => {
-        const socket = net.connect(2525, '127.0.0.1');
+        const socket = net.connect(e2ePorts.smtpTransport, '127.0.0.1');
         socket.setTimeout(2000);
         socket.once('data', (banner) => {
           socket.destroy();
@@ -292,15 +295,13 @@ try {
       }),
     'Local SMTP transport',
   );
-  await runToExit('dotnet', ['build', 'backend/src/NWFM.Api', '--configuration', 'Release'], {});
-  await runToExit(
-    'dotnet',
-    ['build', 'backend/tools/NWFM.TenantAdmin', '--configuration', 'Release'],
-    {},
-  );
+  const buildRoot = resolve('.work/tmp', `e2e-build-${e2ePorts.api}`);
+  const buildOptions = ['--configuration', 'Release', '--artifacts-path', buildRoot];
+  await runToExit('dotnet', ['build', 'backend/src/NWFM.Api', ...buildOptions], {});
+  await runToExit('dotnet', ['build', 'backend/tools/NWFM.TenantAdmin', ...buildOptions], {});
   const deployments = [
-    { suffix: 'A', tenantId: '10000000-0000-0000-0000-000000000001', port: 5081 },
-    { suffix: 'B', tenantId: '20000000-0000-0000-0000-000000000002', port: 5082 },
+    { suffix: 'A', tenantId: '10000000-0000-0000-0000-000000000001', port: e2ePorts.api },
+    { suffix: 'B', tenantId: '20000000-0000-0000-0000-000000000002', port: e2ePorts.tenantApi },
   ];
   for (const deployment of deployments) {
     const database = 'NWFM_E2E_' + deployment.suffix;
@@ -309,7 +310,7 @@ try {
     const connection = (user, secret) =>
       `Server=127.0.0.1,${sqlPort};Database=${database};User Id=${user};Password=${secret};TrustServerCertificate=True;Max Pool Size=20`;
     const args = [
-      'backend/src/NWFM.Api/bin/Release/net10.0/NWFM.Api.dll',
+      resolve(buildRoot, 'bin/NWFM.Api/release/NWFM.Api.dll'),
       '--contentRoot',
       process.cwd() + '/backend/src/NWFM.Api',
       '--urls',
@@ -320,16 +321,16 @@ try {
       Application__TenantId: deployment.tenantId,
       ConnectionStrings__DefaultConnection: connection('sa', password),
       JwtSettings__SigningKey: signingKey,
-      CorsOrigins__0: 'http://localhost:4200',
-      CorsOrigins__1: 'http://localhost:4201',
+      CorsOrigins__0: `http://localhost:${e2ePorts.frontend}`,
+      CorsOrigins__1: `http://localhost:${e2ePorts.tenantFrontend}`,
       DatabaseStartup__InitializeOnly: 'true',
       DatabaseStartup__ApplyMigrations: 'true',
       DatabaseStartup__SeedData: 'true',
       DatabaseStartup__ApplySqlObjects: 'true',
       WorkflowDemo__Enabled: 'true',
       UnrcDemo__Enabled: 'true',
-      WorkflowDemo__HttpAddress: 'http://127.0.0.1:5091',
-      WorkflowDemo__SmtpPort: '2525',
+      WorkflowDemo__HttpAddress: `http://127.0.0.1:${e2ePorts.httpTransport}`,
+      WorkflowDemo__SmtpPort: String(e2ePorts.smtpTransport),
       WorkflowDemo__CallbackKey: randomBytes(32).toString('hex'),
       WorkflowSettings__AllowPrivateConnections: 'true',
       WorkflowSettings__MaxPendingPerQueue: deployment.suffix === 'B' ? '8' : '10000',
@@ -354,6 +355,9 @@ try {
     }
     // Disposable accounts reuse only the fixture's development password hash. No production
     // account, external credential, or authentication bypass endpoint is involved.
+    // Keep each SQLCMD input row short so a long line cannot split a username literal.
+    const fixtureRows = fixtureUsers.map((name) => `('${name}')`).join(',\n');
+    const fixtureNames = fixtureUsers.map((name) => `N'${name.toUpperCase()}'`).join(',\n');
     sql(
       `INSERT Auth.Users
        (Id,UserName,NormalizedUserName,Email,NormalizedEmail,EmailConfirmed,
@@ -364,12 +368,14 @@ try {
               admin.PasswordHash, CONVERT(nvarchar(36),NEWID()),
               CONVERT(nvarchar(36),NEWID()), 0, 0, 1, 0
        FROM Auth.Users admin CROSS JOIN
-            (VALUES ${fixtureUsers.map((name) => `('${name}')`).join(',')}) fixtures(UserName)
+            (VALUES ${fixtureRows}) fixtures(UserName)
        WHERE admin.NormalizedUserName=N'ADMINISTRATOR@LOCALHOST';
        INSERT Auth.UserRoles(UserId,RoleId)
        SELECT users.Id, roles.Id FROM Auth.Users users CROSS JOIN Auth.Roles roles
-       WHERE users.NormalizedUserName IN (${fixtureUsers.map((name) => `N'${name.toUpperCase()}'`).join(',')})
-         AND roles.NormalizedName=N'ADMINISTRATOR';`,
+       WHERE users.NormalizedUserName IN (${fixtureNames})
+         AND roles.NormalizedName=N'ADMINISTRATOR';
+       IF @@ROWCOUNT<>${fixtureUsers.length}
+         THROW 51200, 'Could not provision every disposable workflow fixture account.', 1;`,
       database,
     );
     // These two suites exercise the seeded UNRC team's tasks as real current actors.
@@ -550,21 +556,49 @@ try {
       own.requestPassword,
     );
   }
-  await runTenantLifecycleDrill({ containerId, runId, sqlPort, sql });
+  await runTenantLifecycleDrill({
+    containerId,
+    runId,
+    sqlPort,
+    sql,
+    cliPath: resolve(buildRoot, 'bin/NWFM.TenantAdmin/release/NWFM.TenantAdmin.dll'),
+  });
   // Preparation-only uses the same restricted identities and refusal/isolation checks.
   // It never starts a browser or a model, and disposes every owned resource before exit.
   if (process.env.NWFM_E2E_PREPARE_ONLY === '1') {
     await runToExit(process.execPath, ['scripts/e2e/generate-compat.mjs'], {
-      NWFM_E2E_API_URL: 'http://127.0.0.1:5081',
+      NWFM_E2E_API_URL: `http://127.0.0.1:${e2ePorts.api}`,
       NWFM_E2E_RUN_ID: runId,
     });
     console.log('Combined API preparation succeeded: ' + runId);
     await cleanup(0);
   }
   proxies.push(await createTenantProxy());
+  const proxyDirectory = resolve('frontend/.angular/cache');
+  mkdirSync(proxyDirectory, { recursive: true });
+  const proxyConfig = resolve(proxyDirectory, `nwfm-e2e-proxy-${e2ePorts.frontend}.json`);
+  writeFileSync(
+    proxyConfig,
+    JSON.stringify({
+      '/api': {
+        target: `http://127.0.0.1:${e2ePorts.api}`,
+        secure: false,
+        changeOrigin: true,
+      },
+    }),
+  );
   start(
     process.execPath,
-    ['node_modules/@angular/cli/bin/ng.js', 'serve', '--host', '127.0.0.1', '--port', '4200'],
+    [
+      'node_modules/@angular/cli/bin/ng.js',
+      'serve',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(e2ePorts.frontend),
+      '--proxy-config',
+      proxyConfig,
+    ],
     { NG_CLI_ANALYTICS: 'false' },
     process.cwd() + '/frontend',
   );

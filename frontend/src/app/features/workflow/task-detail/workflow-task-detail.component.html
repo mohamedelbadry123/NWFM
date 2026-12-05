@@ -58,96 +58,103 @@
           </div>
         </div>
 
-        <dl class="grid grid-cols-2 gap-px bg-ink-100 text-sm dark:bg-dark-700 lg:grid-cols-3">
-          <div class="bg-white px-6 py-4 dark:bg-dark-800">
-            <dt class="text-xs text-ink-500 dark:text-dark-300">
-              {{ 'workflow.runtime.col_group' | translate }}
-            </dt>
-            <dd class="mt-1 font-medium text-ink-900 dark:text-white">
-              {{ item()!.assignmentGroupName ?? '—' }}
-            </dd>
-          </div>
-          <div class="bg-white px-6 py-4 dark:bg-dark-800">
-            <dt class="text-xs text-ink-500 dark:text-dark-300">
-              {{ 'workflow.runtime.col_group_owner' | translate }}
-            </dt>
-            <dd class="mt-1 font-medium text-ink-900 dark:text-white">
-              {{ item()!.originalGroupName ?? '—' }}
-            </dd>
-          </div>
-          <div class="bg-white px-6 py-4 dark:bg-dark-800">
-            <dt class="text-xs text-ink-500 dark:text-dark-300">
-              {{ 'workflow.runtime.col_request_date' | translate }}
-            </dt>
-            <dd class="mt-1 font-medium text-ink-900 dark:text-white">
-              {{ item()!.requestDate | date: 'medium' }}
-            </dd>
-          </div>
-          <div class="bg-white px-6 py-4 dark:bg-dark-800">
-            <dt class="text-xs text-ink-500 dark:text-dark-300">
-              {{ 'workflow.runtime.col_sla_duration' | translate }}
-            </dt>
-            <dd class="mt-1 font-mono text-xs font-medium text-ink-900 dark:text-white">
-              {{ formatSlaDuration(item()!.slaDurationMinutes) }}
-            </dd>
-          </div>
-          <div class="bg-white px-6 py-4 dark:bg-dark-800">
-            <dt class="text-xs text-ink-500 dark:text-dark-300">
-              {{ 'workflow.runtime.col_remaining_sla' | translate }}
-            </dt>
-            <dd class="mt-1">
-              <app-workflow-sla-clock
-                [minutes]="item()!.remainingSlaMinutes"
-                [status]="item()!.status"
-              />
-            </dd>
-          </div>
-          <div class="bg-white px-6 py-4 dark:bg-dark-800">
-            <dt class="text-xs text-ink-500 dark:text-dark-300">
-              {{ 'workflow.runtime.col_due' | translate }}
-            </dt>
-            <dd
-              class="mt-1"
-              [class]="
-                isOverdue(item()!.dueAt, item()!.status)
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'font-medium text-ink-900 dark:text-white'
-              "
-            >
-              @if (item()!.dueAt) {
-                <div>{{ item()!.dueAt! | date: 'medium' }}</div>
-                <div class="mt-0.5 text-xs opacity-80">
-                  {{
-                    dueRelativeLabel(item()!.dueAt, item()!.status).key
-                      | translate: dueRelativeLabel(item()!.dueAt, item()!.status).params
-                  }}
-                </div>
-              } @else {
-                —
-              }
-            </dd>
-          </div>
-          @if (item()!.claimedAt) {
+        <details>
+          <summary
+            class="cursor-pointer px-6 py-3 text-sm font-medium text-ink-700 dark:text-dark-200"
+          >
+            {{ t('Assignment and deadlines', 'الإسناد والمواعيد') }}
+          </summary>
+          <dl class="grid grid-cols-2 gap-px bg-ink-100 text-sm dark:bg-dark-700 lg:grid-cols-3">
             <div class="bg-white px-6 py-4 dark:bg-dark-800">
               <dt class="text-xs text-ink-500 dark:text-dark-300">
-                {{ 'workflow.runtime.task_detail.claimed_at' | translate }}
+                {{ 'workflow.runtime.col_group' | translate }}
               </dt>
               <dd class="mt-1 font-medium text-ink-900 dark:text-white">
-                {{ item()!.claimedAt! | date: 'medium' }}
+                {{ item()!.assignmentGroupName ?? '—' }}
               </dd>
             </div>
-          }
-          @if (item()!.completedAt) {
             <div class="bg-white px-6 py-4 dark:bg-dark-800">
               <dt class="text-xs text-ink-500 dark:text-dark-300">
-                {{ 'workflow.runtime.task_detail.completed_at' | translate }}
+                {{ 'workflow.runtime.col_group_owner' | translate }}
               </dt>
               <dd class="mt-1 font-medium text-ink-900 dark:text-white">
-                {{ item()!.completedAt! | date: 'medium' }}
+                {{ item()!.originalGroupName ?? '—' }}
               </dd>
             </div>
-          }
-        </dl>
+            <div class="bg-white px-6 py-4 dark:bg-dark-800">
+              <dt class="text-xs text-ink-500 dark:text-dark-300">
+                {{ 'workflow.runtime.col_request_date' | translate }}
+              </dt>
+              <dd class="mt-1 font-medium text-ink-900 dark:text-white">
+                {{ item()!.requestDate | date: 'medium' }}
+              </dd>
+            </div>
+            <div class="bg-white px-6 py-4 dark:bg-dark-800">
+              <dt class="text-xs text-ink-500 dark:text-dark-300">
+                {{ 'workflow.runtime.col_sla_duration' | translate }}
+              </dt>
+              <dd class="mt-1 font-mono text-xs font-medium text-ink-900 dark:text-white">
+                {{ formatSlaDuration(item()!.slaDurationMinutes) }}
+              </dd>
+            </div>
+            <div class="bg-white px-6 py-4 dark:bg-dark-800">
+              <dt class="text-xs text-ink-500 dark:text-dark-300">
+                {{ 'workflow.runtime.col_remaining_sla' | translate }}
+              </dt>
+              <dd class="mt-1">
+                <app-workflow-sla-clock
+                  [minutes]="item()!.remainingSlaMinutes"
+                  [status]="item()!.status"
+                />
+              </dd>
+            </div>
+            <div class="bg-white px-6 py-4 dark:bg-dark-800">
+              <dt class="text-xs text-ink-500 dark:text-dark-300">
+                {{ 'workflow.runtime.col_due' | translate }}
+              </dt>
+              <dd
+                class="mt-1"
+                [class]="
+                  isOverdue(item()!.dueAt, item()!.status)
+                    ? 'text-red-600 dark:text-red-400'
+                    : 'font-medium text-ink-900 dark:text-white'
+                "
+              >
+                @if (item()!.dueAt) {
+                  <div>{{ item()!.dueAt! | date: 'medium' }}</div>
+                  <div class="mt-0.5 text-xs opacity-80">
+                    {{
+                      dueRelativeLabel(item()!.dueAt, item()!.status).key
+                        | translate: dueRelativeLabel(item()!.dueAt, item()!.status).params
+                    }}
+                  </div>
+                } @else {
+                  —
+                }
+              </dd>
+            </div>
+            @if (item()!.claimedAt) {
+              <div class="bg-white px-6 py-4 dark:bg-dark-800">
+                <dt class="text-xs text-ink-500 dark:text-dark-300">
+                  {{ 'workflow.runtime.task_detail.claimed_at' | translate }}
+                </dt>
+                <dd class="mt-1 font-medium text-ink-900 dark:text-white">
+                  {{ item()!.claimedAt! | date: 'medium' }}
+                </dd>
+              </div>
+            }
+            @if (item()!.completedAt) {
+              <div class="bg-white px-6 py-4 dark:bg-dark-800">
+                <dt class="text-xs text-ink-500 dark:text-dark-300">
+                  {{ 'workflow.runtime.task_detail.completed_at' | translate }}
+                </dt>
+                <dd class="mt-1 font-medium text-ink-900 dark:text-white">
+                  {{ item()!.completedAt! | date: 'medium' }}
+                </dd>
+              </div>
+            }
+          </dl>
+        </details>
 
         @if (item()!.status === 'Pending') {
           <div class="flex gap-3 border-t border-ink-100 px-6 py-4 dark:border-dark-700">
@@ -243,8 +250,22 @@
         >
           {{ 'workflow.runtime.progress.tab_steps' | translate }}
         </button>
+        @if (canViewMoreInfo()) {
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="tab() === 'moreInfo'"
+            [class]="tabClass('moreInfo')"
+            (click)="tab.set('moreInfo')"
+          >
+            {{ t('Task Type More Info', 'معلومات نوع المهمة') }}
+          </button>
+        }
       </div>
 
+      @if (canViewMoreInfo() && tab() === 'moreInfo' && item()?.id; as id) {
+        <app-workflow-more-info-snapshot [workItemId]="id" />
+      }
       @if (tab() === 'details') {
         <section class="wf-card p-5 sm:p-6">
           <app-workflow-related-record
@@ -254,13 +275,15 @@
         </section>
       }
 
-      <app-workflow-form-progress
-        [steps]="item()!.formSteps || []"
-        [history]="item()!.formHistory || []"
-        [activeStepId]="item()!.activeFormStepId"
-        [workItemId]="item()!.id!"
-        [completed]="item()!.status === 'Completed'"
-      />
+      @if (tab() !== 'moreInfo') {
+        <app-workflow-form-progress
+          [steps]="item()!.formSteps || []"
+          [history]="item()!.formHistory || []"
+          [activeStepId]="item()!.activeFormStepId"
+          [workItemId]="item()!.id!"
+          [completed]="item()!.status === 'Completed'"
+        />
+      }
       @if (tab() === 'details' && item()!.selectedForm; as selected) {
         <app-workflow-selected-form
           [selectedForm]="selected"

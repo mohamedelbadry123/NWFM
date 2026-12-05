@@ -2,12 +2,12 @@ namespace NWFM.Tests.Modules.Workflow;
 
 using System.Text.Json;
 using FluentAssertions;
+using global::Workflow.Domain.Entities;
+using global::Workflow.Infrastructure.Services;
 using Moq;
 using NWFM.Shared.Integration.Organization;
 using NWFM.Shared.Integration.Workflow;
 using NWFM.Shared.Organization;
-using global::Workflow.Domain.Entities;
-using global::Workflow.Infrastructure.Services;
 
 public sealed class WorkflowDefinitionScopeTests
 {
@@ -33,6 +33,32 @@ public sealed class WorkflowDefinitionScopeTests
         result.Value.VersionNumber.Should().Be(2);
         previous.WorkspaceJson.Should().Be(json);
         previous.IsDraft.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AClassifiedRetiredVersionKeepsTheActivityForNewDraftsAndOlderClones()
+    {
+        var now = DateTime.UtcNow;
+        var actor = Guid.NewGuid();
+        var definition = WorkflowDefinition.Create(Guid.NewGuid(), "activity-lock", "Activity lock", now);
+        var older = WorkflowVersion.CreateDraft(definition.Id, 1, actor, now);
+        var latest = WorkflowVersion.CreateDraft(definition.Id, 2, actor, now);
+        latest.SetWorkspace(JsonSerializer.Serialize(Settings() with { FieldActivityTypeId = Guid.NewGuid() }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        latest.Publish(actor, now);
+        latest.Retire(now);
+        var gate = new Mock<global::Workflow.Application.Abstractions.IWorkflowFeatureGate>();
+        gate.Setup(g => g.EnsureEnabled()).Returns(NWFM.Shared.Results.Result.Success());
+        var definitions = new Mock<global::Workflow.Domain.Repositories.IWorkflowDefinitionRepository>();
+        definitions.Setup(d => d.GetByIdAsync(definition.Id, default)).ReturnsAsync(definition);
+        var versions = new Mock<global::Workflow.Domain.Repositories.IWorkflowVersionRepository>();
+        versions.Setup(v => v.GetNextVersionNumberAsync(definition.Id, default)).ReturnsAsync(3);
+        versions.Setup(v => v.GetPagedByDefinitionAsync(definition.Id, 1, 1, default)).ReturnsAsync((new[] { latest }, 2));
+        versions.Setup(v => v.GetByIdWithProjectionAsync(older.Id, default)).ReturnsAsync(older);
+        var clone = new global::Workflow.Application.Commands.CloneWorkflowVersion.CloneWorkflowVersionCommandHandler(gate.Object, definitions.Object, versions.Object, new WorkflowXmlCompiler());
+        (await clone.Handle(new(older.Id, actor), default)).Error.Code.Should().Be("Workflow.Activity.Immutable");
+        versions.Verify(v => v.AddAsync(It.IsAny<WorkflowVersion>(), default), Times.Never);
+        var create = new global::Workflow.Application.Commands.CreateWorkflowDraft.CreateWorkflowDraftCommandHandler(gate.Object, definitions.Object, versions.Object);
+        (await create.Handle(new(definition.Id, actor), default)).Value.WorkspaceJson.Should().Be(latest.WorkspaceJson);
     }
 
     private static WorkflowWorkspaceDefinition Settings(string kind = "Main") => new(kind)

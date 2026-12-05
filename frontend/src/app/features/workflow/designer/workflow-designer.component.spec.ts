@@ -172,6 +172,43 @@ describe('WorkflowDesignerComponent scale', () => {
     };
   }
 
+  it('serializes the status for each workflow level and clears a saved selection', () => {
+    const c = draftEditor() as ReturnType<typeof draftEditor> & {
+      updateActivityStatus(code: string | undefined): void;
+      updateNodeStatus(code: string | undefined): void;
+    };
+    const xml = () =>
+      new DOMParser().parseFromString(
+        buildNWFMXml({
+          nodes: c.nodes(),
+          edges: c.edges(),
+          variables: [],
+          workspace: c.workspace(),
+        }),
+        'application/xml',
+      );
+    c.workspace.set({ kind: 'Main', designerVersion: 4 });
+    c.updateActivityStatus('REQUESTED');
+    c.addNode('MainActivity', 160, 140);
+    c.updateNodeStatus('PENDING');
+    expect(JSON.parse(xml().documentElement.getAttribute('workspaceJson')!)).toMatchObject({
+      activityStatusCode: 'REQUESTED',
+    });
+    expect(
+      JSON.parse(xml().querySelector('[type="MainActivity"]')!.getAttribute('configurationJson')!),
+    ).toMatchObject({ taskTypeStatusCode: 'PENDING' });
+    c.workspace.set({ kind: 'Child', designerVersion: 4 });
+    c.addNode('UserTask', 180, 160);
+    c.updateNodeStatus('ASSIGNED');
+    const stepConfig = () =>
+      JSON.parse(
+        xml().querySelector('[type="UserTask"]')!.getAttribute('configurationJson') || '{}',
+      );
+    expect(stepConfig()).toMatchObject({ stepStatusCode: 'ASSIGNED' });
+    c.updateNodeStatus(undefined);
+    expect(stepConfig()).not.toHaveProperty('stepStatusCode');
+  });
+
   function conditionEditor(sourceType: NodeType = 'UserTask') {
     const c = draftEditor() as ReturnType<typeof draftEditor> & {
       applyRoutingChange(change: RoutingEditorChange): void;
@@ -1573,6 +1610,47 @@ describe('WorkflowDesignerComponent scale', () => {
     expect(c.saveStatus()).toBe('error');
     expect(notify).toHaveBeenCalledExactlyOnceWith(message);
   });
+
+  it.each([false, true])(
+    'opens a saved Task Type without rewriting the draft (More Info: %s)',
+    async (moreInfo) => {
+      const c = draftEditor() as ReturnType<typeof draftEditor> & {
+        openChildEditor(moreInfo: boolean): void;
+        applyIntegrationConfiguration(json: string): void;
+        childWindows(): { nodeId: string }[];
+        taskTypeMoreInfoEditor(): { nodeKey: string } | null;
+      };
+      c.workspace.set({ kind: 'Main', designerVersion: 3 });
+      c.addNode('MainActivity');
+      const unfinished = c.nodes()[0];
+      c.addNode('MainActivity');
+      const owner = c.nodes()[1];
+      c.applyIntegrationConfiguration(
+        JSON.stringify({
+          taskTypeId: 'meter',
+          definitionKey: 'meter-child',
+          versionId: 'child-v1',
+          waitForCompletion: true,
+        }),
+      );
+      const save = vi
+        .spyOn(TestBed.inject(WorkflowVersionsService), 'saveXml')
+        .mockReturnValue(of({ id: 'v1', revision: 'saved-revision' }));
+      await firstValueFrom(c.saveToBackend());
+      save.mockClear();
+      c.openChildEditor(moreInfo);
+      expect(TestBed.inject(WorkflowWorkspaceService).openChild).toHaveBeenCalledWith(
+        expect.any(String),
+        owner.nodeKey,
+        'saved-revision',
+      );
+      if (moreInfo) expect(c.taskTypeMoreInfoEditor()?.nodeKey).toBe(owner.nodeKey);
+      else expect(c.childWindows()[0].nodeId).toBe(owner.id);
+      expect(c.nodes()[0]).toEqual(unfinished);
+      expect(c.saveStatus()).toBe('saved');
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
 
   describe('form editor windows', () => {
     type FormWindow = {

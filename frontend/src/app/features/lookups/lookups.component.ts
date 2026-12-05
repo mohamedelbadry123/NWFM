@@ -1,5 +1,6 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators, FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -13,10 +14,20 @@ import { DialogModule } from 'primeng/dialog';
 import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
-import { ADMINISTRATOR_ROLE, HasPermissionDirective, PERMISSIONS } from '../../core/auth/permissions';
+import {
+  ADMINISTRATOR_ROLE,
+  HasPermissionDirective,
+  PERMISSIONS,
+} from '../../core/auth/permissions';
 import { AuthStore } from '../../core/auth/auth.store';
 import { MultiSelectModule } from 'primeng/multiselect';
-import { ActivitySourceKind, LookupItem, LookupType, LookupWrite, LookupsService } from '../../core/lookups/lookups.service';
+import {
+  ActivitySourceKind,
+  LookupItem,
+  LookupType,
+  LookupWrite,
+  LookupsService,
+} from '../../core/lookups/lookups.service';
 import { LocaleService } from '../../core/i18n/locale.service';
 import { FieldCatalogComponent } from '../form-engine/field-catalog/field-catalog.component';
 import { TaskTypeListComponent } from '../tasks/types/task-type-list.component';
@@ -48,9 +59,24 @@ interface PageTab {
   selector: 'app-lookups',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, ReactiveFormsModule, TranslateModule,
-    TableModule, Tabs, TabList, Tab, TabPanel, TabPanels,
-    ButtonModule, TagModule, InputTextModule, ToastModule, DialogModule, SelectModule, MultiSelectModule, TooltipModule,
+    CommonModule,
+    FormsModule,
+    ReactiveFormsModule,
+    TranslateModule,
+    TableModule,
+    Tabs,
+    TabList,
+    Tab,
+    TabPanel,
+    TabPanels,
+    ButtonModule,
+    TagModule,
+    InputTextModule,
+    ToastModule,
+    DialogModule,
+    SelectModule,
+    MultiSelectModule,
+    TooltipModule,
     HasPermissionDirective,
     FieldCatalogComponent,
     TaskTypeListComponent,
@@ -59,7 +85,8 @@ interface PageTab {
   providers: [MessageService],
   templateUrl: './lookups.component.html',
 })
-export class LookupsComponent implements OnInit {
+export class LookupsComponent implements OnInit, OnDestroy {
+  private listSubscription?: Subscription;
   private readonly lookups = inject(LookupsService);
   private readonly messages = inject(MessageService);
   private readonly translate = inject(TranslateService);
@@ -75,11 +102,48 @@ export class LookupsComponent implements OnInit {
       [
         { key: 'departments', type: 'Department', labelKey: 'lookups.tabs.departments' },
         { key: 'clusters', type: 'Cluster', labelKey: 'lookups.tabs.clusters' },
-        { key: 'cbus', type: 'Cbu', labelKey: 'lookups.tabs.cbus', parentType: 'Cluster', parentLabelKey: 'lookups.cluster' },
-        { key: 'branches', type: 'Branch', labelKey: 'lookups.tabs.branches', parentType: 'Cbu', parentLabelKey: 'lookups.cbu' },
-        { key: 'field-activity-types', type: 'FieldActivityType', labelKey: 'lookups.tabs.activityTypes' },
-        { key: 'activity-sources', type: 'ActivitySource', labelKey: 'lookups.tabs.activitySources' },
-        { key: 'operation-areas', type: 'OperationArea', labelKey: 'lookups.tabs.operationAreas', parentType: 'Cbu', parentLabelKey: 'lookups.cbu' },
+        {
+          key: 'cbus',
+          type: 'Cbu',
+          labelKey: 'lookups.tabs.cbus',
+          parentType: 'Cluster',
+          parentLabelKey: 'lookups.cluster',
+        },
+        {
+          key: 'branches',
+          type: 'Branch',
+          labelKey: 'lookups.tabs.branches',
+          parentType: 'Cbu',
+          parentLabelKey: 'lookups.cbu',
+        },
+        {
+          key: 'field-activity-types',
+          type: 'FieldActivityType',
+          labelKey: 'lookups.tabs.activityTypes',
+        },
+        {
+          key: 'activity-sources',
+          type: 'ActivitySource',
+          labelKey: 'lookups.tabs.activitySources',
+        },
+        {
+          key: 'activity-statuses',
+          type: 'ActivityStatus',
+          labelKey: 'lookups.tabs.activityStatuses',
+        },
+        {
+          key: 'task-type-statuses',
+          type: 'TaskTypeStatus',
+          labelKey: 'lookups.tabs.taskTypeStatuses',
+        },
+        { key: 'step-statuses', type: 'StepStatus', labelKey: 'lookups.tabs.stepStatuses' },
+        {
+          key: 'operation-areas',
+          type: 'OperationArea',
+          labelKey: 'lookups.tabs.operationAreas',
+          parentType: 'Cbu',
+          parentLabelKey: 'lookups.cbu',
+        },
       ] as (LookupTab & { key: string })[]
     ).map(({ key, ...lookup }): PageTab => ({
       key,
@@ -88,9 +152,24 @@ export class LookupsComponent implements OnInit {
       permissions: [PERMISSIONS.manageLookups],
       lookup,
     })),
-    { key: 'task-types', labelKey: 'nav.taskTypes', kind: 'taskTypes', permissions: [PERMISSIONS.manageTaskTypes] },
-    { key: 'c2m-actions', labelKey: 'nav.c2mActions', kind: 'c2mActions', permissions: [PERMISSIONS.manageTaskTypes] },
-    { key: 'field-catalog', labelKey: 'nav.fieldCatalog', kind: 'fieldCatalog', permissions: [PERMISSIONS.viewForms] },
+    {
+      key: 'task-types',
+      labelKey: 'nav.taskTypes',
+      kind: 'taskTypes',
+      permissions: [PERMISSIONS.manageTaskTypes],
+    },
+    {
+      key: 'c2m-actions',
+      labelKey: 'nav.c2mActions',
+      kind: 'c2mActions',
+      permissions: [PERMISSIONS.manageTaskTypes],
+    },
+    {
+      key: 'field-catalog',
+      labelKey: 'nav.fieldCatalog',
+      kind: 'fieldCatalog',
+      permissions: [PERMISSIONS.viewForms],
+    },
   ];
 
   /** The tabs this user may open. The route lets in anyone who can open at least one. */
@@ -123,7 +202,10 @@ export class LookupsComponent implements OnInit {
     nameAr: this.fb.control('', [Validators.required, Validators.maxLength(200)]),
     parentCode: this.fb.control<string | null>(null),
     kind: this.fb.control<ActivitySourceKind>('Internal'),
-    url: this.fb.control<string | null>(null, [Validators.maxLength(500), Validators.pattern(/^https?:\/\/\S+$/i)]),
+    url: this.fb.control<string | null>(null, [
+      Validators.maxLength(500),
+      Validators.pattern(/^https?:\/\/\S+$/i),
+    ]),
     sourceCodes: this.fb.control<string[]>([]),
   });
 
@@ -153,7 +235,9 @@ export class LookupsComponent implements OnInit {
 
   /** The org lookup the grid is showing. Only asked while an org lookup tab is open. */
   protected currentTab(): LookupTab {
-    return this.visibleTabs().find((tab) => tab.key === this.activeKey())?.lookup ?? this.tabs[0].lookup!;
+    return (
+      this.visibleTabs().find((tab) => tab.key === this.activeKey())?.lookup ?? this.tabs[0].lookup!
+    );
   }
 
   /**
@@ -166,12 +250,18 @@ export class LookupsComponent implements OnInit {
       return;
     }
 
+    this.listSubscription?.unsubscribe();
+    this.loading.set(false);
     this.activeKey.set(key);
     this.searchTerm = '';
     this.page = 1;
     this.items.set([]);
     this.total.set(0);
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { tab: key }, replaceUrl: true });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: key },
+      replaceUrl: true,
+    });
   }
 
   protected load(event?: TableLazyLoadEvent): void {
@@ -181,16 +271,23 @@ export class LookupsComponent implements OnInit {
     }
     const tab = this.currentTab();
     this.loading.set(true);
-    this.lookups.list(tab.type, this.page, this.pageSize, this.searchTerm || undefined).subscribe({
-      next: (res) => {
-        this.loading.set(false);
-        if (res.isSuccess && res.value) {
-          this.items.set(res.value.items);
-          this.total.set(res.value.totalCount);
-        }
-      },
-      error: () => this.loading.set(false),
-    });
+    this.listSubscription?.unsubscribe();
+    this.listSubscription = this.lookups
+      .list(tab.type, this.page, this.pageSize, this.searchTerm || undefined)
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          if (res.isSuccess && res.value) {
+            this.items.set(res.value.items);
+            this.total.set(res.value.totalCount);
+          }
+        },
+        error: () => this.loading.set(false),
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.listSubscription?.unsubscribe();
   }
 
   protected onSearch(): void {
@@ -200,7 +297,15 @@ export class LookupsComponent implements OnInit {
 
   protected openCreate(): void {
     this.editing.set(null);
-    this.form.reset({ code: '', nameEn: '', nameAr: '', parentCode: null, kind: 'Internal', url: null, sourceCodes: [] });
+    this.form.reset({
+      code: '',
+      nameEn: '',
+      nameAr: '',
+      parentCode: null,
+      kind: 'Internal',
+      url: null,
+      sourceCodes: [],
+    });
     this.form.controls.code.enable();
     this.loadParents();
     this.loadSources([]);
@@ -226,9 +331,10 @@ export class LookupsComponent implements OnInit {
 
   protected save(): void {
     const tab = this.currentTab();
-    const invalid = this.form.invalid
-      || (tab.type === 'ActivitySource' && this.urlMissing())
-      || (tab.type === 'FieldActivityType' && this.sourcesMissing());
+    const invalid =
+      this.form.invalid ||
+      (tab.type === 'ActivitySource' && this.urlMissing()) ||
+      (tab.type === 'FieldActivityType' && this.sourcesMissing());
     if (invalid) {
       this.form.markAllAsTouched();
       return;
@@ -252,10 +358,16 @@ export class LookupsComponent implements OnInit {
         this.saving.set(false);
         if (res.isSuccess) {
           this.dialogVisible.set(false);
-          this.messages.add({ severity: 'success', summary: this.translate.instant('common.save') });
+          this.messages.add({
+            severity: 'success',
+            summary: this.translate.instant('common.save'),
+          });
           this.load();
         } else {
-          this.messages.add({ severity: 'error', summary: res.error?.message ?? this.translate.instant('error.generic') });
+          this.messages.add({
+            severity: 'error',
+            summary: res.error?.message ?? this.translate.instant('error.generic'),
+          });
         }
       },
       error: () => {
@@ -269,9 +381,14 @@ export class LookupsComponent implements OnInit {
     this.lookups.setStatus(this.currentTab().type, item.id, !item.isActive).subscribe({
       next: (res) => {
         if (res.isSuccess) this.load();
-        else this.messages.add({ severity: 'error', summary: res.error?.message ?? this.translate.instant('error.generic') });
+        else
+          this.messages.add({
+            severity: 'error',
+            summary: res.error?.message ?? this.translate.instant('error.generic'),
+          });
       },
-      error: () => this.messages.add({ severity: 'error', summary: this.translate.instant('error.generic') }),
+      error: () =>
+        this.messages.add({ severity: 'error', summary: this.translate.instant('error.generic') }),
     });
   }
 
@@ -290,12 +407,14 @@ export class LookupsComponent implements OnInit {
     }
     this.lookups.listAll('ActivitySource').subscribe({
       next: (items) => {
-        this.sourceOptions.set(items
-          .filter((i) => i.isActive || keep.includes(i.code))
-          .map((i) => ({
-            label: `${i.code} — ${this.locale.isRtl() ? i.nameAr : i.nameEn}`,
-            value: i.code,
-          })));
+        this.sourceOptions.set(
+          items
+            .filter((i) => i.isActive || keep.includes(i.code))
+            .map((i) => ({
+              label: `${i.code} — ${this.locale.isRtl() ? i.nameAr : i.nameEn}`,
+              value: i.code,
+            })),
+        );
       },
     });
   }
@@ -309,10 +428,12 @@ export class LookupsComponent implements OnInit {
     this.lookups.list(parentType, 1, 200).subscribe({
       next: (res) => {
         const items = res.value?.items ?? [];
-        this.parentOptions.set(items.map(i => ({
-          label: `${i.code} — ${this.locale.isRtl() ? i.nameAr : i.nameEn}`,
-          value: i.code,
-        })));
+        this.parentOptions.set(
+          items.map((i) => ({
+            label: `${i.code} — ${this.locale.isRtl() ? i.nameAr : i.nameEn}`,
+            value: i.code,
+          })),
+        );
       },
     });
   }

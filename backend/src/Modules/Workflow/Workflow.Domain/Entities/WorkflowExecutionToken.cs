@@ -9,6 +9,9 @@ using Workflow.Domain.Enums;
 /// </summary>
 public sealed class WorkflowExecutionToken : Entity, ITenantAware
 {
+    public string? ProposedActivityStatusCode { get; private set; }
+    public void ProposeActivityStatus(string code) => ProposedActivityStatusCode = code;
+
     public Guid OrganizationId { get; private set; }
     public Guid WorkflowInstanceId { get; private set; }
     public string ParallelGatewayNodeKey { get; private set; } = string.Empty;
@@ -36,16 +39,16 @@ public sealed class WorkflowExecutionToken : Entity, ITenantAware
     {
         return new WorkflowExecutionToken
         {
-            Id                      = Guid.NewGuid(),
-            OrganizationId          = organizationId,
-            WorkflowInstanceId      = workflowInstanceId,
-            ParallelGatewayNodeKey  = parallelGatewayNodeKey,
-            BranchKey               = branchKey,
-            Status                  = ExecutionTokenStatus.Active,
-            JoinNodeKey             = joinNodeKey,
-            ParentTokenId           = parentTokenId,
-            ForkActivityInstanceId  = forkActivityInstanceId,
-            CreatedAt               = createdAt,
+            Id = Guid.NewGuid(),
+            OrganizationId = organizationId,
+            WorkflowInstanceId = workflowInstanceId,
+            ParallelGatewayNodeKey = parallelGatewayNodeKey,
+            BranchKey = branchKey,
+            Status = ExecutionTokenStatus.Active,
+            JoinNodeKey = joinNodeKey,
+            ParentTokenId = parentTokenId,
+            ForkActivityInstanceId = forkActivityInstanceId,
+            CreatedAt = createdAt,
         };
     }
 
@@ -53,14 +56,14 @@ public sealed class WorkflowExecutionToken : Entity, ITenantAware
 
     public void Complete(DateTime completedAt)
     {
-        Status      = ExecutionTokenStatus.Completed;
+        Status = ExecutionTokenStatus.Completed;
         CompletedAt = completedAt;
         SetUpdated(completedAt);
     }
 
     public void Cancel(DateTime cancelledAt)
     {
-        Status      = ExecutionTokenStatus.Cancelled;
+        Status = ExecutionTokenStatus.Cancelled;
         CancelledAt = cancelledAt;
         SetUpdated(cancelledAt);
     }

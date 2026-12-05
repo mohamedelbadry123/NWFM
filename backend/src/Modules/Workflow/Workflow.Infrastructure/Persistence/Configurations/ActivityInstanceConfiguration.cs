@@ -11,6 +11,7 @@ public sealed class ActivityInstanceConfiguration : IEntityTypeConfiguration<Act
     {
         builder.ToTable("activity_instances", "Workflow");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.BusinessStatus).HasConversion<BusinessStatusConverter>();
 
         builder.Property(x => x.OrganizationId).IsRequired();
         builder.Property(x => x.WorkflowInstanceId).IsRequired();

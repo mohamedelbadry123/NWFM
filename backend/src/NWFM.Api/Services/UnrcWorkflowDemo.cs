@@ -132,7 +132,8 @@ internal static class UnrcWorkflowDemo
         var transport = (await integrations.ListConnectionsAsync(default)).SingleOrDefault(c => c.Name == "UNRC — Local simulator");
         if (transport is null)
         {
-            var result = await integrations.SaveConnectionAsync(null, new("UNRC — Local simulator", "Http", "http://127.0.0.1:5091", "None", AllowPrivateNetwork: true), default);
+            var address = configuration["WorkflowDemo:HttpAddress"] ?? "http://127.0.0.1:5091";
+            var result = await integrations.SaveConnectionAsync(null, new("UNRC — Local simulator", "Http", address, "None", AllowPrivateNetwork: true), default);
             if (result.IsFailure) throw new InvalidOperationException(result.Error.Message);
             transport = result.Value;
         }

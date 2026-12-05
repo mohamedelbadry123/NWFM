@@ -26,7 +26,9 @@ test('creates a main workflow with only a cluster and a department-independent a
   const name = 'Cluster-only creation ' + randomUUID();
   await screen.getByRole('button', 'Create workflow', { exact: true }).click();
   await screen.getByLabel('Workflow name', { exact: true }).fill(name);
-  await screen.getByLabel('Activity', { exact: false }).selectOption({ value: activity.id });
+  await screen
+    .getByRole('combobox', 'Activity', { exact: true })
+    .selectOption({ value: activity.id });
   const create = screen.getByRole('button', 'Create and open designer');
   await expect(browser).toHaveURL(/definitions\/new$/);
   await create.click();
@@ -63,11 +65,20 @@ test('creates a main workflow with only a cluster and a department-independent a
   expect(settings.scopeRows).toHaveLength(1);
   expect(settings.scopeRows[0].clusterCode).toBe(settings.organizationScopes[0].clusterCode);
   expect(settings.fieldActivityTypeId).toBe(activity.id);
-  const context = screen.getByRole('region', 'Workflow context');
-  await expect(context.getByRole('heading', name)).toBeVisible();
-  await expect(context).toContainText('Main workflow designer');
-  await expect(context).toContainText('Unregistered Connection');
-  await expect(context.getByRole('button', 'Add Task Type')).toBeVisible();
-  await context.getByRole('button', 'Review setup').click();
-  await expect(screen.getByRole('combobox', 'Activity', { exact: false })).toBeVisible();
+  await expect(screen.getByRole('heading', name)).toBeVisible();
+  await expect(screen.getByRole('heading', 'Workflow setup', { exact: true })).toBeVisible();
+  await expect(screen.getByRole('combobox', 'Activity', { exact: true })).toBeDisabled();
+  await screen.getByRole('button', 'Continue to Task Types').click();
+  await screen.getByRole('button', 'Add Task Type', { exact: true }).click();
+  await screen.getByRole('button', 'Close configuration').click();
+  await screen.getByRole('button', 'Connect stages in this order').click();
+  await screen.getByRole('button', 'Save draft', { exact: true }).click();
+  await expect
+    .poll(() => api<string>(`workflow/definitions/${saved.id}/versions/${saved.versionId}/xml`))
+    .toContain('type="MainActivity"');
+  const xml = await api<string>(`workflow/definitions/${saved.id}/versions/${saved.versionId}/xml`);
+  expect(xml.match(/<Transition\s/g)).toHaveLength(2);
+  await screen.getByRole('button', 'Open workflow diagram').click();
+  await screen.getByRole('button', 'Guided setup', { exact: true }).click();
+  await expect(screen.getByRole('heading', 'Task Types', { exact: true })).toBeVisible();
 });

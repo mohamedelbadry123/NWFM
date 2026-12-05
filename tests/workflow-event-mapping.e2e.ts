@@ -1,5 +1,6 @@
 import { beforeEach, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
+import { e2ePorts } from '../scripts/e2e/ports.js';
 import {
   createMappingFixture,
   mappingOpenApi,
@@ -124,7 +125,7 @@ test('authors five mapping stages with keyboard sources, previews typed values a
   const receiptsBefore = await receipts(live, liveId);
   const stats = async () =>
     (await (
-      await fetch('http://127.0.0.1:5091/stats', {
+      await fetch(`http://127.0.0.1:${e2ePorts.httpTransport}/stats`, {
         // The existing local transport counts a stats GET unless its key is reused.
         headers: { 'Idempotency-Key': fixture.name + '-stats' },
       })

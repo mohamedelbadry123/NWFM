@@ -72,11 +72,22 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         first.IsSuccess.Should().BeTrue(first.IsFailure ? first.Error.Message : "");
         second.Value.VersionId.Should().Be(seeded.ChildVersion);
         first.Value.Id.Should().Be(child.WorkflowDefinitionId);
+        var outline = (await workspace.ChildOutlinesAsync(parent.Id, default)).Value["activity"];
+        outline.TaskTypeId.Should().Be(typeId);
+        outline.Nodes.Single(n => n.Key == "start").Next.Should().Equal("timer");
+        outline.Nodes.Single(n => n.Key == "timer").Next.Should().Equal("end");
         (await _db.WorkflowDefinitions.CountAsync()).Should().Be(2);
         var wrongOwner = WorkflowWorkspaceDefinition.Read(child.WorkspaceJson)! with { ParentNodeKey = "someone-else" };
         child.SetWorkspace(Config(wrongOwner));
         await _db.SaveChangesAsync();
         (await workspace.OpenChildAsync(new(parent.Id, "activity"), Guid.NewGuid(), default)).IsFailure.Should().BeTrue();
+        (await workspace.ChildOutlinesAsync(parent.Id, default)).Value.Should().BeEmpty();
+        // An owned version with an empty graph is different from a missing child.
+        child.SetWorkspace(Config(wrongOwner with { ParentNodeKey = "activity" }));
+        _db.WorkflowTransitions.RemoveRange(_db.WorkflowTransitions.Where(e => e.WorkflowVersionId == child.Id));
+        _db.ActivityDefinitions.RemoveRange(_db.ActivityDefinitions.Where(a => a.WorkflowVersionId == child.Id));
+        await _db.SaveChangesAsync();
+        (await workspace.ChildOutlinesAsync(parent.Id, default)).Value["activity"].Nodes.Should().BeEmpty();
     }
 
     [Theory]

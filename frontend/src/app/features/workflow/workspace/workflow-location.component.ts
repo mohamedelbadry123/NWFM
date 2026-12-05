@@ -37,7 +37,7 @@ import { WorkflowTypeSelectorComponent } from './workflow-type-selector.componen
           >{{ t('Workflow type', 'نوع سير العمل') }}
           <select
             class="wf-input"
-            [disabled]="readonly"
+            [disabled]="readonly || activityLocked"
             [ngModel]="settings.kind"
             [ngModelOptions]="standalone"
             (ngModelChange)="kind($event)"
@@ -51,7 +51,7 @@ import { WorkflowTypeSelectorComponent } from './workflow-type-selector.componen
         @if (activityFirst) {
           <app-workflow-type-selector
             [settings]="settings"
-            [readonly]="readonly"
+            [readonly]="readonly || activityLocked"
             (settingsChange)="updateType($event)"
           />
         }
@@ -65,9 +65,19 @@ import { WorkflowTypeSelectorComponent } from './workflow-type-selector.componen
         @if (!activityFirst) {
           <app-workflow-type-selector
             [settings]="settings"
-            [readonly]="readonly"
+            [readonly]="readonly || activityLocked"
             (settingsChange)="updateType($event)"
           />
+        }
+        @if (activityLocked) {
+          <p class="text-xs opacity-70">
+            {{
+              t(
+                'Activity is set at creation. Create a workflow to use a different Activity.',
+                'يُحدّد النشاط عند الإنشاء. أنشئ سير عمل لاستخدام نشاط آخر.'
+              )
+            }}
+          </p>
         }
       } @else if (settings.kind === 'Main') {
         <div class="grid gap-2">
@@ -133,6 +143,7 @@ export class WorkflowLocationComponent implements OnChanges {
   @Input() settings: WorkspaceSettings = { kind: 'Main' };
   @Input() readonly = false;
   @Input() mainOnly = false;
+  @Input() activityLocked = false;
   @Input() activityFirst = false;
   @Output() settingsChange = new EventEmitter<WorkspaceSettings>();
   /** True while a scope entry has been started but not yet added or saved. */
@@ -151,7 +162,8 @@ export class WorkflowLocationComponent implements OnChanges {
     if (this.settings !== this.emitted) this.seed.set(workspaceLocation(this.settings));
   }
   kind(kind: 'Main' | 'Child') {
-    if (this.mainOnly || [3, 4].includes(this.settings.designerVersion ?? 0)) return;
+    if (this.activityLocked || this.mainOnly || [3, 4].includes(this.settings.designerVersion ?? 0))
+      return;
     if (this.readonly) return;
     if (this.settings.schemaVersion !== 2) this.upgrade();
     const rest = { ...this.settings };
@@ -202,7 +214,7 @@ export class WorkflowLocationComponent implements OnChanges {
     });
   }
   updateType(settings: WorkspaceSettings) {
-    if (!this.readonly) this.emit(settings);
+    if (!this.readonly && !this.activityLocked) this.emit(settings);
   }
   chooseLocation(location: OrgLocation) {
     if (this.readonly) return;

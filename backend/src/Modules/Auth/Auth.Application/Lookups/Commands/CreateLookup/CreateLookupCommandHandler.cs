@@ -1,11 +1,11 @@
-using NWFM.Shared.Caching;
-using NWFM.Shared.Constants;
 using Auth.Application.Common.Interfaces;
 using Auth.Application.Constants;
 using Auth.Application.Lookups.Queries;
 using Auth.Domain.Entities.Lookups;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using NWFM.Shared.Caching;
+using NWFM.Shared.Constants;
 using NWFM.Shared.Exceptions;
 using NWFM.Shared.Results;
 
@@ -22,6 +22,9 @@ public sealed class CreateLookupCommandHandler(IAuthDbContext context, ICacheSer
             var code = request.Code.Trim();
             if (!await LookupParentValidator.IsValidAsync(context, type, request.ParentCode, ct))
                 return Result<LookupItemDto>.Failure(new Error("Auth.LookupParentInvalid", "Select an active parent lookup."));
+
+            if (WorkflowStatusLookup.Supports(type))
+                return await CreateWorkflowStatus(type, code, request, ct);
 
             Result<LookupItemDto> created = type switch
             {
@@ -120,5 +123,13 @@ public sealed class CreateLookupCommandHandler(IAuthDbContext context, ICacheSer
         var entity = ActivitySource.Create(code, request.NameEn, request.NameAr, request.Kind ?? "", request.Url);
         context.ActivitySources.Add(entity);
         return ActivityLookups.Map(entity);
+    }
+
+    private async Task<Result<LookupItemDto>> CreateWorkflowStatus(string category, string code, CreateLookupCommand request, CancellationToken ct)
+    {
+        var entity = WorkflowStatusLookup.Create(context.OrganizationId, category, code, request.NameEn, request.NameAr);
+        if (!await context.TryCreateWorkflowStatusAsync(entity, ct))
+            return Result<LookupItemDto>.Failure(AuthErrors.LookupDuplicate);
+        return Map(entity.Id, entity.Code, entity.NameEn, entity.NameAr, entity.IsActive, null);
     }
 }

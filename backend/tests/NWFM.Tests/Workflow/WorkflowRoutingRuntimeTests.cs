@@ -16,7 +16,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         _assignmentResolver.Setup(r => r.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(Guid.Empty));
         _candidateFactory.Setup(c => c.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
     }
-    private async Task<(WorkflowBinding Binding, Guid Version)> SeedRoutingAsync(string mode = "All", string policy = "Continue")
+    private async Task<(WorkflowBinding Binding, Guid Version)> SeedRoutingAsync(string mode = "All", string policy = "Continue", Action<WorkflowVersion>? configure = null)
     {
         RoutingAssignments();
         var now = DateTime.UtcNow;
@@ -24,7 +24,9 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var graph = WorkflowRoutingTests.Parallel(mode, policy);
         var definition = WorkflowDefinition.Create(_orgId, "routing", "Routing", now); _db.WorkflowDefinitions.Add(definition);
         var version = WorkflowVersion.CreateDraft(definition.Id, 1, Guid.NewGuid(), now);
-        version.SetWorkspace("{\"designerVersion\":4,\"kind\":\"Main\",\"clusterCode\":\"C\",\"cbuCode\":\"B\"}"); version.Publish(Guid.NewGuid(), now); _db.WorkflowVersions.Add(version);
+        version.SetWorkspace("{\"designerVersion\":4,\"kind\":\"Main\",\"clusterCode\":\"C\",\"cbuCode\":\"B\"}");
+        configure?.Invoke(version);
+        version.Publish(Guid.NewGuid(), now); _db.WorkflowVersions.Add(version);
         var nodes = graph.Nodes.Select(n => ActivityDefinition.Create(version.Id, n.Key,
             n.Key is "one" or "two" or "event16" ? ActivityType.WaitEvent : Enum.Parse<ActivityType>(n.Type), n.Name, now,
             configurationJson: n.Key is "one" or "two" or "event16" ? Config(new EventActivityConfiguration { ConnectionId = connection, EventKey = n.Key })

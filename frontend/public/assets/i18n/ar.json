@@ -2080,7 +2080,10 @@
       "branches": "المدن",
       "operationAreas": "مناطق التشغيل",
       "activityTypes": "النشاط",
-      "activitySources": "مصادر الأنشطة"
+      "activitySources": "مصادر الأنشطة",
+      "activityStatuses": "حالات الأنشطة",
+      "taskTypeStatuses": "حالات أنواع المهام",
+      "stepStatuses": "حالات الخطوات"
     },
     "kind": "النوع",
     "url": "الرابط",

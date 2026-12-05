@@ -12,7 +12,7 @@ using Workflow.Infrastructure.Persistence;
 
 namespace Workflow.Infrastructure.Services;
 
-internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActorAccess actors, IFormGateway forms,
+internal sealed partial class MappingSourceResolver(WorkflowDbContext db, IWorkflowActorAccess actors, IFormGateway forms,
     IWorkflowTaskTypeCatalog? taskTypes = null) : IMappingSourceResolver
 {
     private async Task<WorkflowActorAccess> AuthorizePinAsync(Guid definitionId, Guid versionId, Guid organizationId, Guid actor, bool form, CancellationToken ct)
@@ -45,17 +45,23 @@ internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActor
         await AuthorizeAsync(instance, actor, source.Kind == "FormField", ct);
         if (instance.PinnedWorkflowVersionId != source.WorkflowVersionId) throw new UnauthorizedAccessException("Source version differs from its instance.");
         var access = await AuthorizePinAsync(source.WorkflowDefinitionId, source.WorkflowVersionId, instance.OrganizationId, actor, source.Kind == "FormField", ct);
-        if (source.Kind != "FormField") return;
+        if (source.Kind is not ("FormField" or "StepMetadata")) return;
         var node = await db.ActivityDefinitions.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(n => n.WorkflowVersionId == source.WorkflowVersionId && n.NodeKey == source.NodeKey, ct);
         var business = IntegrationJson.Read<BusinessActivityConfiguration>(node?.ConfigurationJson);
         var version = await db.WorkflowVersions.IgnoreQueryFilters().AsNoTracking().SingleAsync(v => v.Id == source.WorkflowVersionId, ct);
         var settings = WorkflowWorkspaceDefinition.Read(version.WorkspaceJson);
+        if (node is null || !instance.Location.IsCoveredBy(access.Scope, business.DepartmentCode ?? settings?.DepartmentCode, business.FieldActivityCode ?? settings?.FieldActivityCode))
+            throw new UnauthorizedAccessException("Step classification must be authorized at the actual source instance location.");
+        if (source.Kind == "StepMetadata")
+        {
+            if (node.ActivityType != ActivityType.UserTask) throw new UnauthorizedAccessException("An authorized step is required.");
+            return;
+        }
         var form = source.FormId is Guid formId ? await forms.FindFieldActivityFormAsync(formId, ct) : null;
         var pinned = source.FormStepId is null ? business.FormDefinitionId == source.FormId && business.FormVersionNo == source.FormVersion
             : business.FormSteps.Any(f => f.Id == source.FormStepId && f.FormId == source.FormId && f.VersionNo == source.FormVersion);
-        if (node is null || form is null || !pinned || business.TaskTypeId is not Guid taskType || taskTypes is null
+        if (form is null || !pinned || business.TaskTypeId is not Guid taskType || taskTypes is null
             || !(await taskTypes.FormIdsAsync(taskType, ct)).Contains(form.Id)
-            || !instance.Location.IsCoveredBy(access.Scope, business.DepartmentCode ?? settings?.DepartmentCode, business.FieldActivityCode ?? settings?.FieldActivityCode)
             || !instance.Location.IsCoveredBy(access.Scope, form.DepartmentCode ?? settings?.DepartmentCode, form.FieldActivityCode ?? settings?.FieldActivityCode))
             throw new UnauthorizedAccessException("Form and Step classification must be authorized at the actual source instance location.");
     }
@@ -109,14 +115,19 @@ internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActor
 
     internal async Task<WorkflowInstance?> TreeTargetAsync(WorkflowMappingInvocation invocation, Guid versionId, CancellationToken ct)
     {
-        var origin = await db.ActivityInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == invocation.OriginActivityId, ct);
-        var current = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(i => i.Id == origin.WorkflowInstanceId, ct);
+        return await TreeTargetAsync(invocation.OriginActivityId, invocation.OrganizationId, versionId, ct);
+    }
+
+    private async Task<WorkflowInstance?> TreeTargetAsync(Guid originId, Guid organizationId, Guid versionId, CancellationToken ct)
+    {
+        var origin = await db.ActivityInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == originId && a.OrganizationId == organizationId, ct);
+        var current = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(i => i.Id == origin.WorkflowInstanceId && i.OrganizationId == organizationId, ct);
         var ancestors = new List<WorkflowInstance>();
         for (var depth = 0; depth < 17; depth++)
         {
             ancestors.Add(current);
             if (current.ParentInstanceId is not Guid parent) break;
-            current = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(i => i.Id == parent && i.OrganizationId == invocation.OrganizationId, ct);
+            current = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(i => i.Id == parent && i.OrganizationId == organizationId, ct);
         }
         var ancestor = ancestors.SingleOrDefault(i => i.PinnedWorkflowVersionId == versionId);
         if (ancestor is not null) return ancestor;
@@ -129,7 +140,7 @@ internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActor
         for (var depth = 0; frontier.Count > 0 && depth < 17; depth++)
         {
             var ids = frontier.Select(i => i.Id).ToArray();
-            var children = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().Where(i => i.OrganizationId == invocation.OrganizationId && i.ParentInstanceId != null && ids.Contains(i.ParentInstanceId.Value)).Take(1001).ToListAsync(ct);
+            var children = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().Where(i => i.OrganizationId == organizationId && i.ParentInstanceId != null && ids.Contains(i.ParentInstanceId.Value)).Take(1001).ToListAsync(ct);
             if (children.Count > 1000) throw new FormatException("Runtime tree exceeds mapping limits.");
             frontier = [];
             foreach (var child in children)
@@ -273,7 +284,7 @@ internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActor
         return matches.SingleOrDefault();
     }
 
-    internal async Task<IReadOnlyList<ResolvedMappingSource>> AuthorizeProvenanceAsync(IEnumerable<ResolvedMappingSource> sources, Guid organizationId, Guid actor, CancellationToken ct)
+    internal async Task<IReadOnlyList<ResolvedMappingSource>> AuthorizeProvenanceAsync(IEnumerable<ResolvedMappingSource> sources, Guid organizationId, Guid actor, CancellationToken ct, MoreInfoReadAccess? cache = null)
     {
         var result = new List<ResolvedMappingSource>();
         async Task Visit(IEnumerable<ResolvedMappingSource> entries, int depth)
@@ -282,9 +293,11 @@ internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActor
             foreach (var source in entries)
             {
                 if (result.Count >= 10000) throw new UnauthorizedAccessException("Mapping provenance exceeds its size bound.");
-                if (source.InstanceId is Guid id)
+                if (cache is not null) await AuthorizeMoreInfoSourceAsync(source, organizationId, actor, cache, ct);
+                else if (source.InstanceId is Guid id)
                 {
-                    var instance = await db.WorkflowInstances.IgnoreQueryFilters().SingleAsync(i => i.Id == id && i.OrganizationId == organizationId, ct);
+                    var instance = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(i => i.Id == id && i.OrganizationId == organizationId, ct)
+                        ?? throw new UnauthorizedAccessException("The source instance is no longer available.");
                     await AuthorizeSourceAsync(instance, source.Source, actor, ct);
                 }
                 result.Add(source with { Value = default, Dependencies = null });
@@ -302,8 +315,6 @@ internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActor
         WorkflowInstance? instance = null;
         var priorSources = JsonSerializer.Deserialize<List<ResolvedMappingSource>>(invocation.SourcesJson, IntegrationJson.Options)!;
         var priorSource = priorSources.SingleOrDefault(s => s.Source == source);
-        Guid? activityPin = priorSource?.ActivityInstanceId; Guid? formVisitPin = priorSource?.FormVisitId; Guid? invocationPin = priorSource?.InvocationId;
-        ResolvedMappingSource Missing() => new("Missing", default, instance?.Id, null, null, invocationPin, null, source, activityPin, formVisitPin);
         WorkflowMappingInvocation? lineage = null;
         if (source.Kind == "EventOutput" && source.SelectorId is null)
         {
@@ -319,7 +330,7 @@ internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActor
         }
         if (source.SelectorId is string selector)
         {
-            if (!context.Selections.TryGetValue(selector, out var selection) || selection.InstanceId is not Guid selected) return Missing();
+            if (!context.Selections.TryGetValue(selector, out var selection) || selection.InstanceId is not Guid selected) return new("Missing", default, null, null, null, priorSource?.InvocationId, null, source, priorSource?.ActivityInstanceId, priorSource?.FormVisitId);
             var configuration = invocation.ExecutionKind == "Step" ? IntegrationJson.Read<BusinessActivityConfiguration>(invocation.ConfigurationJson).TypedMapping
                 : IntegrationJson.Read<HttpActivityConfiguration>(invocation.ConfigurationJson).TypedMapping;
             var selectorPin = configuration?.Selectors.SingleOrDefault(s => s.Id == selector) ?? throw new UnauthorizedAccessException("Unknown related selector.");
@@ -338,154 +349,7 @@ internal sealed class MappingSourceResolver(WorkflowDbContext db, IWorkflowActor
             instance = bound is Guid id ? await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(i => i.Id == id && i.OrganizationId == context.OrganizationId, ct)
                 : await TreeTargetAsync(invocation, source.WorkflowVersionId, ct);
         }
-        if (instance is null) return Missing();
-        if (instance.OrganizationId != context.OrganizationId || instance.PinnedWorkflowVersionId != source.WorkflowVersionId
-            || !await db.WorkflowVersions.IgnoreQueryFilters().AnyAsync(v => v.Id == source.WorkflowVersionId && v.WorkflowDefinitionId == source.WorkflowDefinitionId, ct))
-            throw new UnauthorizedAccessException("Source identity does not match its runtime pin.");
-        await AuthorizeSourceAsync(instance, source, context.ActorUserId, ct);
-        ResolvedMappingSource Value(JsonElement value, Guid? submission = null, Guid? result = null, Guid? call = null, DateTime? completed = null)
-            => new("Available", value.Clone(), instance.Id, submission, result, call,
-                completed is DateTime at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null, source, activityPin, formVisitPin);
-        async Task<ResolvedMappingSource> Produced(JsonElement value, WorkflowMappingInvocation producer)
-        {
-            var receipts = JsonSerializer.Deserialize<List<ResolvedMappingSource>>(producer.SourcesJson, IntegrationJson.Options)!;
-            var output = receipts.SingleOrDefault(s => s.Source.Kind == "EventOutput" && s.Source.NodeKey == producer.TargetNodeKey
-                && s.Source.WorkflowVersionId == producer.TargetVersionId && s.Source.FieldKey == source.FieldKey);
-            var dependencies = output?.Dependencies ?? receipts.Where(s => s.InvocationId != producer.Id).Select(s => s with { Value = default }).ToList();
-            await AuthorizeProvenanceAsync(dependencies, context.OrganizationId, context.ActorUserId, ct);
-            return Value(value, call: producer.Id, completed: producer.CompletedAt) with { Dependencies = dependencies };
-        }
-        if (source.Kind == "WorkflowInput")
-        {
-            var scope = await db.RoutingScopes.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(s => s.Id == instance.Id, ct);
-            var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(scope?.ValuesJson ?? "{}")!;
-            return values.TryGetValue("$input." + source.FieldKey, out var value) ? Value(value, completed: instance.StartedAt) : Missing();
-        }
-        if (source.Kind == "InvocationInput")
-        {
-            var dependencies = priorSources.Where(s => s.Source.Kind != "InvocationInput").Select(s => s with { Value = default }).ToList();
-            await AuthorizeProvenanceAsync(dependencies, context.OrganizationId, context.ActorUserId, ct);
-            return invocation.InvocationInputsJson is null ? Missing() : Value(JsonSerializer.Deserialize<JsonElement>(invocation.InvocationInputsJson), call: invocation.Id,
-                completed: invocation.WindowAnchor) with
-            { Dependencies = dependencies };
-        }
-        // Explicit invocation ancestry wins over graph results; never read the latest independent call.
-        if (lineage is not null)
-        {
-            if (!lineage.Applied) return Missing();
-            var outputs = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(lineage.OutputsJson ?? "{}")!;
-            return outputs.TryGetValue(source.FieldKey, out var value) ? await Produced(value, lineage) : Missing();
-        }
-        var origin = await db.ActivityInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == invocation.OriginActivityId, ct);
-        if (source.SelectorId is null && instance.Id != origin.WorkflowInstanceId)
-        {
-            var sourceOriginInstance = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(i => i.Id == origin.WorkflowInstanceId, ct);
-            for (var depth = 0; sourceOriginInstance.ParentInstanceId is Guid parent && depth < 17; depth++)
-            {
-                if (sourceOriginInstance.ParentActivityInstanceId is Guid parentActivity)
-                {
-                    var anchorActivity = await db.ActivityInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == parentActivity, ct);
-                    if (parent == instance.Id) { origin = anchorActivity; break; }
-                }
-                sourceOriginInstance = await db.WorkflowInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(i => i.Id == parent, ct);
-            }
-        }
-        var sourceCutoff = source.SelectorId is null && instance.Id != origin.WorkflowInstanceId ? await CommonAncestorCutoffAsync(instance, origin, ct) : origin.StartedAt;
-        if (source.Kind == "EventOutput")
-        {
-            var events = await db.MappingInvocations.IgnoreQueryFilters().AsNoTracking().Where(i => i.TargetInstanceId == instance.Id && i.TargetNodeKey == source.NodeKey
-                && (i.ExecutionKind == "RequiredEvent" || i.ExecutionKind == "OptionalEvent") && (invocationPin == null || i.Id == invocationPin))
-                .OrderByDescending(i => i.CreatedAt).ThenBy(i => i.Id).Take(1001).ToListAsync(ct);
-            if (events.Count > 1000) throw new FormatException("Event source visit limit exceeded.");
-            var eligible = new List<WorkflowMappingInvocation>();
-            foreach (var candidate in events)
-            {
-                var parentActivity = await db.ActivityInstances.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == candidate.OriginActivityId, ct);
-                if (activityPin is Guid fixedActivity && parentActivity.Id != fixedActivity) continue;
-                if (source.SelectorId is null && instance.Id != origin.WorkflowInstanceId && parentActivity.StartedAt > sourceCutoff) continue;
-                if (source.SelectorId is not null || instance.Id != origin.WorkflowInstanceId || await VisibleAsync(parentActivity, origin, ct)) eligible.Add(candidate);
-            }
-            if (eligible.Select(i => i.OriginTokenId).Distinct().Count() > 1 && (source.SelectorId is not null || instance.Id != origin.WorkflowInstanceId))
-                throw new FormatException("Event source has ambiguous branch lineage.");
-            var captured = eligible.FirstOrDefault();
-            if (captured is not null)
-            {
-                activityPin = captured.OriginActivityId; invocationPin = captured.Id;
-                if (!captured.Applied) return Missing();
-                var outputs = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(captured.OutputsJson ?? "{}")!;
-                return outputs.TryGetValue(source.FieldKey, out var value) ? await Produced(value, captured) : Missing();
-            }
-        }
-        var visits = await db.ActivityInstances.IgnoreQueryFilters().AsNoTracking().Where(a => a.WorkflowInstanceId == instance.Id && a.ActivityNodeKey == source.NodeKey)
-            .OrderByDescending(a => a.StartedAt).ThenBy(a => a.Id).Take(1001).ToListAsync(ct);
-        if (visits.Count > 1000) throw new FormatException("Source visit limit exceeded.");
-        var visible = new List<ActivityInstance>();
-        foreach (var visit in visits)
-            if (source.SelectorId is not null || instance.Id != origin.WorkflowInstanceId && visit.StartedAt <= sourceCutoff
-                || instance.Id == origin.WorkflowInstanceId && await VisibleAsync(visit, origin, ct)) visible.Add(visit);
-        // A related or different instance cannot borrow an arbitrary fork's latest result.
-        if (visible.Select(a => a.ExecutionTokenId).Distinct().Count() > 1 && (source.SelectorId is not null || instance.Id != origin.WorkflowInstanceId))
-            throw new FormatException("Source has ambiguous branch lineage.");
-        var execution = activityPin is Guid pinnedActivity ? visible.SingleOrDefault(a => a.Id == pinnedActivity) : visible.FirstOrDefault();
-        if (execution is null) return Missing();
-        activityPin = execution.Id;
-        if (source.Kind == "FormField")
-        {
-            if (source.FormId is not Guid formId || source.FormVersion is not int formVersion) throw new FormatException("Form source requires exact pins.");
-            var node = await db.ActivityDefinitions.IgnoreQueryFilters().AsNoTracking().SingleAsync(n => n.WorkflowVersionId == source.WorkflowVersionId && n.NodeKey == source.NodeKey, ct);
-            var config = IntegrationJson.Read<BusinessActivityConfiguration>(node.ConfigurationJson);
-            var pinned = source.FormStepId is null ? config.FormDefinitionId == formId && config.FormVersionNo == formVersion
-                : config.FormSteps.Any(s => s.Id == source.FormStepId && s.FormId == formId && s.VersionNo == formVersion);
-            var info = await forms.FindFieldActivityFormAsync(formId, ct);
-            if (!pinned || info is null || config.TaskTypeId is not Guid type || taskTypes is null || !(await taskTypes.FormIdsAsync(type, ct)).Contains(formId)
-                || !DesignerMappingCatalog.Allowed(WorkflowWorkspaceDefinition.Read((await db.WorkflowVersions.IgnoreQueryFilters().SingleAsync(v => v.Id == source.WorkflowVersionId, ct)).WorkspaceJson), access.Scope, access.Hierarchy, info.DepartmentCode, info.FieldActivityCode))
-                throw new UnauthorizedAccessException("The pinned form source is unavailable or forbidden.");
-            var item = await db.WorkItems.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(w => w.ActivityInstanceId == execution.Id, ct);
-            if (item is null) return Missing();
-            var progress = item.FormProgressJson is null ? null : JsonSerializer.Deserialize<ActivityFormProgress>(item.FormProgressJson);
-            if (formVisitPin is null && progress is not null && progress.ActiveStepId == source.FormStepId && progress.ExitNodeKey is null) formVisitPin = progress.VisitId;
-            var visit = progress?.Visits.LastOrDefault(v => v.StepId == source.FormStepId && v.FormId == formId && v.VersionNo == formVersion && (formVisitPin is null || v.VisitId == formVisitPin));
-            if (source.FormStepId is not null && visit is null) return Missing();
-            formVisitPin = visit?.VisitId;
-            if (visit is null && item.Status != WorkItemStatus.Completed) return Missing();
-            var recorded = visit is null
-                ? await forms.GetByClientIdAsync(formId, item.CompletedFormReceiptKey ?? item.Id, "WorkItem", item.Id.ToString(), ct)
-                : await forms.GetByClientIdAsync(formId, visit.ReceiptKey ?? visit.VisitId, "WorkItem", item.Id + ":" + visit.VisitId, ct);
-            if (recorded is null || recorded.VersionNo != formVersion || visit is not null && recorded.SubmissionId != visit.SubmissionId) return Missing();
-            var completedBy = visit?.ActorId ?? item.CompletedByUserId;
-            if (completedBy is Guid owner && owner != Guid.Empty && !string.IsNullOrWhiteSpace(recorded.SubmittedBy)
-                && (!Guid.TryParse(recorded.SubmittedBy, out var submittedBy) || submittedBy != owner))
-                throw new UnauthorizedAccessException("The form receipt was not submitted by the completion actor.");
-            if (!recorded.Answers.TryGetValue(source.FieldKey, out var answer)) return Missing();
-            var fieldInfo = (await forms.GetFieldsAsync(formId, formVersion, ct)).SingleOrDefault(f => f.DataName == source.FieldKey);
-            var schema = fieldInfo is null ? null : DesignerMappingCatalog.FieldSchema(fieldInfo.FieldType);
-            if (schema is null) throw new FormatException("Pinned form field has no supported type.");
-            var value = JsonSerializer.SerializeToElement(answer);
-            // FormGateway deliberately exposes SQL JSON columns as text. Decode only schema-declared structures.
-            if (schema.Type is "array" or "object" && value.ValueKind == JsonValueKind.String)
-                value = JsonSerializer.Deserialize<JsonElement>(value.GetString()!);
-            MappingTypes.ValidateValue(schema, value);
-            return Value(value, recorded.SubmissionId, completed: recorded.SubmittedDate?.UtcDateTime);
-        }
-        var typed = await db.MappingInvocations.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(i => (i.ExecutionKind == "Graph" || i.ExecutionKind == "OptionalGraph") && i.OriginActivityId == execution.Id && i.Applied, ct);
-        if (typed is not null)
-        {
-            var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(typed.OutputsJson ?? "{}")!;
-            return values.TryGetValue(source.FieldKey, out var value) ? await Produced(value, typed) : Missing();
-        }
-        if (source.Kind == "EventOutput")
-        {
-            var legacy = await db.IntegrationJobs.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(j => j.ActivityInstanceId == execution.Id
-                && j.InvocationId == null && j.Status == "Completed" && (!j.IsActivityEvent || j.EventTrigger == "InFlow" && j.EventNodeKey == source.NodeKey), ct);
-            if (legacy is not null)
-            {
-                var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(legacy.ResultJson ?? "{}")!;
-                return values.TryGetValue(source.FieldKey, out var value) ? Value(value, result: legacy.Id, completed: legacy.UpdatedAt) : Missing();
-            }
-        }
-        var result = await db.RoutingResults.IgnoreQueryFilters().AsNoTracking().SingleOrDefaultAsync(r => r.ActivityInstanceId == execution.Id, ct);
-        if (result is null) return Missing();
-        var fields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(result.ValuesJson)!;
-        return fields.TryGetValue(source.FieldKey, out var field) ? Value(field, result: result.Id, completed: result.CreatedAt) : Missing();
+        return await ReadSourceValueAsync(source, instance, context.OrganizationId, context.ActorUserId, invocation.OriginActivityId,
+            access, source.SelectorId is not null, ct, priorSource, lineage, invocation, priorSources);
     }
 }

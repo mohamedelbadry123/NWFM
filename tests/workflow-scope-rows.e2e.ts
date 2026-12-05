@@ -85,7 +85,7 @@ test('scope rows reject duplicates, edit, remove, disclose and reopen with ident
     before.organizationScopes.every((scope: { level: string }) => scope.level === 'Cluster'),
   ).toBe(true);
   await browser.reload();
-  await screen.getByRole('region', 'Workflow context').getByRole('button', 'Review setup').click();
+  await expect(screen.getByRole('heading', 'Workflow setup', { exact: true })).toBeVisible();
   await expect(editor.getByRole('listitem')).toHaveCount(2);
   await browser.setViewport({ width: 390, height: 844 });
   await editor.getByRole('button', '+1 more').press('Enter');
@@ -97,10 +97,7 @@ test('scope rows reject duplicates, edit, remove, disclose and reopen with ident
   });
   await browser.reload();
   await expect(browser.locator('html')).toHaveAttribute('dir', 'rtl');
-  await screen
-    .getByRole('region', 'سياق سير العمل')
-    .getByRole('button', 'مراجعة الإعدادات')
-    .click();
+  await expect(screen.getByRole('heading', 'إعداد سير العمل', { exact: true })).toBeVisible();
   await expect(editor.getByRole('listitem')).toHaveCount(2);
   await editor.getByRole('button', 'و1 أخرى').press('Enter');
   await expect(editor.getByRole('listitem')).toHaveCount(3);

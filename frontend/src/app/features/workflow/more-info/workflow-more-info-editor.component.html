@@ -1,0 +1,506 @@
+<section data-testid="more-info-editor" class="space-y-4 p-4">
+  @if (bilingualSections || layout.sections.length) {
+    <button
+      type="button"
+      class="wf-btn-secondary"
+      [attr.aria-pressed]="previewing()"
+      (click)="previewing.set(!previewing())"
+    >
+      {{
+        previewing()
+          ? t('Return to editor', 'العودة للمحرر')
+          : t('Preview More Info', 'معاينة المعلومات الإضافية')
+      }}
+    </button>
+  }
+  @if (previewing()) {
+    <section
+      data-testid="more-info-preview"
+      class="space-y-3"
+      [attr.aria-label]="t('More Info preview', 'معاينة المعلومات الإضافية')"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm">
+          {{ t('Preview uses example data.', 'تستخدم المعاينة بيانات توضيحية.') }}
+        </p>
+        <button type="button" class="wf-btn-secondary" (click)="showExamples.set(!showExamples())">
+          {{
+            showExamples()
+              ? t('Show waiting state', 'عرض حالة الانتظار')
+              : t('Show example values', 'عرض قيم توضيحية')
+          }}
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button
+          class="wf-btn-secondary"
+          type="button"
+          [attr.aria-pressed]="narrow()"
+          (click)="narrow.set(!narrow())"
+        >
+          {{ t('Narrow preview', 'معاينة شاشة ضيقة') }}
+        </button>
+        <button
+          class="wf-btn-secondary"
+          type="button"
+          [attr.aria-pressed]="previewLanguage() === 'en'"
+          (click)="previewLanguage.set('en')"
+        >
+          English
+        </button>
+        <button
+          class="wf-btn-secondary"
+          type="button"
+          [attr.aria-pressed]="previewLanguage() === 'ar'"
+          (click)="previewLanguage.set('ar')"
+        >
+          العربية
+        </button>
+      </div>
+      @for (section of layout.sections; track section.id) {
+        <section
+          class="wf-card space-y-3 p-4"
+          [style.max-width]="narrow() ? '22rem' : null"
+          [dir]="previewLanguage() === 'ar' ? 'rtl' : 'ltr'"
+        >
+          <h3 class="font-semibold" dir="auto">
+            {{
+              previewText(section.labelEn, section.labelAr) ||
+                previewText('New section', 'قسم جديد')
+            }}
+          </h3>
+          <app-more-info-grid
+            [fields]="previewFields(section.fields)"
+            [narrow]="narrow()"
+            [direction]="previewLanguage() === 'ar' ? 'rtl' : 'ltr'"
+          />
+        </section>
+      } @empty {
+        <p>{{ t('Add a section to preview it here.', 'أضف قسمًا لمعاينته هنا.') }}</p>
+      }
+    </section>
+  } @else {
+    @if (!readonly && !embedded && parents().length > 0) {
+      <label class="block"
+        >{{ t('Parent workflow version', 'نسخة سير العمل الرئيسي') }}
+        <select
+          class="wf-input"
+          [disabled]="!!layout.treeRoot || loading()"
+          [ngModel]="currentParent()"
+          (ngModelChange)="currentParent.set($event); reload()"
+        >
+          <option value="">{{ t('Child workflow only', 'سير العمل الفرعي فقط') }}</option>
+          @for (parent of parents(); track parent.versionId) {
+            <option [value]="parent.versionId">
+              {{ parent.name }} · v{{ parent.versionNumber }}
+            </option>
+          }
+        </select>
+      </label>
+    }
+    @for (section of layout.sections; track section.id; let si = $index) {
+      <fieldset class="widget-section wf-card space-y-3 p-4">
+        <legend class="px-2 font-semibold" dir="auto">
+          {{ t(section.labelEn, section.labelAr) || t('New section', 'قسم جديد') }}
+        </legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label
+            >{{ t('Section name (English)', 'اسم القسم بالإنجليزية') }}
+            <input
+              class="wf-input"
+              dir="ltr"
+              [required]="bilingualSections || !section.labelAr.trim()"
+              [readOnly]="readonly"
+              [ngModel]="section.labelEn"
+              (ngModelChange)="patchSection(section.id, { labelEn: $event })"
+            />
+          </label>
+          <label
+            >{{ t('Section name (Arabic)', 'اسم القسم بالعربية') }}
+            <input
+              class="wf-input"
+              dir="rtl"
+              [required]="bilingualSections || !section.labelEn.trim()"
+              [readOnly]="readonly"
+              [ngModel]="section.labelAr"
+              (ngModelChange)="patchSection(section.id, { labelAr: $event })"
+            />
+          </label>
+        </div>
+        @if (bilingualSections && (!section.labelEn.trim() || !section.labelAr.trim())) {
+          <p class="text-sm">
+            {{
+              t('Add both section names before publishing.', 'أضف اسم القسم باللغتين قبل النشر.')
+            }}
+          </p>
+        }
+        @if (!readonly) {
+          <details>
+            <summary class="cursor-pointer text-sm">
+              {{ t('Section actions', 'إجراءات القسم') }}
+            </summary>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="wf-btn-secondary"
+                [disabled]="si === 0"
+                (click)="moveSection(si, -1)"
+              >
+                {{ t('Move section up', 'نقل القسم لأعلى') }}
+              </button>
+              <button
+                type="button"
+                class="wf-btn-secondary"
+                [disabled]="si === layout.sections.length - 1"
+                (click)="moveSection(si, 1)"
+              >
+                {{ t('Move section down', 'نقل القسم لأسفل') }}
+              </button>
+              <button
+                type="button"
+                class="wf-btn-secondary"
+                (click)="pendingRemoval.set(section.id)"
+              >
+                {{ t('Remove section', 'حذف القسم') }}
+              </button>
+            </div>
+            @if (pendingRemoval() === section.id) {
+              <div
+                class="mt-2 space-y-2 rounded border p-3"
+                role="group"
+                [attr.aria-label]="t('Confirm section removal', 'تأكيد حذف القسم')"
+                (keydown.escape)="$event.stopPropagation(); pendingRemoval.set(null)"
+              >
+                <p role="status">
+                  {{ t('Remove section', 'حذف القسم') }} «{{
+                    t(section.labelEn, section.labelAr) || t('New section', 'قسم جديد')
+                  }}»{{ t('?', '؟') }}
+                </p>
+                <p>
+                  {{ t('Fields removed from this layout', 'الحقول التي ستُحذف من هذا التخطيط') }} ·
+                  {{ section.fields.length }}
+                </p>
+                <ul>
+                  @for (field of section.fields; track field.id) {
+                    <li dir="auto">
+                      {{ t(field.labelEn, field.labelAr) || describeSavedSource(field) }}
+                    </li>
+                  }
+                </ul>
+                <p>
+                  {{
+                    t(
+                      'Publication applies this layout to new requests. Source data, active requests and historical values are preserved.',
+                      'يُطبق هذا التخطيط بعد النشر على الطلبات الجديدة. تُحفظ بيانات المصدر والطلبات النشطة والقيم التاريخية.'
+                    )
+                  }}
+                </p>
+                <button type="button" class="wf-btn-secondary" (click)="pendingRemoval.set(null)">
+                  {{ t('Cancel', 'إلغاء') }}
+                </button>
+                <button type="button" class="wf-btn-secondary" (click)="removeSection(section.id)">
+                  {{ t('Confirm removal', 'تأكيد الحذف') }}
+                </button>
+              </div>
+            }
+          </details>
+        }
+        <div class="widget-workspace" [class.choosing]="picker()?.section === section.id">
+          <div
+            class="placement-board"
+            [attr.aria-label]="t('Widget layout', 'تخطيط الحقول')"
+            (keydown.escape)="cancelPlacement()"
+          >
+            @if (moving() || picked()) {
+              <div class="flex flex-wrap items-center gap-2">
+                <span>{{ t('Choose a highlighted position', 'اختر موضعًا محددًا') }}</span>
+                @for (w of sizes; track w) {
+                  <button
+                    type="button"
+                    class="wf-btn-secondary"
+                    [attr.aria-pressed]="span() === w"
+                    (click)="span.set(w)"
+                  >
+                    {{ sizeLabel(w) }}
+                  </button>
+                }
+                <button type="button" class="wf-btn-secondary" (click)="cancelPlacement()">
+                  {{ t('Cancel move', 'إلغاء النقل') }}
+                </button>
+              </div>
+            }
+            @for (row of rows(section); track row) {
+              <div class="widget-row" dir="ltr">
+                @for (field of rowFields(section, row); track field.id) {
+                  <div
+                    class="widget"
+                    [style.grid-column]="field.placement.column + ' / span ' + field.placement.span"
+                    [attr.dir]="editorDirection()"
+                    [attr.data-widget]="field.id"
+                  >
+                    <button
+                      type="button"
+                      class="widget-label"
+                      (click)="inspect(field)"
+                      [attr.aria-expanded]="inspecting() === field.id"
+                    >
+                      {{ t(field.labelEn, field.labelAr) || describeSavedSource(field) }}
+                    </button>
+                    @if (!readonly) {
+                      <button
+                        type="button"
+                        draggable="true"
+                        class="move"
+                        [attr.aria-label]="
+                          t('Move widget', 'نقل الحقل') + ' ' + t(field.labelEn, field.labelAr)
+                        "
+                        (click)="lift(section, field)"
+                        (dragstart)="lift(section, field, $event)"
+                        (dragend)="moving.set(null)"
+                      >
+                        ⠿
+                      </button>
+                    }
+                  </div>
+                }
+                @if (!readonly) {
+                  @for (column of slots; track column) {
+                    @if (emptySlot(section, row, column)) {
+                      <button
+                        type="button"
+                        class="drop"
+                        [attr.data-slot]="row + '-' + column"
+                        [style.grid-column]="column"
+                        [class.available]="canPlace(section, row, column)"
+                        [disabled]="!canPlace(section, row, column)"
+                        (dragover)="over($event, section, row, column)"
+                        (dragenter)="hover.set(row + '-' + column)"
+                        (dragleave)="hover.set('')"
+                        [class.over]="
+                          hover() === row + '-' + column && canPlace(section, row, column)
+                        "
+                        (drop)="place(section, row, column, $event)"
+                        (click)="place(section, row, column)"
+                        [attr.aria-label]="
+                          t('Place in row', 'ضع في الصف') +
+                          ' ' +
+                          row +
+                          ', ' +
+                          t('column', 'العمود') +
+                          ' ' +
+                          column
+                        "
+                      >
+                        +
+                      </button>
+                    }
+                  }
+                }
+              </div>
+            }
+          </div>
+          @for (field of section.fields; track field.id) {
+            @if (inspecting() === field.id || unavailable(field)) {
+              <div class="space-y-2 rounded border p-3">
+                @if (unavailable(field)) {
+                  <p role="alert">
+                    {{
+                      t(
+                        'Replace this source. The field is unavailable in the current workflow scope or permissions.',
+                        'استبدل هذا المصدر. سير العمل خارج النطاق المطابق أو صلاحياتك.'
+                      )
+                    }}
+                  </p>
+                }
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <label
+                    >{{ t('Field label (English)', 'عنوان الحقل بالإنجليزية') }}
+                    <input
+                      class="wf-input"
+                      dir="ltr"
+                      [required]="!field.labelAr.trim()"
+                      [readOnly]="readonly"
+                      [ngModel]="field.labelEn"
+                      (ngModelChange)="patchField(section, field.id, { labelEn: $event })"
+                    />
+                  </label>
+                  <label
+                    >{{ t('Field label (Arabic)', 'عنوان الحقل بالعربية') }}
+                    <input
+                      class="wf-input"
+                      dir="rtl"
+                      [required]="!field.labelEn.trim()"
+                      [readOnly]="readonly"
+                      [ngModel]="field.labelAr"
+                      (ngModelChange)="patchField(section, field.id, { labelAr: $event })"
+                    />
+                  </label>
+                </div>
+                <p class="text-sm" dir="auto">{{ describeSavedSource(field) }}</p>
+                @if (field.selector; as rule) {
+                  <p>
+                    {{ t('Related workflow', 'سير العمل المرتبط') }} ·
+                    {{
+                      related().find(byVersion(rule.workflowVersionId))?.name ||
+                        rule.workflowVersionId
+                    }}
+                  </p>
+                  <p>
+                    {{ rule.mode }} ·
+                    {{ rule.inputKey || t('Current instance key', 'مفتاح النسخة الحالية') }} ·
+                    {{ rule.multipleMatches }}
+                  </p>
+                }
+                @if (!readonly) {
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      class="wf-btn-secondary"
+                      [disabled]="loading()"
+                      (click)="begin(section, field)"
+                    >
+                      {{ t('Edit source', 'تعديل المصدر') }}
+                    </button>
+                    @for (w of sizes; track w) {
+                      <button
+                        class="wf-btn-secondary"
+                        type="button"
+                        [disabled]="!canResize(section, field, w)"
+                        [attr.aria-pressed]="field.placement?.span === w"
+                        (click)="resize(section, field, w)"
+                      >
+                        {{ sizeLabel(w) }}
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="wf-btn-secondary"
+                      (click)="insertRow(section, positionOf(section, field).row)"
+                    >
+                      {{ t('Insert row above', 'إدراج صف بالأعلى') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="wf-btn-secondary"
+                      (click)="removeField(section, field.id)"
+                    >
+                      {{ t('Remove field', 'حذف الحقل') }}
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          }
+          @if (!readonly) {
+            @if (picker()?.section === section.id) {
+              <fieldset class="source-panel rounded-lg border p-3 space-y-3">
+                <legend class="px-1">{{ t('Choose a source', 'اختر مصدر البيانات') }}</legend>
+                <app-more-info-source-browser
+                  [local]="local()"
+                  [related]="related()"
+                  [load]="loadRelated"
+                  (picked)="pick($event)"
+                  (dragging)="pick($event)"
+                  (dragEnded)="hover.set('')"
+                />
+                @if (picked(); as source) {
+                  <p class="text-sm" role="status" dir="auto">{{ describe(source.choice) }}</p>
+                }
+                @if (workflow()) {
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <label
+                      >{{ t('Match by', 'طريقة الربط') }}
+                      <select class="wf-input" [(ngModel)]="mode">
+                        <option value="BusinessKey">
+                          {{ t('Business key', 'مفتاح الأعمال') }}
+                        </option>
+                        <option value="CorrelationKey">
+                          {{ t('Correlation key', 'مفتاح الارتباط') }}
+                        </option>
+                        <option value="InstanceLink">
+                          {{ t('Linked instance ID', 'معرف نسخة سير العمل المرتبطة') }}
+                        </option>
+                      </select>
+                    </label>
+                    <label
+                      >{{ t('Input containing the match value', 'مدخل يحمل قيمة الربط') }}
+                      <select class="wf-input" [(ngModel)]="inputKey">
+                        <option value="">
+                          {{
+                            mode === 'InstanceLink'
+                              ? t('Select an input', 'اختر مدخلا')
+                              : t('Use current instance key', 'استخدم مفتاح النسخة الحالية')
+                          }}
+                        </option>
+                        @for (variable of allowedInputs(); track variable.variableKey) {
+                          <option [value]="variable.variableKey">{{ variable.variableKey }}</option>
+                        }
+                      </select>
+                    </label>
+                    @if (mode !== 'InstanceLink') {
+                      <label
+                        >{{ t('When multiple instances match', 'عند تطابق عدة نسخ') }}
+                        <select class="wf-input" [(ngModel)]="multiple">
+                          <option value="Attention">
+                            {{ t('Show as unavailable', 'عرض الحقل كغير متوفر') }}
+                          </option>
+                          <option value="Latest">
+                            {{ t('Use latest match', 'استخدم أحدث نسخة مطابقة') }}
+                          </option>
+                        </select>
+                      </label>
+                    }
+                  </div>
+                }
+                <div class="flex gap-2">
+                  <button
+                    type="button"
+                    class="wf-btn-primary"
+                    [disabled]="!canApply()"
+                    (click)="apply(section)"
+                  >
+                    {{ t('Use field', 'استخدام الحقل') }}
+                  </button>
+                  <button type="button" class="wf-btn-secondary" (click)="cancelPlacement()">
+                    {{ t('Cancel', 'إلغاء') }}
+                  </button>
+                </div>
+              </fieldset>
+            } @else {
+              <button
+                type="button"
+                class="wf-btn-secondary"
+                [disabled]="loading()"
+                (click)="begin(section)"
+              >
+                {{ t('Add field', 'إضافة حقل') }}
+              </button>
+            }
+          }
+        </div>
+      </fieldset>
+    }
+    @if (!readonly) {
+      @if (loading()) {
+        <p role="status">{{ t('Loading sources…', 'جار تحميل المصادر…') }}</p>
+      }
+      @if (partial() && !error()) {
+        <p role="status">
+          {{ t('Some workflow sources could not be loaded.', 'تعذر تحميل بعض مصادر سير العمل.') }}
+        </p>
+        <button type="button" class="wf-btn-secondary" (click)="reload()">
+          {{ t('Retry', 'إعادة المحاولة') }}
+        </button>
+      }
+      @if (error()) {
+        <p role="alert">{{ t('Could not load sources.', 'تعذر تحميل المصادر.') }}</p>
+        <button type="button" class="wf-btn-secondary" (click)="reload()">
+          {{ t('Retry', 'إعادة المحاولة') }}
+        </button>
+      }
+      <button type="button" class="wf-btn-primary" (click)="addSection()">
+        {{ t('Add section', 'إضافة قسم') }}
+      </button>
+    }
+  }
+</section>

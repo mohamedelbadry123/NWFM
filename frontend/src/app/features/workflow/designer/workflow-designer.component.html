@@ -83,8 +83,8 @@
   }
   <div
     class="designer-main"
-    [attr.inert]="activeChild() || inspectorVisible() ? '' : null"
-    [attr.aria-hidden]="activeChild() || inspectorVisible() ? 'true' : null"
+    [attr.inert]="activeChild() || inspectorVisible() || deleteTarget() ? '' : null"
+    [attr.aria-hidden]="activeChild() || inspectorVisible() || deleteTarget() ? 'true' : null"
   >
     @if (pendingConnection()) {
       <section class="routing-notice" role="region" aria-label="Configure connection">
@@ -128,60 +128,642 @@
 
     @if (!isLoading() && !loadError() && version()) {
       @if (workspace(); as settings) {
-        <app-workflow-designer-context
-          [settings]="settings"
-          [name]="definitionName()"
-          [versionNumber]="version()!.versionNumber || 1"
-          [status]="version()!.status || 'Draft'"
-          [selectedName]="
-            selectedNode()?.name ||
-            (selectedEdge()
-              ? locale.locale() === 'ar'
-                ? 'وصلة بين العناصر'
-                : 'Connection between elements'
-              : '')
-          "
-          [selectedType]="selectedNode()?.type || ''"
-          [workCount]="workCount()"
-          [hierarchical]="hierarchical()"
-          [embedded]="!!editorContext"
-          [parentName]="editorContext?.parentName || ''"
-          (libraryRequested)="navigateContext()"
-          (parentRequested)="navigateContext(true)"
-          (settingsRequested)="settingsOpen.set(!settingsOpen())"
-          (addRequested)="addNode($event)"
-        />
-        <details
-          class="designer-settings shrink-0 border-b p-3"
-          [open]="settingsOpen()"
-          (toggle)="settingsOpen.set($any($event.target).open)"
-        >
-          <summary class="cursor-pointer font-medium">
-            {{
-              locale.locale() === 'ar'
-                ? 'إعدادات سير العمل والموقع التنظيمي'
-                : 'Workflow setup · activity and organization scope'
-            }}
-          </summary>
-          <app-workflow-location
+        <div [hidden]="guided()">
+          <app-workflow-designer-context
             [settings]="settings"
-            [readonly]="isReadonly() || (settings.kind === 'Child' && hierarchical())"
-            (settingsChange)="updateWorkspace($event)"
-            (scopePendingChange)="scopePending.set($event)"
+            [name]="definitionName()"
+            [versionNumber]="version()!.versionNumber || 1"
+            [status]="version()!.status || 'Draft'"
+            [selectedName]="
+              selectedNode()?.name ||
+              (selectedEdge()
+                ? locale.locale() === 'ar'
+                  ? 'وصلة بين العناصر'
+                  : 'Connection between elements'
+                : '')
+            "
+            [selectedType]="selectedNode()?.type || ''"
+            [workCount]="workCount()"
+            [hierarchical]="hierarchical()"
+            [embedded]="!!editorContext"
+            [parentName]="editorContext?.parentName || ''"
+            (libraryRequested)="navigateContext()"
+            (parentRequested)="navigateContext(true)"
+            (settingsRequested)="settingsOpen.set(!settingsOpen())"
+            (addRequested)="addNode($event)"
           />
-          @if (scopePending()) {
-            <p role="alert" class="routing-notice">
-              {{
-                locale.isRtl()
-                  ? 'أضف إدخال النطاق التنظيمي الجاري أو ألغه قبل الحفظ أو التحقق أو النشر.'
-                  : 'Add or cancel the organization scope entry in progress before saving, checking or publishing.'
-              }}
-            </p>
+        </div>
+        @if (canGuide() && !guided()) {
+          <div class="authoring-entry">
+            <button
+              type="button"
+              class="designer-btn-outline"
+              (click)="goToAuthoring(lastGuidedStep())"
+            >
+              {{ guideText('Guided setup', 'الإعداد الموجّه') }}
+            </button>
+          </div>
+        }
+        @if (guided()) {
+          <header class="authoring-header">
+            <div>
+              <button type="button" class="designer-btn-ghost" (click)="navigateContext()">
+                {{ guideText('Workflow library', 'مكتبة سير العمل') }}
+              </button>
+              <h1 dir="auto">{{ definitionName() }}</h1>
+              <span class="authoring-caption"
+                >v{{ version()?.versionNumber }} · {{ version()?.status }}</span
+              >
+            </div>
+            <div class="authoring-actions">
+              @if (!isReadonly()) {
+                <span class="authoring-caption" role="status" aria-live="polite">
+                  @switch (saveStatus()) {
+                    @case ('saved') {
+                      {{ guideText('Draft saved', 'تم حفظ المسودة') }}
+                    }
+                    @case ('saving') {
+                      {{ guideText('Saving draft…', 'جارٍ حفظ المسودة…') }}
+                    }
+                    @case ('error') {
+                      {{ guideText('Draft could not be saved', 'تعذر حفظ المسودة') }}.
+                      {{ saveFailure() }}
+                    }
+                    @default {
+                      {{ guideText('Unsaved changes', 'تغييرات غير محفوظة') }}
+                    }
+                  }
+                </span>
+                <button
+                  type="button"
+                  class="designer-btn-outline"
+                  (click)="save()"
+                  [disabled]="saveStatus() === 'saving'"
+                >
+                  {{ guideText('Save draft', 'حفظ المسودة') }}
+                </button>
+              }
+              <button type="button" class="designer-btn-outline" (click)="goToAuthoring('graph')">
+                {{ guideText('Open workflow diagram', 'افتح مخطط سير العمل') }}
+              </button>
+            </div>
+          </header>
+          <nav
+            class="authoring-steps"
+            [attr.aria-label]="guideText('Workflow setup steps', 'خطوات إعداد سير العمل')"
+          >
+            <ol>
+              @for (step of authoringSteps; track step; let index = $index) {
+                <li>
+                  <button
+                    type="button"
+                    (click)="goToAuthoring(step)"
+                    [attr.aria-current]="authoringStep() === step ? 'step' : null"
+                  >
+                    <span class="authoring-step-number" aria-hidden="true">{{ index + 1 }}</span>
+                    <span
+                      >{{ authoringLabel(step) }}
+                      <small>{{ authoringStatus(step) }}</small>
+                    </span>
+                  </button>
+                </li>
+              }
+            </ol>
+          </nav>
+        }
+        <div class="authoring-content" [class.authoring-guided]="guided()">
+          @if (guided()) {
+            <div class="authoring-lead">
+              <h2 data-authoring-title tabindex="-1">
+                @switch (authoringStep()) {
+                  @case ('setup') {
+                    {{ authoringLabel('setup') }}
+                  }
+                  @case ('tasks') {
+                    {{ authoringLabel('tasks') }}
+                  }
+                  @case ('steps') {
+                    {{ authoringLabel('steps') }}
+                  }
+                  @case ('more-info') {
+                    {{ guideText('More Info for each Task Type', 'معلومات إضافية لكل نوع مهمة') }}
+                  }
+                  @case ('review') {
+                    {{ authoringLabel('review') }}
+                  }
+                }
+              </h2>
+              @if (authoringStep() === 'setup') {
+                <p>
+                  {{
+                    setupReady()
+                      ? guideText(
+                          'Activity and organization scope are set.',
+                          'تم تحديد النشاط والنطاق التنظيمي.'
+                        )
+                      : guideText(
+                          'Choose the activity and the organization scope for this workflow.',
+                          'حدد النشاط والنطاق التنظيمي لسير العمل.'
+                        )
+                  }}
+                </p>
+              } @else if (authoringStep() === 'tasks') {
+                <p>
+                  {{
+                    guideText(
+                      'Use the workflow diagram to connect Task Types. Open steps to edit the work inside a Task Type.',
+                      'استخدم مخطط سير العمل لربط أنواع المهام. افتح الخطوات لتعديل العمل داخل نوع المهمة.'
+                    )
+                  }}
+                </p>
+              } @else if (authoringStep() === 'steps') {
+                <p>
+                  {{
+                    guideText(
+                      'Each Task Type owns a child workflow. Follow its connections below or open its designer to make changes.',
+                      'لكل نوع مهمة سير عمل فرعي. تتبع الروابط أدناه أو افتح المصمم لإجراء تعديلات.'
+                    )
+                  }}
+                </p>
+              } @else if (authoringStep() === 'more-info') {
+                <p>
+                  {{
+                    guideText(
+                      'Choose which information each Task Type will show and where each value comes from.',
+                      'حدد المعلومات التي يعرضها كل نوع مهمة ومصدر كل قيمة.'
+                    )
+                  }}
+                </p>
+              }
+            </div>
+            @if (
+              authoringStep() === 'tasks' ||
+              (authoringStep() === 'more-info' && !taskTypeMoreInfoEditor())
+            ) {
+              <div class="authoring-card">
+                @if (authoringStep() === 'tasks' && !isReadonly()) {
+                  <div class="authoring-actions">
+                    <button
+                      type="button"
+                      class="designer-btn-primary"
+                      (click)="addNode('MainActivity')"
+                    >
+                      {{ guideText('Add Task Type', 'إضافة نوع مهمة') }}
+                    </button>
+                    @if (canConnectStages()) {
+                      <button
+                        type="button"
+                        class="designer-btn-outline"
+                        (click)="connectAuthoringStages()"
+                      >
+                        {{ guideText('Connect stages in this order', 'اربط المراحل بهذا الترتيب') }}
+                      </button>
+                    }
+                  </div>
+                }
+                <ul class="authoring-list">
+                  @for (node of taskTypesInDraft(); track node.id) {
+                    <li>
+                      <div>
+                        <strong dir="auto">{{
+                          guideText(node.name, node.nameAr || node.name)
+                        }}</strong>
+                        <p class="authoring-caption">
+                          @if (authoringStep() === 'tasks') {
+                            {{
+                              hasSelectedTaskType(node)
+                                ? taskTypeLabel(node) ||
+                                  guideText('Task Type selected', 'تم اختيار نوع المهمة')
+                                : guideText('Choose a Task Type', 'اختر نوع المهمة')
+                            }}
+                          } @else if (moreInfoIncomplete(node)) {
+                            {{ guideText('Section setup incomplete', 'إعداد الأقسام غير مكتمل') }}
+                          } @else if (taskConfigurationCount(node); as count) {
+                            {{ guideText('Sections', 'الأقسام') }} · {{ count }}
+                          } @else {
+                            {{ guideText('Optional · no sections', 'اختياري · لا توجد أقسام') }}
+                          }
+                        </p>
+                      </div>
+                      <div class="authoring-actions">
+                        @if (authoringStep() === 'tasks' || !hasSelectedTaskType(node)) {
+                          <button
+                            type="button"
+                            class="designer-btn-outline"
+                            (click)="guideTask(node, 'properties', $event)"
+                          >
+                            {{ guideText('Task Type settings', 'إعدادات نوع المهمة') }}
+                          </button>
+                        }
+                        @if (authoringStep() === 'tasks' && hasSelectedTaskType(node)) {
+                          <button
+                            type="button"
+                            class="designer-btn-outline"
+                            [disabled]="childBusy()"
+                            (click)="guideTask(node, 'steps', $event)"
+                          >
+                            {{ guideText('Open steps', 'فتح الخطوات') }}
+                          </button>
+                        }
+                        @if (authoringStep() === 'tasks' && !isReadonly()) {
+                          <button
+                            type="button"
+                            class="designer-btn-outline"
+                            (click)="requestDeleteNode($event, node)"
+                          >
+                            {{ guideText('Remove Task Type', 'حذف نوع المهمة') }}
+                          </button>
+                        }
+                        @if (hasSelectedTaskType(node)) {
+                          <button
+                            type="button"
+                            class="designer-btn-outline"
+                            [disabled]="childBusy()"
+                            (click)="guideTask(node, 'more-info', $event)"
+                          >
+                            {{
+                              isReadonly()
+                                ? guideText('View More Info', 'عرض المعلومات الإضافية')
+                                : guideText('Configure More Info', 'إعداد المعلومات الإضافية')
+                            }}
+                          </button>
+                        }
+                      </div>
+                    </li>
+                  } @empty {
+                    <li>
+                      {{
+                        guideText(
+                          'Add a Task Type to set up its steps and More Info.',
+                          'أضف نوع مهمة لإعداد خطواته ومعلوماته الإضافية.'
+                        )
+                      }}
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (authoringStep() === 'steps') {
+              @if (outlineState() === 'error') {
+                <p class="authoring-card" role="alert">
+                  {{
+                    guideText(
+                      'Could not load the child workflows.',
+                      'تعذر تحميل مسارات العمل الفرعية.'
+                    )
+                  }}
+                  <button type="button" class="designer-btn-outline" (click)="loadChildOutlines()">
+                    {{ guideText('Retry', 'إعادة المحاولة') }}
+                  </button>
+                </p>
+              }
+              @for (owner of taskTypesInDraft(); track owner.id) {
+                <section class="authoring-card">
+                  <h3 dir="auto">
+                    <strong>{{ guideText(owner.name, owner.nameAr || owner.name) }}</strong>
+                  </h3>
+                  @if (!hasSelectedTaskType(owner)) {
+                    <p>
+                      {{
+                        guideText(
+                          'Choose a Task Type in settings to add steps.',
+                          'اختر نوع المهمة في الإعدادات لإضافة الخطوات.'
+                        )
+                      }}
+                    </p>
+                    <button
+                      type="button"
+                      class="designer-btn-outline"
+                      (click)="guideTask(owner, 'properties', $event)"
+                    >
+                      {{ guideText('Task Type settings', 'إعدادات نوع المهمة') }}
+                    </button>
+                  } @else {
+                    <p class="authoring-caption">{{ taskTypeLabel(owner) }}</p>
+                    @if (outlineState() === 'loading') {
+                      <p role="status">{{ guideText('Loading steps…', 'جارٍ تحميل الخطوات…') }}</p>
+                    } @else if (outlineState() === 'ready') {
+                      @if (outlineFor(owner); as outline) {
+                        <ul class="authoring-list">
+                          @for (item of outline.nodes; track item.key) {
+                            <li>
+                              <span dir="auto">{{
+                                guideText(item.name, item.nameAr || item.name)
+                              }}</span>
+                              <span class="authoring-caption">{{ friendlyType(item.type) }}</span>
+                              @if (item.events.length) {
+                                <span
+                                  >{{ guideText('Events', 'الأحداث') }} ·
+                                  {{ item.events.join(guideText(', ', '، ')) }}</span
+                                >
+                              }
+                              @if (item.next.length) {
+                                <span class="authoring-caption"
+                                  >{{ guideText('Next', 'التالي') }} ·
+                                  {{ nextStepNames(outline, item.next) }}</span
+                                >
+                              }
+                            </li>
+                          } @empty {
+                            <li>
+                              {{
+                                guideText('No steps or events yet.', 'لا توجد خطوات أو أحداث بعد.')
+                              }}
+                            </li>
+                          }
+                        </ul>
+                      } @else {
+                        <p>
+                          {{
+                            guideText(
+                              'No child workflow linked yet.',
+                              'لم يتم ربط سير عمل فرعي بعد.'
+                            )
+                          }}
+                        </p>
+                      }
+                    }
+                    <button
+                      type="button"
+                      class="designer-btn-outline"
+                      [disabled]="childBusy()"
+                      (click)="guideTask(owner, 'steps', $event)"
+                    >
+                      {{ guideText('Open in Designer', 'فتح في المصمم') }}
+                    </button>
+                  }
+                </section>
+              } @empty {
+                <p class="authoring-card">
+                  {{
+                    guideText(
+                      'Add a Task Type to configure its steps.',
+                      'أضف نوع مهمة لإعداد خطواته.'
+                    )
+                  }}
+                </p>
+              }
+            }
+            @if (authoringStep() === 'review') {
+              <section class="authoring-card authoring-review" aria-live="polite">
+                @if (isReadonly()) {
+                  <p>{{ guideText('This version is read-only.', 'هذه النسخة للعرض فقط.') }}</p>
+                } @else {
+                  @if (validating() || checkState() === 'checking') {
+                    <p>{{ guideText('Checking the draft…', 'جارٍ التحقق من المسودة…') }}</p>
+                  } @else if (validationResult(); as result) {
+                    @if (result.isValid) {
+                      <p>{{ guideText('Ready to publish', 'جاهز للنشر') }}</p>
+                    }
+                    @if (result.errors?.length) {
+                      <h3>
+                        {{ guideText('Blocking issues', 'مشكلات تمنع النشر') }} ·
+                        {{ result.errors?.length }}
+                      </h3>
+                      <ul class="authoring-list">
+                        @for (issue of result.errors; track $index) {
+                          <li>
+                            <span>{{
+                              friendlyIssue(issue.message, issue.code, issue.nodeKey)
+                            }}</span>
+                            @if (issue.nodeKey || isSetupIssue(issue.code)) {
+                              <button
+                                type="button"
+                                class="designer-btn-outline"
+                                (click)="
+                                  navigateToError(
+                                    issue.nodeKey,
+                                    issue.code,
+                                    routingIssueField(issue)
+                                  )
+                                "
+                              >
+                                {{ guideText('Open setting', 'فتح الإعداد') }}
+                              </button>
+                            }
+                          </li>
+                        }
+                      </ul>
+                    }
+                    @if (result.warnings?.length) {
+                      <h3>
+                        {{ guideText('Warnings', 'تحذيرات') }} · {{ result.warnings?.length }}
+                      </h3>
+                      <ul class="authoring-list">
+                        @for (issue of result.warnings; track $index) {
+                          <li>{{ friendlyIssue(issue.message, issue.code, issue.nodeKey) }}</li>
+                        }
+                      </ul>
+                    }
+                  } @else {
+                    <p>
+                      {{
+                        guideText(
+                          'Check the draft to see what needs attention before publishing.',
+                          'تحقق من المسودة لمعرفة ما يحتاج إلى مراجعة قبل النشر.'
+                        )
+                      }}
+                    </p>
+                  }
+                  <div class="authoring-actions">
+                    <button
+                      type="button"
+                      class="designer-btn-outline"
+                      [disabled]="validating() || checkState() === 'checking' || publishing()"
+                      (click)="checkAuthoring()"
+                    >
+                      {{ guideText('Check draft', 'التحقق من المسودة') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="designer-btn-primary"
+                      [disabled]="
+                        publishing() ||
+                        validating() ||
+                        checkState() === 'checking' ||
+                        validationResult()?.isValid === false
+                      "
+                      (click)="publishVersion()"
+                    >
+                      {{ guideText('Publish workflow', 'نشر سير العمل') }}
+                    </button>
+                  </div>
+                }
+              </section>
+            }
           }
-        </details>
+          @for (
+            taskType of taskTypeMoreInfoEditor() ? [taskTypeMoreInfoEditor()!] : [];
+            track taskType.nodeKey + taskType.versionId
+          ) {
+            <section
+              class="authoring-more-info border-b p-3"
+              aria-labelledby="task-type-more-info-title"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
+                <h2 id="task-type-more-info-title" class="font-semibold" tabindex="-1">
+                  {{ locale.isRtl() ? 'معلومات نوع المهمة' : 'Task Type More Info' }} ·
+                  {{ taskType.name }}
+                </h2>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    class="wf-btn-secondary"
+                    (click)="guided() ? goToAuthoring('tasks') : closeTaskTypeMoreInfo()"
+                  >
+                    {{
+                      guided()
+                        ? guideText('Back to Task Types', 'العودة لأنواع المهام')
+                        : guideText('Back to designer', 'رجوع إلى المصمم')
+                    }}
+                  </button>
+                  @if (!isReadonly()) {
+                    <button
+                      type="button"
+                      class="wf-btn-primary"
+                      [disabled]="saveStatus() === 'saving'"
+                      (click)="finishTaskTypeMoreInfo()"
+                    >
+                      {{ locale.isRtl() ? 'حفظ المعلومات الإضافية' : 'Save More Info' }}
+                    </button>
+                  }
+                </div>
+              </div>
+              <app-workflow-more-info-editor
+                [layout]="settings.taskTypeMoreInfo?.[taskType.nodeKey] || { sections: [] }"
+                [readonly]="isReadonly()"
+                [owner]="taskTypeMoreInfoOwner"
+                [root]="taskTypeMoreInfoRoot"
+                [embedded]="true"
+                [bilingualSections]="true"
+                [saveDraft]="saveMoreInfoDraft"
+                [variables]="variables()"
+                (layoutChange)="updateTaskTypeMoreInfo(taskType.nodeKey, $event)"
+              />
+            </section>
+          }
+          @if (settings.kind === 'Child' && hierarchical() && settings.moreInfo?.sections?.length) {
+            <section
+              class="shrink-0 max-h-[55vh] overflow-auto border-b p-3"
+              aria-label="More Info"
+            >
+              <button
+                type="button"
+                class="wf-btn-secondary"
+                [attr.aria-expanded]="moreInfoOpen()"
+                (click)="moreInfoOpen.set(!moreInfoOpen())"
+              >
+                {{ locale.isRtl() ? 'معلومات إضافية' : 'More Info' }}
+              </button>
+              @if (moreInfoOpen()) {
+                <app-workflow-more-info-editor
+                  [layout]="settings.moreInfo || { sections: [] }"
+                  [readonly]="true"
+                  [owner]="moreInfoOwner"
+                  [root]="moreInfoRoot"
+                  [embedded]="!!editorContext"
+                  [saveDraft]="saveMoreInfoDraft"
+                  [variables]="variables()"
+                  (layoutChange)="updateMoreInfo($event)"
+                />
+              }
+            </section>
+          }
+          <details
+            class="designer-settings shrink-0 border-b p-3"
+            [hidden]="guided() && authoringStep() !== 'setup'"
+            [open]="settingsOpen()"
+            (toggle)="settingsOpen.set($any($event.target).open)"
+          >
+            <summary class="cursor-pointer font-medium">
+              {{
+                locale.locale() === 'ar'
+                  ? 'إعدادات سير العمل والموقع التنظيمي'
+                  : 'Workflow setup · activity and organization scope'
+              }}
+            </summary>
+            @if (settings.kind === 'Main') {
+              <app-workflow-status-select
+                category="ActivityStatus"
+                [label]="locale.isRtl() ? 'حالة النشاط عند البدء' : 'Initial Activity status'"
+                [value]="settings.activityStatusCode"
+                [readonly]="isReadonly()"
+                (valueChange)="updateActivityStatus($event)"
+              />
+              <p class="text-sm">
+                {{
+                  locale.isRtl()
+                    ? 'تُطبّق عند بدء طلب جديد على هذه النسخة.'
+                    : 'Applied when a new request starts on this version.'
+                }}
+              </p>
+            }
+            <app-workflow-location
+              [settings]="settings"
+              [activityLocked]="activityLocked()"
+              [readonly]="isReadonly() || (settings.kind === 'Child' && hierarchical())"
+              (settingsChange)="updateWorkspace($event)"
+              (scopePendingChange)="scopePending.set($event)"
+            />
+            @if (scopePending()) {
+              <p role="alert" class="routing-notice">
+                {{
+                  locale.isRtl()
+                    ? 'أضف إدخال النطاق التنظيمي الجاري أو ألغه قبل الحفظ أو التحقق أو النشر.'
+                    : 'Add or cancel the organization scope entry in progress before saving, checking or publishing.'
+                }}
+              </p>
+            }
+          </details>
+          @if (guided() && authoringStep() !== 'review' && !taskTypeMoreInfoEditor()) {
+            <footer class="authoring-actions authoring-next">
+              @switch (authoringStep()) {
+                @case ('setup') {
+                  <button
+                    type="button"
+                    class="designer-btn-primary"
+                    (click)="goToAuthoring('tasks')"
+                  >
+                    {{ guideText('Continue to Task Types', 'تابع إلى أنواع المهام') }}
+                  </button>
+                }
+                @case ('tasks') {
+                  <button
+                    type="button"
+                    class="designer-btn-primary"
+                    (click)="goToAuthoring('steps')"
+                  >
+                    {{ guideText('Continue to Steps and events', 'تابع إلى الخطوات والأحداث') }}
+                  </button>
+                }
+                @case ('steps') {
+                  <button
+                    type="button"
+                    class="designer-btn-primary"
+                    (click)="goToAuthoring('more-info')"
+                  >
+                    {{ guideText('Continue to More Info', 'تابع إلى المعلومات الإضافية') }}
+                  </button>
+                }
+                @case ('more-info') {
+                  <button
+                    type="button"
+                    class="designer-btn-primary"
+                    (click)="goToAuthoring('review')"
+                  >
+                    {{ guideText('Continue to review', 'تابع إلى المراجعة') }}
+                  </button>
+                }
+              }
+            </footer>
+          }
+        </div>
       }
       <!-- ── Top bar ── -->
-      <div class="designer-topbar flex items-center justify-between px-3 py-2 shrink-0 gap-3">
+      <div
+        class="designer-topbar flex items-center justify-between px-3 py-2 shrink-0 gap-3"
+        [class.authoring-diagram-hidden]="guided()"
+      >
         @if (!routingV4()) {
           <!-- Left: breadcrumb + title -->
           <div class="flex items-center gap-2.5 min-w-0 flex-1">
@@ -339,6 +921,7 @@
               }
               @if (saveStatus() === 'error') {
                 {{ locale.isRtl() ? 'تعذر الحفظ — أعد المحاولة' : 'Save failed — retry' }}
+                {{ saveFailure() }}
               }
             </span>
             <div class="designer-btn-group flex items-center">
@@ -558,14 +1141,17 @@
       </div>
 
       <!-- ── Read-only notice ── -->
-      @if (isReadonly()) {
+      @if (isReadonly() && !guided()) {
         <div class="designer-readonly px-4 py-2 text-xs text-center shrink-0">
           {{ 'workflow.designer.readonly_notice' | translate }}
         </div>
       }
 
       <!-- ── Main layout ── -->
-      <div class="designer-workspace flex flex-1 min-h-0">
+      <div
+        class="designer-workspace flex flex-1 min-h-0"
+        [class.authoring-diagram-hidden]="guided()"
+      >
         <!-- ── Left: Node Palette ── -->
         @if (activeTab() === 'designer') {
           <div
@@ -3149,8 +3735,63 @@
                 </button>
               </header>
               <div class="properties-modal-body" [id]="propertiesBodyId">
+                @if (saveStatus() === 'error' && saveFailure()) {
+                  <p role="alert" class="px-4 py-2">
+                    {{ guideText('Draft could not be saved', 'تعذر حفظ المسودة') }}.
+                    {{ saveFailure() }}
+                  </p>
+                }
                 <!-- ══ Transition inspector ══ -->
                 @if (selectedEdge() && !selectedNode()) {
+                  @if (workspace(); as settings) {
+                    @let edge = selectedEdge()!;
+                    @let effect = settings.businessStatusRules?.transitions?.[edge.transitionKey];
+                    @let inherited = inheritedActivity(edge.toNodeId);
+                    <section class="property-routes space-y-2">
+                      <h4>{{ locale.isRtl() ? 'حالات الانتقال' : 'Transition statuses' }}</h4>
+                      <p>{{ getNodeName(edge.fromNodeId) }} → {{ getNodeName(edge.toNodeId) }}</p>
+                      <p>
+                        {{
+                          inherited
+                            ? (locale.isRtl()
+                                ? 'حالة النشاط عند دخول نوع المهمة'
+                                : 'Activity status on Task Type entry') +
+                              ' · ' +
+                              inherited
+                            : locale.isRtl()
+                              ? 'تُحفظ حالة النشاط الحالية ما لم تحدد تغييرًا.'
+                              : 'Keep the current Activity status unless an override is set.'
+                        }}
+                      </p>
+                      <app-workflow-status-select
+                        [label]="locale.isRtl() ? 'تجاوز حالة النشاط' : 'Activity status override'"
+                        [emptyLabel]="
+                          locale.isRtl() ? 'اتباع السلوك الافتراضي' : 'Use inherited behavior'
+                        "
+                        [value]="effect?.activityStatusCode"
+                        [readonly]="isReadonly()"
+                        (valueChange)="
+                          setTransitionStatus(edge.transitionKey, 'activityStatusCode', $event)
+                        "
+                      />
+                      @if (settings.kind === 'Child') {
+                        <app-workflow-status-select
+                          category="TaskTypeStatus"
+                          [label]="
+                            locale.isRtl() ? 'تجاوز حالة نوع المهمة' : 'Task Type status override'
+                          "
+                          [emptyLabel]="
+                            locale.isRtl() ? 'الاحتفاظ بالحالة الحالية' : 'Keep current status'
+                          "
+                          [value]="effect?.taskTypeStatusCode"
+                          [readonly]="isReadonly()"
+                          (valueChange)="
+                            setTransitionStatus(edge.transitionKey, 'taskTypeStatusCode', $event)
+                          "
+                        />
+                      }
+                    </section>
+                  }
                   @if (routingV4()) {
                     <div class="property-routes">
                       <p>
@@ -3411,6 +4052,39 @@
                       </details>
                     </header>
                     <div class="properties-scroll" id="wf-activity-panel">
+                      @if (selected.type === 'MainActivity' || selected.type === 'UserTask') {
+                        <app-workflow-status-select
+                          [category]="
+                            selected.type === 'MainActivity' ? 'TaskTypeStatus' : 'StepStatus'
+                          "
+                          [value]="
+                            selected.type === 'MainActivity'
+                              ? selectedConfig().taskTypeStatusCode
+                              : selectedConfig().stepStatusCode
+                          "
+                          [readonly]="isReadonly()"
+                          (valueChange)="updateNodeStatus($event)"
+                        />
+                      }
+                      @if (selected.type === 'MainActivity') {
+                        <app-workflow-status-select
+                          [label]="
+                            locale.isRtl()
+                              ? 'حالة النشاط عند دخول نوع المهمة'
+                              : 'Activity status on Task Type entry'
+                          "
+                          [value]="selectedConfig().activityStatusCode"
+                          [readonly]="isReadonly()"
+                          (valueChange)="updateNodeStatus($event, true)"
+                        />
+                      }
+                      @if (selected.type === 'JoinGateway') {
+                        <app-workflow-join-status
+                          [value]="workspace()?.businessStatusRules?.joins?.[selected.nodeKey]"
+                          [readonly]="isReadonly()"
+                          (decisionChange)="setJoinDecision(selected.nodeKey, $event)"
+                        />
+                      }
                       @if (isRoutingGate(selected.type)) {
                         <form [formGroup]="propsForm" class="property-identity">
                           <label
@@ -3509,7 +4183,7 @@
                                       [nodes]="nodes()"
                                       [variables]="variables()"
                                       [childBusy]="childBusy()"
-                                      (openChild)="openChildEditor()"
+                                      (openChild)="openChildEditor($event)"
                                       (configurationChange)="applyIntegrationConfiguration($event)"
                                     />
                                   </div>
@@ -4201,7 +4875,7 @@
                                           [nodes]="nodes()"
                                           [variables]="variables()"
                                           [childBusy]="childBusy()"
-                                          (openChild)="openChildEditor()"
+                                          (openChild)="openChildEditor($event)"
                                           (configurationChange)="
                                             applyIntegrationConfiguration($event)
                                           "
@@ -4384,7 +5058,7 @@
                                 [nodes]="nodes()"
                                 [variables]="variables()"
                                 [childBusy]="childBusy()"
-                                (openChild)="openChildEditor()"
+                                (openChild)="openChildEditor($event)"
                                 (configurationChange)="applyIntegrationConfiguration($event)"
                               />
                             }
@@ -4999,7 +5673,7 @@
       <!-- end flex main layout -->
 
       <!-- ── Bottom drawer: Variables + Validation ── -->
-      @if (showBottomDrawer()) {
+      @if (showBottomDrawer() && !guided()) {
         <div
           class="designer-drawer shrink-0 border-t flex flex-col overflow-hidden"
           [style.height.px]="drawerHeight()"
@@ -5302,19 +5976,68 @@
     class="designer-delete-overlay fixed inset-0 z-[200] flex items-center justify-center"
     (click)="cancelDelete()"
   >
-    <div class="designer-pop w-full max-w-sm mx-4 p-6 space-y-4" (click)="$event.stopPropagation()">
+    <div
+      class="designer-pop w-full max-w-sm mx-4 p-6 space-y-4"
+      role="alertdialog"
+      aria-modal="true"
+      [attr.aria-label]="guideText('Confirm removal', 'تأكيد الحذف')"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+      (keydown.escape)="$event.stopPropagation(); cancelDelete()"
+      (click)="$event.stopPropagation()"
+    >
       <h3 class="text-base font-semibold" style="color: var(--ds-text)">
         {{ 'workflow.designer.delete_node_title' | translate }}
       </h3>
       <p class="text-sm" style="color: var(--ds-text-2)">
-        {{ 'workflow.designer.delete_node_body' | translate: { name: deleteTarget()!.name } }}
+        @if (deleteImpact().taskTypes) {
+          {{ guideText('Remove from this draft?', 'حذف من هذه المسودة؟') }}
+          @for (n of deleteImpact().nodes; track n.id) {
+            <strong dir="auto">{{ guideText(n.name, n.nameAr || n.name) }}</strong>
+          }
+        } @else {
+          {{ 'workflow.designer.delete_node_body' | translate: { name: deleteTarget()!.name } }}
+        }
       </p>
+      @if (deleteImpact().taskTypes) {
+        <p>
+          {{ guideText('Connections removed', 'الروابط التي ستُحذف') }} ·
+          {{ deleteImpact().edges.length }}
+          @for (e of deleteImpact().edges; track e.id) {
+            <span dir="auto"> · {{ e.transitionKey }}</span>
+          }
+        </p>
+        <p>
+          {{ guideText('More Info sections', 'أقسام المعلومات الإضافية') }} ·
+          {{ deleteImpact().sections }} · {{ guideText('Fields', 'الحقول') }} ·
+          {{ deleteImpact().fields }}
+        </p>
+        <p>
+          {{
+            guideText(
+              'This removes the selected nodes, their settings and child links from the draft. Published requests keep their workflow and recorded values.',
+              'تُحذف العقد المحددة وإعداداتها وروابط مساراتها الفرعية من المسودة. تحتفظ الطلبات المنشورة بسير عملها وقيمها المسجلة.'
+            )
+          }}
+        </p>
+        @if (deleteImpact().editorOpen) {
+          <p role="alert">
+            {{
+              guideText(
+                'Close the child designer before removing its Task Type.',
+                'أغلق المصمم الفرعي قبل حذف نوع المهمة.'
+              )
+            }}
+          </p>
+        }
+      }
       <div class="flex items-center justify-end gap-3 pt-2">
-        <button type="button" (click)="cancelDelete()" class="designer-btn-ghost">
+        <button type="button" cdkFocusInitial (click)="cancelDelete()" class="designer-btn-ghost">
           {{ 'common.cancel' | translate }}
         </button>
         <button
           type="button"
+          [disabled]="deleteImpact().editorOpen"
           (click)="confirmDeleteNode()"
           class="px-4 py-2 text-sm font-medium rounded-lg text-white"
           style="background: var(--ds-danger)"

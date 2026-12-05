@@ -1,13 +1,14 @@
 import { describe, expect, it, type Mock, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Subject } from 'rxjs';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { LookupsComponent } from './lookups.component';
 import { AuthStore } from '../../core/auth/auth.store';
 import { ADMINISTRATOR_ROLE, PERMISSIONS } from '../../core/auth/permissions';
-import { LookupsService } from '../../core/lookups/lookups.service';
+import { LookupItem, LookupsService } from '../../core/lookups/lookups.service';
 
 /**
  * Lookups holds the org lookups and, since the menu was trimmed, the task types, C2M action mappings
@@ -36,7 +37,7 @@ describe('LookupsComponent tabs', () => {
           },
         },
         { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
-        { provide: LookupsService, useValue: {} },
+        { provide: LookupsService, useValue: { list: vi.fn() } },
       ],
     });
 
@@ -47,6 +48,8 @@ describe('LookupsComponent tabs', () => {
         key: string;
       }[];
       activeKey: () => string;
+      load: () => void;
+      items: () => LookupItem[];
       onTabChange: (value: string) => void;
       currentTab: () => {
         type: string;
@@ -91,6 +94,29 @@ describe('LookupsComponent tabs', () => {
     expect(page.currentTab().type).toBe('FieldActivityType');
     expect(page.currentTab().parentType).toBeUndefined();
     expect(page.visibleTabs().map((tab) => tab.key)).not.toContain('task-types');
+  });
+
+  it.each([
+    ['activity-statuses', 'ActivityStatus'],
+    ['task-type-statuses', 'TaskTypeStatus'],
+    ['step-statuses', 'StepStatus'],
+  ])('opens the independent %s lookup for a lookup manager', (key, type) => {
+    const page = create({ permissions: [PERMISSIONS.manageLookups], tab: key });
+
+    expect(page.activeKey()).toBe(key);
+    expect(page.currentTab().type).toBe(type);
+    expect(page.currentTab().parentType).toBeUndefined();
+  });
+
+  it('cancels an old status list request when the user changes categories', () => {
+    const page = create({ permissions: [PERMISSIONS.manageLookups], tab: 'activity-statuses' });
+    const old = new Subject<never>();
+    vi.mocked(TestBed.inject(LookupsService).list).mockReturnValue(old);
+    page.load();
+    expect(old.observed).toBe(true);
+    page.onTabChange('step-statuses');
+    expect(old.observed).toBe(false);
+    expect(page.items()).toEqual([]);
   });
 
   it('lists activity sources as a lookup of their own', () => {

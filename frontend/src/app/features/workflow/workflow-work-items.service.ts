@@ -71,6 +71,24 @@ export class WorkflowWorkItemsService {
     );
   }
 
+  moreInfo(workItemId: string) {
+    return this.http.get<import('./more-info/more-info.models').MoreInfoSnapshot>(
+      `${this.config.rootUrl}/api/workflow/work-items/${workItemId}/more-info`,
+    );
+  }
+
+  taskTypeMoreInfoForWorkItem(workItemId: string) {
+    return this.http.get<import('./more-info/more-info.models').TaskTypeMoreInfo>(
+      `${this.config.rootUrl}/api/workflow/work-items/${workItemId}/task-type-more-info`,
+    );
+  }
+
+  taskTypeMoreInfo(instanceId: string, executionId: string) {
+    return this.http.get<import('./more-info/more-info.models').TaskTypeMoreInfo>(
+      `${this.config.rootUrl}/api/workflow/instances/${instanceId}/task-types/${executionId}/more-info`,
+    );
+  }
+
   getGroupWorkItems(groupId: string): Observable<WorkItemDto[]> {
     return apiWorkflowWorkItemsGroupGroupIdGet(this.http, this.config.rootUrl, { groupId }).pipe(
       map((r) => r.body as WorkItemDto[]),

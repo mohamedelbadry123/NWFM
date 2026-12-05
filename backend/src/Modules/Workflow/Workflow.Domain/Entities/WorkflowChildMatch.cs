@@ -19,6 +19,19 @@ public static class WorkflowChildMatch
             .SetEquals(child.OrganizationScopes!.Select(Key));
     }
 
+    public static bool SameMoreInfoScope(WorkflowWorkspaceDefinition? root, WorkflowWorkspaceDefinition? source)
+    {
+        if (root is { HasScopeSettings: false, HasRequiredLocation: true, HasLegacyConflict: false } &&
+            source is { HasScopeSettings: false, HasRequiredLocation: true, HasLegacyConflict: false })
+        {
+            var a = root.Location;
+            var b = source.Location;
+            return new[] { a.ClusterCode, a.CbuCode, a.BranchCode, a.OperationAreaCode }
+                .SequenceEqual(new[] { b.ClusterCode, b.CbuCode, b.BranchCode, b.OperationAreaCode }, StringComparer.OrdinalIgnoreCase);
+        }
+        return SameScope(root, source);
+    }
+
     public static bool Matches(WorkflowWorkspaceDefinition? parent, WorkflowWorkspaceDefinition? child, Guid? taskTypeId) =>
         taskTypeId is not null && child?.Kind == WorkflowWorkspaceDefinition.ChildKind
         && child.TaskTypeId == taskTypeId && SameScope(parent, child);

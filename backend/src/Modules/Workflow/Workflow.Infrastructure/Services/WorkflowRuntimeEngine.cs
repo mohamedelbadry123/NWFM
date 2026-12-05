@@ -55,6 +55,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
     private readonly IOrgScopeProvider? _scopes;
     private readonly IWorkflowRoleAssignments? _roleAssignments;
     private readonly Workflow.Application.Mapping.IStepMappingRuntime? _stepMappings;
+    private readonly WorkItemMoreInfo? _moreInfo;
 
     public WorkflowRuntimeEngine(
         WorkflowDbContext db,
@@ -84,7 +85,8 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         IWorkflowOutcomeDispatcher outcomeDispatcher,
         IWorkflowRequestProjector requestProjector,
         IWorkflowIntegrationRuntime? integrations = null, WorkflowActivityEvents? activityEvents = null,
-        IOrgDirectory? directory = null, IOrgScopeProvider? scopes = null, IWorkflowRoleAssignments? roleAssignments = null, Workflow.Application.Mapping.IStepMappingRuntime? stepMappings = null)
+        IOrgDirectory? directory = null, IOrgScopeProvider? scopes = null, IWorkflowRoleAssignments? roleAssignments = null, Workflow.Application.Mapping.IStepMappingRuntime? stepMappings = null,
+        WorkItemMoreInfo? moreInfo = null)
     {
         _db = db;
         _bindingRepo = bindingRepo;
@@ -118,6 +120,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         _scopes = scopes;
         _roleAssignments = roleAssignments;
         _stepMappings = stepMappings;
+        _moreInfo = moreInfo;
     }
 
     public Task<Result<WorkflowInstance>> StartAsync(Guid organizationId, Guid workflowBindingId, string businessEntityId,
@@ -207,6 +210,9 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         }
 
         await _instanceRepo.AddAsync(instance, cancellationToken);
+        if (StatusBindings(version) is { InitialActivityStatus: string initialCode } statusSnapshot)
+            await ApplyActivityStatusAsync(instance, statusSnapshot, null, Status(statusSnapshot, "ActivityStatus", initialCode),
+                startActivity.NodeKey, "Initial", null, instance.Id, now, cancellationToken);
         foreach (var variable in version.Variables.Where(v => v.DefaultValue is not null))
         {
             var value = variable.DataType == VariableDataType.String ? JsonSerializer.Serialize(variable.DefaultValue) : variable.DefaultValue!;
@@ -230,6 +236,18 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                 VariableDataType.String, now, cancellationToken);
             await UpsertVariableAsync(instance, "ActorUserId", JsonSerializer.Serialize(starter.ToString()),
                 VariableDataType.String, now, cancellationToken);
+        }
+
+        if (WorkflowWorkspaceDefinition.Read(version.WorkspaceJson)?.DesignerVersion == 3)
+        {
+            var keys = version.Variables.Where(v => !v.IsSensitive).Select(v => v.VariableKey).ToHashSet(StringComparer.Ordinal);
+            if (keys.Count > 0)
+            {
+                var initialized = await _variableRepo.GetByInstanceIdAsync(instance.Id, cancellationToken);
+                var values = initialized.Where(v => keys.Contains(v.VariableName))
+                    .ToDictionary(v => v.VariableName, v => JsonSerializer.Deserialize<JsonElement>(v.ValueJson ?? "null"));
+                _db.MoreInfoInputs.Add(WorkflowMoreInfoInputs.Capture(instance, JsonSerializer.Serialize(values)));
+            }
         }
 
         await _events.AppendAsync(
@@ -419,6 +437,8 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
             await CaptureRoutingResultAsync(instance, currentAI,
                 JsonSerializer.Deserialize<Dictionary<string, object?>>(completedWorkItem.FormDataJson ?? "{}") ?? [],
                 completedWorkItem.ActionTaken ?? "success", now, cancellationToken);
+        if (_moreInfo is not null && currentAI is not null)
+            await _moreInfo.CaptureTaskTypeAsync(instance, version, currentAI, cancellationToken);
         currentAI?.Complete(now);
 
         await _events.AppendAsync(
@@ -436,7 +456,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
             var target = version.Activities.FirstOrDefault(a => a.NodeKey == business.RejectTargetNodeKey);
             if (target is null) return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
             var rework = WorkflowTransition.Create(version.Id, currentActivity.Id, target.Id, currentNodeKey + ":rework", 0, now);
-            await RecordTransitionTakenAsync(instance, currentNodeKey, target.NodeKey, rework, now, cancellationToken);
+            await RecordTransitionTakenAsync(instance, version, activeToken, currentNodeKey, target.NodeKey, rework, now, cancellationToken);
             instance.AdvanceTo(target.NodeKey, now);
             var reworkResult = await AdvanceFromNodeAsync(instance, version, target.NodeKey, now, cancellationToken, activeToken);
             await _db.SaveChangesAsync(cancellationToken);
@@ -465,7 +485,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         if (selected is null || nextActivity is null)
             return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
 
-        await RecordTransitionTakenAsync(instance, currentActivity.NodeKey, nextActivity.NodeKey,
+        await RecordTransitionTakenAsync(instance, version, activeToken, currentActivity.NodeKey, nextActivity.NodeKey,
             selected, now, cancellationToken);
 
         instance.AdvanceTo(nextActivity.NodeKey, now);
@@ -543,13 +563,14 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
             timerNodeKey, cancellationToken: cancellationToken);
 
         // Advance past the timer node (next activity), not re-entering Timer
-        var nextKey = GetSingleOutgoing(version, timerNodeKey);
+        var timerToken = timerAi?.ExecutionTokenId is Guid tokenId ? await _tokenRepo.GetByIdAsync(tokenId, cancellationToken) : null;
+        var nextKey = await TakeSingleOutgoingAsync(instance, version, timerNodeKey, timerToken, now, cancellationToken);
         if (nextKey is null)
             return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
 
         instance.AdvanceTo(nextKey, now);
 
-        var timerToken = timerAi?.ExecutionTokenId is Guid tokenId ? await _tokenRepo.GetByIdAsync(tokenId, cancellationToken) : null;
+
         if (RoutingDefinition.Enabled(version.WorkspaceJson) && timerAi is not null)
             await CaptureRoutingResultAsync(instance, timerAi, new Dictionary<string, object?>(), "success", now, cancellationToken);
         var result = await AdvanceFromNodeAsync(instance, version, nextKey, now, cancellationToken, timerToken);
@@ -665,7 +686,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
             foreach (var (key, value) in outputs) await UpsertVariableAsync(instance, key, JsonSerializer.Serialize(value), VariableDataType.Json, now, cancellationToken);
             if (WorkflowWorkspaceDefinition.Read(version.WorkspaceJson)?.IsHierarchical == true)
                 return await CompleteTaskTypeAsync(instance, callActivity, callAi, now, cancellationToken);
-            return await CreateApprovalTaskAsync(instance, callActivity, callAi, now, cancellationToken);
+            return await CreateApprovalTaskAsync(instance, version, callActivity, callAi, now, cancellationToken);
         }
         return await CompleteExternalActivityAsync(callAi.Id, outputs,
             child.Status == WorkflowInstanceStatus.Completed ? "success" : "error",
@@ -714,7 +735,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
             {
                 case ActivityType.Start:
                     {
-                        var nextKey = GetSingleOutgoing(version, currentNodeKey);
+                        var nextKey = await TakeSingleOutgoingAsync(instance, version, currentNodeKey, currentToken, now, cancellationToken);
                         if (nextKey is null) return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
                         instance.AdvanceTo(nextKey, now);
                         currentNodeKey = nextKey;
@@ -726,6 +747,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                         var activityInst = retryExecution ?? await CreateActivityInstanceAsync(
                             instance, currentActivity, now, cancellationToken);
                         activityInst.AttachToken(currentToken?.Id);
+                        if (retryExecution is null) await InitializeExecutionStatusAsync(instance, version, activityInst, now, cancellationToken);
                         activityInst.SetDeadline(await ResolveUserTaskDueAtAsync(instance.OrganizationId, currentActivity.ConfigurationJson, now, cancellationToken));
                         if (_activityEvents is not null)
                         {
@@ -737,7 +759,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                         var hooks = await ExecuteHooksAsync(instance, currentActivity, activityInst, ActionExecutionTrigger.OnEnter, null, now, cancellationToken);
                         if (hooks.IsFailure) return hooks;
 
-                        return await CreateApprovalTaskAsync(instance, currentActivity, activityInst, now, cancellationToken);
+                        return await CreateApprovalTaskAsync(instance, version, currentActivity, activityInst, now, cancellationToken);
                     }
 
                 case ActivityType.ExclusiveGateway:
@@ -762,7 +784,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                             return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
 
                         await RecordTransitionTakenAsync(
-                            instance, currentNodeKey, nextActivity.NodeKey, selectedTransition, now, cancellationToken);
+                            instance, version, currentToken, currentNodeKey, nextActivity.NodeKey, selectedTransition, now, cancellationToken);
 
                         gatewayInst.Complete(now);
                         await _events.AppendAsync(
@@ -782,7 +804,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                         if (scriptResult.IsFailure)
                             return scriptResult;
 
-                        var nextKey = GetSingleOutgoing(version, currentNodeKey);
+                        var nextKey = await TakeSingleOutgoingAsync(instance, version, currentNodeKey, currentToken, now, cancellationToken);
                         if (nextKey is null) return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
                         instance.AdvanceTo(nextKey, now);
                         currentNodeKey = nextKey;
@@ -824,7 +846,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                         if (serviceResult.IsFailure)
                             return serviceResult;
 
-                        var nextKey = GetSingleOutgoing(version, currentNodeKey);
+                        var nextKey = await TakeSingleOutgoingAsync(instance, version, currentNodeKey, currentToken, now, cancellationToken);
                         if (nextKey is null) return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
                         instance.AdvanceTo(nextKey, now);
                         currentNodeKey = nextKey;
@@ -887,7 +909,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                         if (notifResult.IsFailure)
                             return notifResult;
 
-                        var nextKey = GetSingleOutgoing(version, currentNodeKey);
+                        var nextKey = await TakeSingleOutgoingAsync(instance, version, currentNodeKey, currentToken, now, cancellationToken);
                         if (nextKey is null) return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
                         instance.AdvanceTo(nextKey, now);
                         currentNodeKey = nextKey;
@@ -1218,6 +1240,9 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                 currentActivity.NodeKey, $"{activityInst.Id:N}:{branches.Count}", now,
                 joinNodeKey, parentToken?.Id, activityInst.Id);
             await _tokenRepo.AddAsync(token, cancellationToken);
+            if (version.PublishedBusinessStatusesJson != null)
+                await RecordTransitionTakenAsync(instance, version, token, currentActivity.NodeKey, nextActivity.NodeKey, transition, now, cancellationToken);
+
 
             await _events.AppendAsync(
                 instance.OrganizationId, instance.Id,
@@ -1296,7 +1321,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
             await _tokenRepo.AddAsync(token, cancellationToken);
 
             await RecordTransitionTakenAsync(
-                instance, currentActivity.NodeKey, nextActivity.NodeKey, transition, now, cancellationToken);
+                instance, version, token, currentActivity.NodeKey, nextActivity.NodeKey, transition, now, cancellationToken);
 
             await _events.AppendAsync(
                 instance.OrganizationId, instance.Id,
@@ -1369,6 +1394,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
 
         var createdCall = existingCall ?? await CreateActivityInstanceAsync(instance, currentActivity, now, cancellationToken);
         createdCall.AttachToken(activeToken?.Id);
+        if (existingCall is null) await InitializeExecutionStatusAsync(instance, version, createdCall, now, cancellationToken);
         if (currentActivity.ActivityType == ActivityType.MainActivity)
         {
             createdCall.SetPhase("WaitingForChild");
@@ -1442,7 +1468,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         if (callAi is null) return Result.Success(); // already resumed, including synchronous children
         callAi.Complete(now);
 
-        var nextKey = GetSingleOutgoing(version, currentActivity.NodeKey);
+        var nextKey = await TakeSingleOutgoingAsync(instance, version, currentActivity.NodeKey, activeToken, now, cancellationToken);
         if (nextKey is null)
             return Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition);
 
@@ -1523,7 +1549,10 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
                 cancellationToken: cancellationToken);
         }
 
-        var nextKey = GetSingleOutgoing(version, currentActivity.NodeKey);
+        var parent = activeToken?.ParentTokenId is Guid parentId ? await _tokenRepo.GetByIdAsync(parentId, cancellationToken) : null;
+        if (activeToken?.ForkActivityInstanceId is Guid activation)
+            await ResolveJoinStatusAsync(instance, version, currentActivity.NodeKey, activation, joinTokens, parent, now, cancellationToken);
+        var nextKey = await TakeSingleOutgoingAsync(instance, version, currentActivity.NodeKey, parent, now, cancellationToken);
         if (nextKey is null)
             return (Result.Failure(WorkflowErrors.Instance.NoOutgoingTransition), Halt: false, null);
 
@@ -1651,13 +1680,16 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
             instance, current, nameEn, null, now, cancellationToken);
     }
 
-    private static string? GetSingleOutgoing(WorkflowVersion version, string fromNodeKey)
+    private async Task<string?> TakeSingleOutgoingAsync(WorkflowInstance instance, WorkflowVersion version, string fromNodeKey, WorkflowExecutionToken? token, DateTime now, CancellationToken ct)
     {
         var fromActivity = version.Activities.FirstOrDefault(a => a.NodeKey == fromNodeKey);
         if (fromActivity is null) return null;
         var transition = version.Transitions.FirstOrDefault(t => t.FromActivityDefinitionId == fromActivity.Id);
         if (transition is null) return null;
-        return version.Activities.FirstOrDefault(a => a.Id == transition.ToActivityDefinitionId)?.NodeKey;
+        var destination = version.Activities.FirstOrDefault(a => a.Id == transition.ToActivityDefinitionId)?.NodeKey;
+        if (destination != null && version.PublishedBusinessStatusesJson != null)
+            await RecordTransitionTakenAsync(instance, version, token, fromNodeKey, destination, transition, now, ct);
+        return destination;
     }
 
     private static string? ResolveJoinNodeKey(WorkflowVersion version, ActivityDefinition parallelGateway)
@@ -1906,7 +1938,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
     }
 
     private async Task RecordTransitionTakenAsync(
-        WorkflowInstance instance,
+        WorkflowInstance instance, WorkflowVersion version, WorkflowExecutionToken? token,
         string fromNodeKey,
         string toNodeKey,
         WorkflowTransition transition,
@@ -1930,6 +1962,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
             transition.IsDefault);
 
         await _transitionInstanceRepo.AddAsync(ti, cancellationToken);
+        await ApplyMovementStatusesAsync(instance, version, token, toNodeKey, transition.TransitionKey, ti.Id, now, cancellationToken);
     }
 
     private async Task<DateTime?> ResolveUserTaskDueAtAsync(
@@ -2181,7 +2214,7 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         WorkflowNotificationChannel Channels,
         NotificationFailurePolicy FailurePolicy,
         IReadOnlyList<Guid> RecipientUserIds);
-    private async Task<Result> CreateApprovalTaskAsync(WorkflowInstance instance, ActivityDefinition currentActivity,
+    private async Task<Result> CreateApprovalTaskAsync(WorkflowInstance instance, WorkflowVersion version, ActivityDefinition currentActivity,
         ActivityInstance activityInst, DateTime now, CancellationToken cancellationToken)
     {
         if (await _db.WorkItems.AnyAsync(w => w.ActivityInstanceId == activityInst.Id, cancellationToken)) return Result.Success();
@@ -2223,6 +2256,25 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         }
         else candidates = await _candidateFactory.CreateCandidatesAsync(
             instance.OrganizationId, workItem.Id, groupResult.Value, now, cancellationToken);
+        if (currentActivity.ActivityType == ActivityType.UserTask)
+        {
+            var settings = WorkflowWorkspaceDefinition.Read(version.WorkspaceJson);
+            if (settings?.Kind == WorkflowWorkspaceDefinition.ChildKind)
+            {
+                var layout = Workflow.Application.Workspace.MoreInfoLayout.Read(settings);
+                var sections = "[]";
+                if (layout?.Sections.Count > 0)
+                {
+                    // Source resolution reads persisted activations. Flush the entry token and
+                    // preceding hooks before choosing a visit from parallel branches.
+                    await _db.SaveChangesAsync(cancellationToken);
+                    sections = await (_moreInfo ?? throw new InvalidOperationException("More Info capture is required."))
+                        .CaptureAsync(workItem, layout, cancellationToken);
+                }
+                // AddAsync flushes the work item and snapshot in the same SaveChanges transaction.
+                _db.WorkItemMoreInfo.Add(WorkItemMoreInfoSnapshot.Create(workItem, version.Id, sections));
+            }
+        }
         await _workItemRepo.AddAsync(workItem, cancellationToken);
         await _candidateRepo.AddRangeAsync(candidates, cancellationToken);
 
