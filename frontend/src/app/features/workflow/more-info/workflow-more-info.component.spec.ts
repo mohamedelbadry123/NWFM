@@ -280,6 +280,36 @@ describe('Workflow More Info', () => {
     );
   });
 
+  it('renders the instance panel directly and clears it when access changes', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: LocaleService, useValue: { isRtl: () => false } },
+        { provide: WorkflowWorkItemsService, useValue: {} },
+      ],
+    });
+    const f = TestBed.createComponent(WorkflowMoreInfoSnapshotComponent);
+    const panel: TaskTypeMoreInfo = {
+      taskTypeId: 'inspection',
+      taskTypeExecutionId: 'visit',
+      taskTypeName: 'Inspection visit',
+      taskTypeNodeKey: 'inspect',
+      state: 'Active',
+      executionStatus: 'Active',
+      startedAt: '2026-12-03T19:00:00Z',
+      endedAt: null,
+      sections: [],
+    };
+    f.componentRef.setInput('moreInfo', panel);
+    f.detectChanges();
+    await f.whenStable();
+    expect(f.nativeElement.textContent).toContain('Inspection visit');
+    f.componentRef.setInput('moreInfo', null);
+    f.detectChanges();
+    await f.whenStable();
+    expect(f.nativeElement.textContent).not.toContain('Inspection visit');
+    expect(f.nativeElement.textContent).toContain('unavailable for this task');
+  });
+
   it('discards old responses when switching tasks and renders localized values without exposing restricted fields', async () => {
     const old = new Subject<TaskTypeMoreInfo>();
     const current = new Subject<TaskTypeMoreInfo>();

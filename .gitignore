@@ -84,9 +84,8 @@ node_modules/
 .e2e/logs/
 .e2e/videos/
 
-# Disposable e2e service data
-/.work/e2e-artifacts/
-/.work/tmp/
+# Local build, test, and diagnostic artifacts
+/.work/
 .e2e/logs/
 .e2e/media/
 .e2e/sessions/
@@ -97,3 +96,6 @@ node_modules/
 # Browser unit-test failure evidence
 frontend/src/**/__screenshots__/
 frontend/.vitest-attachments/
+
+# Machine-local delegation settings
+/.delegate/

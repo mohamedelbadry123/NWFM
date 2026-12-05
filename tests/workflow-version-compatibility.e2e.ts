@@ -18,6 +18,9 @@ import { tenantA, tenantB } from './support/tenant-security.js';
 const accounts = designerAccounts('release-compatibility');
 interface Activity {
   id: string;
+  moreInfo?: TaskTypeMoreInfo | null;
+  isCurrentTaskType?: boolean | null;
+  currentSteps?: { instanceId: string; stepExecutionId: string; workItemIds: string[] }[];
   nodeKey: string;
   name: string;
   businessStatus?: { code: string };
@@ -186,12 +189,20 @@ for (const [tenantName, tenant] of [
         expect(before.tree.find((run) => run.id === c.root)!.businessStatus?.code).toBe(r.entry);
         expect(origin.businessStatus?.code).toBe(r.step ? 'READY' : undefined);
         const initial = await workInfo(f, first);
+        expect(owner.moreInfo).toEqual(initial);
+        expect(owner.isCurrentTaskType).toBe(true);
+        expect(owner.currentSteps).toMatchObject([
+          { instanceId: child.id, stepExecutionId: origin.id, workItemIds: [first] },
+        ]);
         expect(initial.state).toBe('Active');
         assertLayout(initial, r);
         const note = tenantName + ' ' + r.name + ' ' + c.root;
         await approve(f, first, note, true);
         const second = await taskAt(c, 'b');
         const after = await detail(c);
+        expect(activity(after, 'owner')!.currentSteps).toMatchObject([
+          { stepExecutionId: activity(after, 'b')!.id, workItemIds: [second] },
+        ]);
         expect(after.tree.find((run) => run.id === c.root)!.businessStatus?.code).toBe(r.result);
         expect(activity(after, 'owner')!.businessStatus?.code).toBe(r.task);
         expect(activity(after, 'b')!.businessStatus?.code).toBe(r.step);
@@ -258,7 +269,12 @@ for (const [tenantName, tenant] of [
           executionStatus: 'Completed',
           sections: captured.sections,
         });
-        return { url, value: await read() };
+        const historical = await read();
+        const finished = activity(await detail(c), 'owner')!;
+        expect(finished.moreInfo).toEqual(historical);
+        expect(finished.isCurrentTaskType).toBe(false);
+        expect(finished.currentSteps).toEqual([]);
+        return { url, value: historical };
       };
       for (const [index, release] of releases.entries()) {
         // A second release manager publishes v3 and operates the outstanding work items.

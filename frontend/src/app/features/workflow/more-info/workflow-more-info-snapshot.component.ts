@@ -8,15 +8,7 @@ import {
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import {
-  catchError,
-  combineLatest,
-  of,
-  startWith,
-  Subject,
-  switchMap,
-  type Observable,
-} from 'rxjs';
+import { catchError, combineLatest, of, startWith, Subject, switchMap } from 'rxjs';
 import { MoreInfoGridComponent } from './more-info-grid.component';
 import { LocaleService } from '@core/i18n/locale.service';
 import { WorkflowWorkItemsService } from '../workflow-work-items.service';
@@ -79,8 +71,7 @@ import type { MoreInfoSnapshotField, TaskTypeMoreInfo } from './more-info.models
 })
 export class WorkflowMoreInfoSnapshotComponent {
   readonly workItemId = input<string>();
-  readonly instanceId = input<string>();
-  readonly taskTypeExecutionId = input<string>();
+  readonly moreInfo = input<TaskTypeMoreInfo | null>();
   protected readonly locale = inject(LocaleService);
   private readonly tasks = inject(WorkflowWorkItemsService);
   protected readonly retry = new Subject<void>();
@@ -90,19 +81,13 @@ export class WorkflowMoreInfoSnapshotComponent {
   constructor() {
     combineLatest([
       toObservable(this.workItemId),
-      toObservable(this.instanceId),
-      toObservable(this.taskTypeExecutionId),
+      toObservable(this.moreInfo),
       this.retry.pipe(startWith(undefined)),
     ])
       .pipe(
-        switchMap(([id, instance, execution]) => {
-          const request: Observable<TaskTypeMoreInfo | 'forbidden'> =
-            instance && execution
-              ? this.tasks.taskTypeMoreInfo(instance, execution)
-              : id
-                ? this.tasks.taskTypeMoreInfoForWorkItem(id)
-                : of('forbidden' as const);
-          return request.pipe(
+        switchMap(([id, moreInfo]) => {
+          if (!id) return of(moreInfo ?? ('forbidden' as const));
+          return this.tasks.taskTypeMoreInfoForWorkItem(id).pipe(
             startWith('loading' as const),
             catchError((err: unknown) =>
               of(

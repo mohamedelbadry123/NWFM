@@ -83,7 +83,9 @@ public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IW
 
     [HttpGet("instances/{id:guid}")]
     [Authorize(Policy = NwfmPolicies.ViewInstances)]
-    public async Task<IActionResult> Get(Guid id, [FromQuery] Guid? demoActorId, CancellationToken ct)
+    [ProducesResponseType(typeof(WorkspaceDetail), Microsoft.AspNetCore.Http.StatusCodes.Status200OK)]
+    public async Task<IActionResult> Get(Guid id, [FromQuery] Guid? demoActorId, CancellationToken ct,
+        [FromServices] IWorkItemMoreInfo moreInfo)
     {
         var result = await workspace.GetAsync(id, Context.ActorId, Administrator, demoActorId, ct);
         if (result.IsFailure) return BadRequest(result.Error);
@@ -99,7 +101,14 @@ public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IW
                     }).ToList()
                 }).ToList()
             };
-        return Ok(detail);
+        IReadOnlyList<TaskTypeMoreInfoDto> panels = [];
+        if (demoActorId is null && detail.Tree.FirstOrDefault() is { ParentInstanceId: null } root
+            && root.Activities.Any(activity => activity.Type == "MainActivity" && activity.Status != "Pending"))
+        {
+            var visits = await moreInfo.ReadInstanceTaskTypesAsync(Context.OrganizationId, id, Context.ActorId, ct);
+            if (visits.IsSuccess) panels = visits.Value;
+        }
+        return Ok(detail.WithTaskTypeDetails(panels));
     }
 
     [HttpPost("tasks/{id:guid}/actions")]

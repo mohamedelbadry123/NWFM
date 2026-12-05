@@ -303,10 +303,7 @@ import {
                 {{ t('More Info', 'معلومات إضافية') }}
               </button>
               @if (moreInfoTask() === activity.id) {
-                <app-workflow-more-info-snapshot
-                  [instanceId]="run.id"
-                  [taskTypeExecutionId]="activity.id"
-                />
+                <app-workflow-more-info-snapshot [moreInfo]="activity.moreInfo" />
               }
             }
             @for (child of children(run.id, activity.id); track child.id) {

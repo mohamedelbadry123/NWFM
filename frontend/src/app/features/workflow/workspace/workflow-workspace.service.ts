@@ -218,6 +218,19 @@ export interface WorkspaceBusinessStatus {
   nameAr: string;
 }
 export interface WorkspaceActivity {
+  moreInfo?: import('../more-info/more-info.models').TaskTypeMoreInfo | null;
+  isCurrentTaskType?: boolean | null;
+  currentSteps?:
+    | {
+        instanceId: string;
+        stepExecutionId: string;
+        nodeKey: string;
+        name: string;
+        status: string;
+        businessStatus?: WorkspaceBusinessStatus | null;
+        workItemIds: string[];
+      }[]
+    | null;
   businessStatus?: WorkspaceBusinessStatus | null;
   id: string;
   nodeKey: string;
