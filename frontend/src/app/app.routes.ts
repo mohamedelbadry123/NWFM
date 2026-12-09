@@ -50,15 +50,6 @@ export const routes: Routes = [
       },
       { path: 'admin/workflow', pathMatch: 'full', redirectTo: 'admin/workflow/hub' },
       {
-        path: 'workflow/start',
-        data: { workspaceView: 'start' },
-        canActivate: [permissionGuard(PERMISSIONS.startWorkflows)],
-        loadComponent: () =>
-          import('./features/workflow/workspace/workflow-workspace.component').then(
-            (m) => m.WorkflowWorkspaceComponent,
-          ),
-      },
-      {
         path: 'admin/workflow/hub',
         loadComponent: () =>
           import('./features/admin/workflow-hub/admin-workflow-hub-page.component').then(
@@ -115,23 +106,6 @@ export const routes: Routes = [
         path: 'admin/workflow/definitions/:definitionId/versions/:versionId/designer',
         loadChildren: () =>
           import('./features/workflow/designer/designer.routes').then((m) => m.DESIGNER_ROUTES),
-      },
-      {
-        path: 'admin/workflow/instances',
-        data: { workspaceView: 'instances' },
-        canActivate: [permissionGuard(PERMISSIONS.viewInstances)],
-        loadComponent: () =>
-          import('./features/workflow/workspace/workflow-workspace.component').then(
-            (m) => m.WorkflowWorkspaceComponent,
-          ),
-      },
-      {
-        path: 'admin/workflow/instances/:id',
-        canActivate: [permissionGuard(PERMISSIONS.viewInstances)],
-        loadChildren: () =>
-          import('./features/workflow/workspace/workflow-instance.routes').then(
-            (m) => m.WORKFLOW_INSTANCE_ROUTES,
-          ),
       },
       {
         path: 'admin/workflow/calendars',
@@ -237,10 +211,6 @@ export const routes: Routes = [
         path: 'forms',
         loadChildren: () =>
           import('./features/form-engine/form-engine.routes').then((m) => m.FORM_ENGINE_ROUTES),
-      },
-      {
-        path: 'tasks',
-        loadChildren: () => import('./features/tasks/tasks.routes').then((m) => m.TASKS_ROUTES),
       },
       {
         path: 'admin/teams',

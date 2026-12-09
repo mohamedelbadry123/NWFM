@@ -165,8 +165,6 @@
       "link_definitions_desc": "أنشئ عملية لشركة واحدة ثم عيّن مجموعات تلك الشركة على كل مهمة مستخدم.",
       "link_bindings": "الربط",
       "link_bindings_desc": "ربط التعريفات بأحداث الوحدات لكل مؤسسة.",
-      "link_instances": "المثيلات",
-      "link_instances_desc": "مراقبة تشغيلات سير العمل الحية والتاريخية.",
       "link_dead_letters": "الرسائل الفاشلة",
       "link_dead_letters_desc": "فحص وإعادة محاولة تسليم الرسائل الفاشلة.",
       "link_workload": "عبء العمل",
@@ -2030,7 +2028,6 @@
   "nav": {
     "operations": "التشغيل",
     "overview": "نظرة عامة",
-    "startWorkflow": "بدء سير عمل",
     "tasks": "المهام",
     "requests": "الطلبات",
     "workload": "عبء العمل",
@@ -2043,7 +2040,6 @@
     "administration": "الإدارة",
     "definitions": "التصميم والتعريفات",
     "bindings": "الارتباطات",
-    "instances": "مراقبة التنفيذ",
     "incidents": "الحوادث",
     "deadLetters": "استعادة الرسائل",
     "calendars": "تقويم العمل",
@@ -2055,7 +2051,6 @@
     "rolePermissions": "صلاحيات الأدوار",
     "forms": "النماذج",
     "fieldCatalog": "فهرس الحقول",
-    "fieldTasks": "المهام الميدانية",
     "taskTypes": "أنواع المهام",
     "teams": "الفرق الميدانية",
     "c2mActions": "ربط إجراءات C2M"
@@ -2165,8 +2160,6 @@
   },
   "workspace": {
     "workflows": "مسارات العمل",
-    "newInstance": "نسخة جديدة",
-    "instances": "النسخ",
     "fieldActivityTypes": "النشاط",
     "department": "القسم",
     "sla": "مدة الخدمة"

@@ -65,7 +65,6 @@ export class DashboardLayoutComponent {
       icon: 'pi pi-th-large',
       children: [
         { labelKey: 'nav.overview', route: '/org/workflow', exact: true },
-        { labelKey: 'nav.startWorkflow', route: '/workflow/start' },
         { labelKey: 'nav.tasks', route: '/org/workflow/tasks' },
         { labelKey: 'nav.requests', route: '/org/workflow/requests' },
         { labelKey: 'nav.workload', route: '/org/workflow/workload' },
@@ -88,7 +87,6 @@ export class DashboardLayoutComponent {
       children: [
         { labelKey: 'nav.definitions', route: '/admin/workflow/definitions' },
         { labelKey: 'nav.bindings', route: '/admin/workflow/bindings' },
-        { labelKey: 'nav.instances', route: '/admin/workflow/instances' },
         { labelKey: 'nav.incidents', route: '/admin/workflow/incidents' },
         { labelKey: 'nav.deadLetters', route: '/admin/workflow/dead-letters' },
         { labelKey: 'nav.calendars', route: '/admin/workflow/calendars' },
@@ -96,12 +94,6 @@ export class DashboardLayoutComponent {
         { labelKey: 'nav.actionsCatalog', route: '/admin/workflow/actions-catalog' },
         { labelKey: 'nav.workflowCatalog', route: '/admin/workflow/modules' },
       ],
-    },
-    {
-      labelKey: 'nav.fieldTasks',
-      icon: 'pi pi-map-marker',
-      route: '/tasks',
-      permissions: [PERMISSIONS.viewTasks, ADMINISTRATOR_ROLE],
     },
     {
       labelKey: 'nav.forms',
@@ -114,7 +106,12 @@ export class DashboardLayoutComponent {
       labelKey: 'nav.lookups',
       icon: 'pi pi-list',
       route: '/lookups',
-      permissions: [PERMISSIONS.manageLookups, PERMISSIONS.manageTaskTypes, PERMISSIONS.viewForms, ADMINISTRATOR_ROLE],
+      permissions: [
+        PERMISSIONS.manageLookups,
+        PERMISSIONS.manageTaskTypes,
+        PERMISSIONS.viewForms,
+        ADMINISTRATOR_ROLE,
+      ],
     },
     {
       labelKey: 'nav.teams',
@@ -139,12 +136,20 @@ export class DashboardLayoutComponent {
   protected get navItems(): readonly NavItem[] {
     if (!environment.workflowWorkspace) return this.fullNavItems;
     return [
-      {labelKey:'workspace.workflows',icon:'pi pi-sitemap',route:'/admin/workflow/definitions',permissions:[PERMISSIONS.manageDefinitions]},
-      {labelKey:'workspace.newInstance',icon:'pi pi-plus',route:'/workflow/start',permissions:[PERMISSIONS.startWorkflows]},
-      {labelKey:'workspace.instances',icon:'pi pi-list',route:'/admin/workflow/instances',permissions:[PERMISSIONS.viewInstances]},
-      {labelKey:'workspace.sla',icon:'pi pi-clock',route:'/admin/workflow/sla-policies',permissions:[PERMISSIONS.manageSlaPolicies]},
-      // Field tasks, forms and the shared admin pages — the same list the workspace guard lets through.
-      ...this.fullNavItems.filter(item => WORKSPACE_SHARED_ROUTES.includes(item.route || ''))
+      {
+        labelKey: 'workspace.workflows',
+        icon: 'pi pi-sitemap',
+        route: '/admin/workflow/definitions',
+        permissions: [PERMISSIONS.manageDefinitions],
+      },
+      {
+        labelKey: 'workspace.sla',
+        icon: 'pi pi-clock',
+        route: '/admin/workflow/sla-policies',
+        permissions: [PERMISSIONS.manageSlaPolicies],
+      },
+      // Forms and the shared admin pages — the same list the workspace guard lets through.
+      ...this.fullNavItems.filter((item) => WORKSPACE_SHARED_ROUTES.includes(item.route || '')),
     ];
   }
 
@@ -181,7 +186,9 @@ export class DashboardLayoutComponent {
 
   protected isGroupActive(item: NavItem): boolean {
     const url = this.currentUrl();
-    return (item.children ?? []).some((child) => url === child.route || url.startsWith(`${child.route}/`));
+    return (item.children ?? []).some(
+      (child) => url === child.route || url.startsWith(`${child.route}/`),
+    );
   }
 
   protected isGroupExpanded(item: NavItem): boolean {

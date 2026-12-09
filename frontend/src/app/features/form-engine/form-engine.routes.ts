@@ -24,27 +24,30 @@ export const FORM_ENGINE_ROUTES: Routes = [
         loadComponent: () => import('./list/form-list.component').then((m) => m.FormListComponent),
       },
       // Old addresses: the fill list is gone (tasks are where forms are filled) and the catalog moved.
-      { path: 'published', redirectTo: '/tasks' },
       { path: 'field-catalog', redirectTo: '/lookups?tab=field-catalog' },
       {
         // The sandbox: the builder with no form behind it, for trying the palette out.
         path: 'sandbox',
         canActivate: [permissionGuard(PERMISSIONS.manageForms)],
         data: { titleKey: 'formBuilder.sandboxTitle', subtitleKey: 'formBuilder.sandboxSubtitle' },
-        loadComponent: () => import('./builder/form-builder.component').then((m) => m.FormBuilderComponent),
+        loadComponent: () =>
+          import('./builder/form-builder.component').then((m) => m.FormBuilderComponent),
       },
       {
         path: ':id/designer',
         canActivate: [permissionGuard(PERMISSIONS.manageForms)],
         data: { titleKey: 'formBuilder.title', subtitleKey: 'formBuilder.subtitle' },
-        loadComponent: () => import('./builder/form-builder.component').then((m) => m.FormBuilderComponent),
+        loadComponent: () =>
+          import('./builder/form-builder.component').then((m) => m.FormBuilderComponent),
       },
-      { path: ':id/fill', redirectTo: '/tasks' },
       {
         path: ':id/submissions',
         canActivate: [permissionGuard(PERMISSIONS.viewSubmissions)],
         data: { titleKey: 'forms.submissions.title', subtitleKey: 'forms.submissions.subtitle' },
-        loadComponent: () => import('./submissions/form-submissions.component').then((m) => m.FormSubmissionsComponent),
+        loadComponent: () =>
+          import('./submissions/form-submissions.component').then(
+            (m) => m.FormSubmissionsComponent,
+          ),
       },
     ],
   },

@@ -1,11 +1,5 @@
 export type ManualAudience = 'admin' | 'org' | 'both';
-export type ManualCategory =
-  | 'getting-started'
-  | 'admin'
-  | 'org'
-  | 'designer'
-  | 'ops'
-  | 'reference';
+export type ManualCategory = 'getting-started' | 'admin' | 'org' | 'designer' | 'ops' | 'reference';
 
 export type HelpViewTab = 'paths' | 'guides' | 'glossary' | 'keyboard';
 
@@ -48,10 +42,7 @@ const g = (id: string) => `workflow.manual.guides.${id}`;
 const s = (id: string, n: number, part: 'title' | 'body' | 'tip' | 'link') =>
   `${g(id)}.s${n}_${part}`;
 
-function guideSteps(
-  id: string,
-  defs: Array<{ tip?: boolean; link?: string }>
-): ManualStep[] {
+function guideSteps(id: string, defs: Array<{ tip?: boolean; link?: string }>): ManualStep[] {
   return defs.map((def, i) => {
     const n = i + 1;
     const step: ManualStep = {
@@ -95,7 +86,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
       { tip: true },
       { tip: true },
       { tip: true },
-      { tip: true, link: '/admin/workflow/instances' },
+      { tip: true },
     ]),
   },
   {
@@ -190,13 +181,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     titleKey: `${g('configure-user-task')}.title`,
     summaryKey: `${g('configure-user-task')}.summary`,
     relatedIds: ['outcomes', 'sla', 'group-mappings'],
-    steps: guideSteps('configure-user-task', [
-      { tip: true },
-      {},
-      {},
-      {},
-      { tip: true },
-    ]),
+    steps: guideSteps('configure-user-task', [{ tip: true }, {}, {}, {}, { tip: true }]),
   },
   {
     id: 'validate-publish',
@@ -213,7 +198,12 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     category: 'admin',
     titleKey: `${g('bindings-saas')}.title`,
     summaryKey: `${g('bindings-saas')}.summary`,
-    relatedIds: ['group-mappings', 'simulate-binding', 'modes-shadow-active', 'standalone-walkthrough'],
+    relatedIds: [
+      'group-mappings',
+      'simulate-binding',
+      'modes-shadow-active',
+      'standalone-walkthrough',
+    ],
     steps: guideSteps('bindings-saas', [
       { link: '/admin/workflow/bindings' },
       { tip: true },
@@ -257,7 +247,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     summaryKey: `${g('monitor-ops')}.summary`,
     relatedIds: ['dead-letters', 'workload', 'troubleshooting'],
     steps: guideSteps('monitor-ops', [
-      { link: '/admin/workflow/instances' },
+      {},
       { link: '/admin/workflow/dead-letters' },
       { link: '/admin/workflow/workload' },
       { tip: true },
@@ -298,10 +288,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     titleKey: `${g('departments')}.title`,
     summaryKey: `${g('departments')}.summary`,
     relatedIds: ['assignment-groups'],
-    steps: guideSteps('departments', [
-      { link: '/org/workflow/departments' },
-      {},
-    ]),
+    steps: guideSteps('departments', [{ link: '/org/workflow/departments' }, {}]),
   },
   {
     id: 'assignment-keys-note',
@@ -350,11 +337,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     titleKey: `${g('track-requests')}.title`,
     summaryKey: `${g('track-requests')}.summary`,
     relatedIds: ['claim-complete', 'workload'],
-    steps: guideSteps('track-requests', [
-      { link: '/org/workflow/requests' },
-      {},
-      { tip: true },
-    ]),
+    steps: guideSteps('track-requests', [{ link: '/org/workflow/requests' }, {}, { tip: true }]),
   },
   {
     id: 'workload',
@@ -363,11 +346,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     titleKey: `${g('workload')}.title`,
     summaryKey: `${g('workload')}.summary`,
     relatedIds: ['monitor-ops', 'track-requests'],
-    steps: guideSteps('workload', [
-      { link: '/org/workflow/workload' },
-      {},
-      { tip: true },
-    ]),
+    steps: guideSteps('workload', [{ link: '/org/workflow/workload' }, {}, { tip: true }]),
   },
 
   // ── Designer reference ───────────────────────────────────────────────────
@@ -423,11 +402,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     titleKey: `${g('sla')}.title`,
     summaryKey: `${g('sla')}.summary`,
     relatedIds: ['configure-user-task'],
-    steps: guideSteps('sla', [
-      { link: '/admin/workflow/sla-policies' },
-      {},
-      { tip: true },
-    ]),
+    steps: guideSteps('sla', [{ link: '/admin/workflow/sla-policies' }, {}, { tip: true }]),
   },
 
   // ── Operations & troubleshooting ─────────────────────────────────────────
@@ -494,7 +469,7 @@ export const MANUAL_GLOSSARY: ManualGlossaryEntry[] = [
   'wait_for_event',
   'work_item',
   'instance',
-].map(id => ({
+].map((id) => ({
   termKey: `workflow.help.glossary.${id}.term`,
   definitionKey: `workflow.help.glossary.${id}.definition`,
 }));
