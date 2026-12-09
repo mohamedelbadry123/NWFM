@@ -1,9 +1,5 @@
-import type { ActivityFormStep, ActivityFormVisit } from './workflow-form-routing.types';
-import type { WorkflowSelectedForm } from './workflow-selected-form.component';
-import type { StepMappingSnapshot } from '../mapping/mapping.models';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import type { WorkItemDto } from '@shared/models/models/Workflow/Application/DTOs/work-item-dto';
 import { OrgLocation, OrgScopeLevel } from '@shared/components/org-scope/org-scope.model';
 
 /**
@@ -178,115 +174,6 @@ export interface WorkspaceWorkflow {
   definitionKey?: string;
   startScopes?: WorkflowOrganizationScope[];
 }
-export interface WorkspaceInstance {
-  id: string;
-  name: string;
-  status: string;
-  reference?: string;
-  startedAt: string;
-  isDemo: boolean;
-  location: OrgLocation;
-}
-export interface WorkspaceTask {
-  task: Omit<WorkItemDto, 'status'> & {
-    status?: NonNullable<WorkItemDto['status']> | 'Preparing';
-    mappingSnapshot?: StepMappingSnapshot | null;
-    instructionsEn?: string;
-    instructionsAr?: string;
-    formFields?: {
-      key: string;
-      labelEn: string;
-      labelAr: string;
-      type: string;
-      required: boolean;
-      options?: string[];
-    }[];
-    selectedForm?: WorkflowSelectedForm;
-    formVisitId?: string;
-    activeFormStepId?: string;
-    formSteps?: ActivityFormStep[];
-    formHistory?: ActivityFormVisit[];
-    formValues?: Record<string, unknown>;
-  };
-  canAct: boolean;
-  completionBlocked?: boolean;
-  disabledReason?: string;
-}
-export interface WorkspaceBusinessStatus {
-  code: string;
-  nameEn: string;
-  nameAr: string;
-}
-export interface WorkspaceActivity {
-  moreInfo?: import('../more-info/more-info.models').TaskTypeMoreInfo | null;
-  isCurrentTaskType?: boolean | null;
-  currentSteps?:
-    | {
-        instanceId: string;
-        stepExecutionId: string;
-        nodeKey: string;
-        name: string;
-        status: string;
-        businessStatus?: WorkspaceBusinessStatus | null;
-        workItemIds: string[];
-      }[]
-    | null;
-  businessStatus?: WorkspaceBusinessStatus | null;
-  id: string;
-  nodeKey: string;
-  name: string;
-  type: string;
-  status: string;
-  phase?: string;
-  startedAt: string;
-  completedAt?: string;
-  dueAt?: string;
-  departmentCode?: string;
-  fieldActivityCode?: string;
-  assignedGroup?: string;
-  sla?: { name: string; duration: number; durationUnit: string; timeZone: string };
-  tasks: WorkspaceTask[];
-}
-export interface WorkspaceExecution {
-  businessStatus?: WorkspaceBusinessStatus | null;
-  id: string;
-  parentInstanceId?: string;
-  parentActivityInstanceId?: string;
-  name: string;
-  status: string;
-  activities: WorkspaceActivity[];
-}
-export interface WorkspaceDetail {
-  id: string;
-  isDemo: boolean;
-  location: WorkspaceLocationPart[];
-  tree: WorkspaceExecution[];
-  history: {
-    id: string;
-    instanceId: string;
-    type: string;
-    nodeKey?: string;
-    actorName?: string;
-    occurredAt: string;
-    payloadJson?: string;
-  }[];
-  operations: {
-    id: string;
-    activityId: string;
-    eventNodeKey?: string;
-    name?: string;
-    kind: string;
-    trigger?: string;
-    required: boolean;
-    status: string;
-    attempts: number;
-    error?: string;
-    statusCode?: number;
-    responseJson?: string;
-  }[];
-  demoActors: { userId: string; name: string }[];
-}
-
 @Injectable({ providedIn: 'root' })
 export class WorkflowWorkspaceService {
   private readonly http = inject(HttpClient);
@@ -302,9 +189,6 @@ export class WorkflowWorkspaceService {
       nameAr,
       settings,
     });
-  }
-  catalog() {
-    return this.http.get<WorkspaceWorkflow[]>(`${this.base}/catalog`);
   }
   openChild(parentVersionId: string, nodeKey: string, expectedRevision?: string) {
     return this.http.post<WorkspaceWorkflow>(`${this.base}/children`, {
@@ -322,37 +206,5 @@ export class WorkflowWorkspaceService {
     return this.http.get<WorkspaceWorkflow[]>(`${this.base}/children`, {
       params: selectedVersionId ? { selectedVersionId } : {},
     });
-  }
-  start(id: string, requestId: string, reference: string, isDemo: boolean, location?: OrgLocation) {
-    return this.http.post<{ instanceId: string }>(`${this.base}/definitions/${id}/instances`, {
-      requestId,
-      reference,
-      isDemo,
-      location,
-    });
-  }
-  instances(search = '') {
-    return this.http.get<WorkspaceInstance[]>(`${this.base}/instances`, { params: { search } });
-  }
-  detail(id: string, demoActorId?: string) {
-    return this.http.get<WorkspaceDetail>(`${this.base}/instances/${id}`, {
-      params: demoActorId ? { demoActorId } : {},
-    });
-  }
-  act(
-    id: string,
-    body: {
-      requestId: string;
-      action: string;
-      comment?: string;
-      formValues?: Record<string, unknown>;
-      demoActorId?: string;
-      formVisitId?: string;
-    },
-  ) {
-    return this.http.post<void>(
-      `${this.base}/tasks/${id}/${body.action === 'comment' ? 'comments' : 'actions'}`,
-      body,
-    );
   }
 }

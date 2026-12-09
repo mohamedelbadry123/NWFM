@@ -67,7 +67,9 @@ public sealed class CancelWorkflowInstanceCommandHandler
         await _events.AppendAsync(
             request.OrganizationId, request.InstanceId,
             WorkflowEventType.InstanceCancelled, now,
-            actorUserId: request.ActorUserId, cancellationToken: cancellationToken);
+            actorUserId: request.ActorUserId,
+            payloadJson: string.IsNullOrWhiteSpace(request.Reason) ? null : System.Text.Json.JsonSerializer.Serialize(new { reason = request.Reason.Trim() }),
+            cancellationToken: cancellationToken);
 
         return Result.Success(true);
     }

@@ -60,7 +60,12 @@ import { EMPTY_ORG_LOCATION, OrgLocation, isEmptyLocation } from './org-scope.mo
             [disabled]="!canApply()"
             (onClick)="reset()"
           />
-          <p-button [label]="t('common.cancel')" severity="secondary" [text]="true" (onClick)="cancel()" />
+          <p-button
+            [label]="t('common.cancel')"
+            severity="secondary"
+            [text]="true"
+            (onClick)="cancel()"
+          />
           <p-button [label]="t('common.apply')" icon="pi pi-check" (onClick)="apply()" />
         </ng-template>
       </p-dialog>

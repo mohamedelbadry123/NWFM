@@ -1,0 +1,429 @@
+<div class="p-1 sm:p-2">
+  <!-- Page title/subtitle are rendered by the shell's top bar (PageHeaderService). -->
+  <div class="mb-4 flex flex-wrap items-center justify-end gap-2">
+    @if (canCreate()) {
+      <p-button
+        [label]="t('Create field activity', 'إنشاء نشاط ميداني')"
+        icon="pi pi-plus"
+        (onClick)="starting.set(true)"
+      />
+    }
+  </div>
+
+  @if (workflowsError()) {
+    <p-message severity="warn" [text]="workflowsError()" styleClass="mb-3 w-full" />
+  }
+  <div class="card p-4">
+    <ops-saved-view-tabs
+      page="field-activities"
+      [current]="applied()"
+      [defaultFilter]="defaultFilter"
+      [allLabel]="t('All field activities', 'كل الأنشطة الميدانية')"
+      [counter]="countTabs"
+      [refreshKey]="refreshKey()"
+      (apply)="showFilter($event)"
+    />
+
+    <p-table
+      [value]="gridRows()"
+      [paginator]="true"
+      [rows]="10"
+      [rowsPerPageOptions]="[10, 25, 50, 100]"
+      [loading]="loading()"
+      dataKey="row.id"
+      sortField="startedAt"
+      [sortOrder]="-1"
+      [contextMenu]="rowContextMenu"
+      [(contextMenuSelection)]="contextRow"
+      (onContextMenuSelect)="onContextMenu($event)"
+      styleClass="app-table p-datatable-sm p-datatable-striped"
+      [scrollable]="true"
+      [tableStyle]="{ 'min-width': '92rem' }"
+      [rowHover]="true"
+      [showCurrentPageReport]="true"
+      [currentPageReportTemplate]="
+        t('Showing {first} to {last} of {totalRecords}', 'عرض {first} إلى {last} من {totalRecords}')
+      "
+    >
+      <ng-template pTemplate="caption">
+        <div class="flex flex-wrap items-center gap-2.5 p-1">
+          <p-iconfield iconPosition="left" class="w-full min-w-0 shrink-0 sm:w-64">
+            <p-inputicon styleClass="pi pi-search" />
+            <input
+              pInputText
+              type="search"
+              class="w-full"
+              [placeholder]="t('Reference — press Enter', 'المرجع — اضغط Enter')"
+              [(ngModel)]="search"
+              (keyup.enter)="applyFilters()"
+            />
+          </p-iconfield>
+
+          <p-select
+            [options]="statusOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="status"
+            (onChange)="applyFilters()"
+            [ariaLabel]="t('Status', 'الحالة')"
+            appendTo="body"
+            class="w-full shrink-0 sm:w-48"
+            styleClass="w-full"
+          />
+
+          <p-select
+            [options]="priorityOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="priority"
+            [showClear]="true"
+            [placeholder]="t('Priority', 'الأولوية')"
+            (onChange)="applyFilters()"
+            appendTo="body"
+            class="w-full shrink-0 sm:w-36"
+            styleClass="w-full"
+          />
+
+          <p-select
+            [options]="businessStatusOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="businessStatusCode"
+            [showClear]="true"
+            [filter]="businessStatusOptions().length > 8"
+            filterBy="label"
+            [placeholder]="t('Activity status', 'حالة النشاط')"
+            [ariaLabel]="t('Activity status', 'حالة النشاط')"
+            [emptyMessage]="t('No statuses are configured.', 'لم يتم إعداد حالات.')"
+            (onChange)="applyFilters()"
+            appendTo="body"
+            class="w-full shrink-0 sm:w-44"
+            styleClass="w-full"
+          />
+
+          <p-select
+            [options]="activityTypeOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="activityTypeCode"
+            [showClear]="true"
+            [filter]="activityTypeOptions().length > 8"
+            filterBy="label"
+            [placeholder]="t('Activity type', 'نوع النشاط')"
+            (onChange)="applyFilters()"
+            appendTo="body"
+            class="w-full shrink-0 sm:w-52"
+            styleClass="w-full"
+          />
+
+          <p-select
+            [options]="workflowOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="workflowFilter"
+            [showClear]="true"
+            [filter]="workflowOptions().length > 8"
+            filterBy="label"
+            [placeholder]="t('Workflow', 'مسار العمل')"
+            (onChange)="applyFilters()"
+            appendTo="body"
+            class="w-full shrink-0 sm:w-52"
+            styleClass="w-full"
+          />
+
+          <p-select
+            [options]="startedOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="startedPreset"
+            [showClear]="true"
+            [placeholder]="t('Started', 'تاريخ البدء')"
+            (onChange)="onStartedPresetChange()"
+            appendTo="body"
+            class="w-full shrink-0 sm:w-44"
+            styleClass="w-full"
+          />
+          @if (startedPreset === 'custom') {
+            <p-datepicker
+              [(ngModel)]="startedFrom"
+              (ngModelChange)="applyFilters()"
+              dateFormat="yy-mm-dd"
+              [showIcon]="true"
+              [showClear]="true"
+              appendTo="body"
+              [placeholder]="t('Started from', 'البدء من')"
+              class="inline-flex w-full max-w-full shrink-0 sm:w-44 [&_.p-inputtext]:w-full [&_.p-inputtext]:min-w-0"
+              inputStyleClass="w-full"
+            />
+            <p-datepicker
+              [(ngModel)]="startedTo"
+              (ngModelChange)="applyFilters()"
+              dateFormat="yy-mm-dd"
+              [showIcon]="true"
+              [showClear]="true"
+              appendTo="body"
+              [placeholder]="t('Started to', 'البدء حتى')"
+              class="inline-flex w-full max-w-full shrink-0 sm:w-44 [&_.p-inputtext]:w-full [&_.p-inputtext]:min-w-0"
+              inputStyleClass="w-full"
+            />
+          }
+
+          <p-button
+            [label]="t('Filter by organization', 'التصفية حسب الجهة')"
+            icon="pi pi-sitemap"
+            severity="secondary"
+            [outlined]="!orgBadge()"
+            [badge]="orgBadge() ?? undefined"
+            badgeSeverity="contrast"
+            (onClick)="orgFilterVisible.set(true)"
+          />
+
+          <div class="flex items-center gap-2 text-sm">
+            <p-checkbox
+              inputId="only-mine"
+              [binary]="true"
+              [(ngModel)]="mine"
+              (onChange)="applyFilters()"
+            />
+            <label for="only-mine">{{ t('Only work for me', 'المهام الخاصة بي فقط') }}</label>
+          </div>
+
+          <div class="ms-auto flex items-center gap-2">
+            @if (hasFilters()) {
+              <p-button
+                [label]="t('Clear', 'مسح')"
+                icon="pi pi-filter-slash"
+                severity="secondary"
+                [text]="true"
+                (onClick)="clearFilters()"
+              />
+            }
+            <p-button
+              [label]="t('Apply', 'تطبيق')"
+              icon="pi pi-filter"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="applyFilters()"
+            />
+            <p-button
+              icon="pi pi-refresh"
+              severity="secondary"
+              [text]="true"
+              [rounded]="true"
+              [ariaLabel]="t('Refresh', 'تحديث')"
+              (onClick)="reload()"
+            />
+          </div>
+        </div>
+      </ng-template>
+
+      <ng-template pTemplate="header">
+        <tr>
+          <th pSortableColumn="reference">
+            {{ t('Reference', 'المرجع') }} <p-sortIcon field="reference" />
+          </th>
+          <th pSortableColumn="activityType">
+            {{ t('Activity type', 'نوع النشاط') }} <p-sortIcon field="activityType" />
+          </th>
+          <th pSortableColumn="workflow">
+            {{ t('Workflow', 'مسار العمل') }} <p-sortIcon field="workflow" />
+          </th>
+          <th pSortableColumn="statusLabel">
+            {{ t('Status', 'الحالة') }} <p-sortIcon field="statusLabel" />
+          </th>
+          <th pSortableColumn="businessStatus">
+            {{ t('Activity status', 'حالة النشاط') }} <p-sortIcon field="businessStatus" />
+          </th>
+          <th pSortableColumn="priority">
+            {{ t('Priority', 'الأولوية') }} <p-sortIcon field="priority" />
+          </th>
+          <th pSortableColumn="step">
+            {{ t('Current step', 'الخطوة الحالية') }} <p-sortIcon field="step" />
+          </th>
+          <th pSortableColumn="holder">
+            {{ t('Assigned to', 'مسندة إلى') }} <p-sortIcon field="holder" />
+          </th>
+          <th pSortableColumn="dueAt">{{ t('Due', 'الاستحقاق') }} <p-sortIcon field="dueAt" /></th>
+          <th pSortableColumn="startedAt">
+            {{ t('Started', 'البدء') }} <p-sortIcon field="startedAt" />
+          </th>
+          <th pSortableColumn="location">
+            {{ t('Location', 'الموقع') }} <p-sortIcon field="location" />
+          </th>
+          <th pFrozenColumn [frozen]="true" alignFrozen="right" class="w-[4.5rem] text-end">
+            {{ t('Actions', 'الإجراءات') }}
+          </th>
+        </tr>
+      </ng-template>
+
+      <ng-template pTemplate="body" let-item>
+        <tr [pContextMenuRow]="item">
+          <td>
+            <div class="flex items-center gap-2">
+              @if (item.needsMe) {
+                <span
+                  class="h-2 w-2 shrink-0 rounded-full bg-[var(--p-primary-color)]"
+                  [attr.title]="t('Waiting for you', 'بانتظارك')"
+                ></span>
+              }
+              <button
+                type="button"
+                class="font-mono font-semibold text-primary hover:underline"
+                (click)="openDetail(item)"
+              >
+                {{ item.reference }}
+              </button>
+            </div>
+          </td>
+          <td>{{ item.activityType || '—' }}</td>
+          <td>{{ item.workflow || '—' }}</td>
+          <td>
+            <div class="flex flex-wrap items-center gap-1">
+              <p-tag [value]="item.statusLabel" [severity]="item.severity" />
+              @if (item.overdue) {
+                <p-tag [value]="t('Overdue', 'متأخرة')" severity="danger" />
+              }
+            </div>
+          </td>
+          <td>
+            @if (item.businessStatus) {
+              <span class="app-badge app-badge--brand"
+                ><i class="pi pi-flag text-[0.65rem]"></i> {{ item.businessStatus }}</span
+              >
+            } @else {
+              —
+            }
+          </td>
+          <td><p-tag [value]="item.priorityLabel" [severity]="item.prioritySeverity" /></td>
+          <td>
+            {{ item.step || '—' }}
+            @if (item.extraSteps > 0) {
+              <span class="text-xs text-[var(--p-text-muted-color)]">+{{ item.extraSteps }}</span>
+            }
+            @if (item.stepStatus) {
+              <div class="text-xs text-[var(--p-text-muted-color)]">
+                <i class="pi pi-flag text-[0.6rem]"></i> {{ item.stepStatus }}
+              </div>
+            }
+          </td>
+          <td>
+            @if (item.assignment; as assignment) {
+              <span class="inline-flex flex-wrap items-center gap-2">
+                <p-tag [value]="assignment.label" [severity]="assignment.severity" />
+                @if (assignment.name) {
+                  <span>{{ assignment.name }}</span>
+                }
+              </span>
+            } @else {
+              —
+            }
+          </td>
+          <td>
+            @if (item.dueAt) {
+              <span [class.font-semibold]="item.overdue" [class.text-red-600]="item.overdue">{{
+                item.dueAt | date: 'yyyy-MM-dd HH:mm'
+              }}</span>
+            } @else {
+              —
+            }
+          </td>
+          <td>
+            <div>{{ item.startedAt | date: 'yyyy-MM-dd HH:mm' }}</div>
+            @if (item.startedBy) {
+              <div class="text-xs text-[var(--p-text-muted-color)]">{{ item.startedBy }}</div>
+            }
+          </td>
+          <td class="text-[var(--p-text-muted-color)]">{{ item.location }}</td>
+          <td pFrozenColumn [frozen]="true" alignFrozen="right" class="text-end">
+            <p-button
+              icon="pi pi-ellipsis-v"
+              [rounded]="true"
+              [text]="true"
+              severity="secondary"
+              [ariaLabel]="t('Actions', 'الإجراءات')"
+              (onClick)="toggleMenu($event, item)"
+            />
+          </td>
+        </tr>
+      </ng-template>
+
+      <ng-template pTemplate="emptymessage">
+        <tr>
+          <td colspan="12" class="p-8 text-center">
+            @if (rowsError()) {
+              <p-message severity="error" [text]="rowsError()" styleClass="w-full" />
+            } @else {
+              <i class="pi pi-inbox mb-2 block text-3xl text-[var(--p-text-muted-color)]"></i>
+              <p class="text-[var(--p-text-muted-color)]">
+                {{
+                  t(
+                    'No field activities match these filters.',
+                    'لا توجد أنشطة ميدانية مطابقة لهذه المرشحات.'
+                  )
+                }}
+              </p>
+              @if (hasFilters()) {
+                <p-button
+                  [label]="t('Clear filters', 'مسح المرشحات')"
+                  icon="pi pi-filter-slash"
+                  [text]="true"
+                  size="small"
+                  (onClick)="clearFilters()"
+                />
+              }
+            }
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+    <p-contextMenu #rowContextMenu [model]="menuItems" appendTo="body" />
+    <p-menu #rowMenu [model]="menuItems" [popup]="true" appendTo="body" />
+  </div>
+</div>
+
+<app-org-filter-dialog
+  [(visible)]="orgFilterVisible"
+  [location]="orgFilter()"
+  (applied)="onOrgFilterApplied($event)"
+/>
+
+@if (starting()) {
+  <ops-start-instance-dialog
+    [workflows]="startable()"
+    [activityTypeNames]="activityTypeNames()"
+    [preselectedWorkflowId]="workflowFilter"
+    (closed)="starting.set(false)"
+    (started)="started($event)"
+  />
+}
+
+<ops-more-info-dialog
+  [(visible)]="moreInfoVisible"
+  [source]="moreInfoSource()"
+  [subject]="moreInfoSubject()"
+/>
+<ops-field-activity-dialog
+  [(visible)]="trackVisible"
+  [instanceId]="trackId()"
+  [reference]="trackReference()"
+  [refreshKey]="refreshKey()"
+  (openTask)="openTaskFromTracker($event)"
+/>
+<ops-instance-detail-dialog
+  [(visible)]="detailVisible"
+  [instanceId]="detailId()"
+  [reference]="detailReference()"
+  [openForm]="detailOpenForm()"
+  (changed)="reload()"
+/>
+<ops-edit-instance-dialog
+  [(visible)]="editVisible"
+  [instanceId]="target()?.row?.id ?? null"
+  (saved)="changedFromRow(t('Request updated.', 'تم تحديث الطلب.'))"
+/>
+<ops-cancel-instance-dialog
+  [(visible)]="cancelVisible"
+  [instanceId]="target()?.row?.id ?? null"
+  [reference]="target()?.reference ?? null"
+  (cancelled)="changedFromRow(t('Request cancelled.', 'أُلغي الطلب.'))"
+/>

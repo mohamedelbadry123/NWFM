@@ -12,7 +12,10 @@ public sealed record WorkspaceCreated(Guid DefinitionId, Guid VersionId);
 public sealed record WorkspaceChildInput(Guid ParentVersionId, string NodeKey, string? ExpectedRevision = null);
 public sealed record ChildOutline(Guid TaskTypeId, IReadOnlyList<ChildOutlineNode> Nodes);
 public sealed record ChildOutlineNode(string Key, string Name, string? NameAr, string Type, IReadOnlyList<string> Next, IReadOnlyList<string> Events);
-public sealed record WorkspaceStartInput(Guid RequestId, string? Reference, bool IsDemo = false, OrgLocation? Location = null);
+public sealed record WorkspaceStartInput(Guid RequestId, string? Reference, bool IsDemo = false, OrgLocation? Location = null, WorkspaceMainData? MainData = null);
+/// <summary>A request's main data beyond its reference and location: what it is about, how urgent, where exactly.</summary>
+public sealed record WorkspaceMainData(string? DepartmentCode = null, string? Priority = null, DateTime? DueAt = null, string? Notes = null,
+    decimal? Latitude = null, decimal? Longitude = null, string? Address = null);
 public sealed record WorkspaceActionInput(Guid RequestId, string Action, string? Comment = null, Dictionary<string, JsonElement>? FormValues = null, Guid? DemoActorId = null, Guid? FormVisitId = null);
 public sealed record WorkspaceWorkflow(Guid Id, string Name, string? NameAr, Guid VersionId, int VersionNumber, string? WorkspaceJson, string? DefinitionKey = null)
 {
@@ -85,4 +88,12 @@ public interface IWorkflowWorkspace
     Task<IReadOnlyList<WorkspaceInstanceSummary>> ListAsync(string? search, CancellationToken ct);
     Task<Result<WorkspaceDetail>> GetAsync(Guid id, Guid actor, bool administrator, Guid? demoActorId, CancellationToken ct);
     Task<Result> ActAsync(Guid workItemId, WorkspaceActionInput input, Guid actor, bool administrator, CancellationToken ct);
+
+    /// <summary>
+    /// Whether a request of this published version may sit at <paramref name="location"/> under
+    /// <paramref name="departmentCode"/>: the start rules — the workflow's scope, the caller's coverage,
+    /// an active, correctly parented location, a known department and every child workflow's scope.
+    /// </summary>
+    Task<Result> CheckLocationAsync(Guid versionId, OrgLocation location, string? departmentCode, CancellationToken ct) =>
+        Task.FromResult(Result.Success());
 }

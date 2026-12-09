@@ -15,9 +15,9 @@ automatically for disposable tests.
 
 Prerequisites: .NET 10 SDK, Node.js 22.22.3+ (22.x), npm, SQL Server and the Microsoft `sqlcmd` tools. The [container setup](#containers) provisions these database identities for a local Docker deployment.
 
-First initialize the database and provision its request identity below. Then run **start-dev.bat** from a terminal carrying the configured tenant, signing key and restricted connection string, or save those settings with .NET user secrets before double-clicking it. It opens separate backend and frontend server windows and installs frontend dependencies if missing. It checks both ports before starting: existing healthy NWFM services are reused, while another application or an unhealthy service causes a clear error. It never silently switches ports.
+First initialize the database and provision its request identity below. Then run **start-dev.bat** from a terminal carrying the configured tenant, signing key and restricted connection string, or save those settings with .NET user secrets before double-clicking it. It opens a separate server window for each of the four applications: the management backend and frontend, and the [operations](#operations-application) backend and frontend. It installs frontend dependencies if missing. It checks all four ports before starting: existing healthy NWFM services are reused, while another application or an unhealthy service causes a clear error. It never silently switches ports. As each frontend and its API become ready, the launcher opens it in your default browser; run `start-dev.bat nobrowser` to skip that.
 
-Reserve ports **4200** (frontend) and **5081** (API) for NWFM development on this machine. Other local applications and IIS sites must use separate ports. Stop the development servers before running the Docker configuration, which uses the same ports. The API launch profile, Angular proxy and Docker configuration all agree on port 5081; do not change just one to work around a conflict.
+Reserve ports **4200** (frontend), **5081** (API), **4210** (operations frontend) and **5082** (operations API) for NWFM development on this machine. Other local applications and IIS sites must use separate ports. Stop the development servers before running the Docker configuration, which uses the same ports. The API launch profile, Angular proxy and Docker configuration all agree on port 5081; do not change just one to work around a conflict.
 
 For a new local SQL Server database, run this once from PowerShell in the project directory using a Windows identity authorized to initialize it. Choose one immutable tenant GUID and independent random values for the signing key and request password. The request password must contain 32–128 ASCII letters, digits, `_`, `!` or `-` and satisfy SQL Server's password policy. Place real secrets only in your local environment or secret store.
 
@@ -54,6 +54,43 @@ npm start
 Open http://localhost:4200. The API listens on http://localhost:5081 and its API explorer is at http://localhost:5081/swagger.
 
 The checked-in Windows-authentication connection is an initialization template. A request host using an administrative identity is refused. All module migrations and SQL objects now run only in the separate initialization command; ordinary startup never updates the schema. Workflow examples additionally require `WorkflowDemo:Enabled=true` during initialization and local demo transports. Use a fresh NWFM database, never a reference project's database.
+
+## Operations application
+
+A second front end and back end for the operations team: operators sign in, see a dashboard, and work under **Tasks**, which opens one tab per published main workflow in their coverage. Each tab lists that workflow's instances with the step they are at, who holds it and when it is due. **Start new** begins an instance at one of the workflow's locations. An instance page shows the live workflow diagram with the current step highlighted, every open task with its group, holder and eligible people, the task actions, the step list and history.
+
+- Backend: `backend/src/NWFM.Operations.Api` on **5082**. It uses the same tenant database, modules and security pipeline as `NWFM.Api`, but exposes only sign-in and `api/operations/*`. Its tokens use the `NWFM.Operations` audience, so management and operations sessions cannot be swapped. It never initializes the database and does not run timers, outbox, inbox, integration delivery or C2M closure: keep `NWFM.Api` running for those.
+- Frontend: Angular project `operations-web` in `frontend/projects/operations-web` on **4210**, proxying `/api` to 5082.
+- Access: any of `ViewInstances` or `ClaimTasks`; starting needs `StartWorkflows`; actions need `ClaimTasks` plus real group or role eligibility. The seeded Participant role holds `ViewInstances` and `ClaimTasks`, but not `StartWorkflows`.
+
+**start-dev.bat** starts both operations servers with the management ones. To run them by hand, use the same restricted connection, tenant and signing key as the management API:
+
+```powershell
+dotnet run --project backend/src/NWFM.Operations.Api
+cd frontend; npm run start:operations
+```
+
+Open http://localhost:4210 and sign in. Seeding also creates `operator@localhost` / `Operator1!`, with the Supervisor role. That role can view, start and act on workflow work but administers nothing. It has no coverage rows, so it sees every location. The operator is registered as a workflow participant and joins the assignment groups that the seeds and demos create, so it can take their tasks as itself. Groups made later need it added explicitly. These are local development credentials only. Tasks whose step uses a Form Engine form still have to be completed in the management application.
+
+### Client demo flow
+
+An administrator can seed a complete demonstration flow through the management API. The operations application then shows it as a **Leak Repair Request** tab with sample requests that operators can work through. Its forms are filled directly in the operations application.
+
+```powershell
+$login = Invoke-RestMethod -Method Post http://localhost:5081/api/v1/auth/login -ContentType 'application/json' -Body '{"userName":"administrator@localhost","password":"Administrator1!"}'
+Invoke-RestMethod -Method Post "http://localhost:5081/api/demo/seed?samples=3" -Headers @{ Authorization = "Bearer $($login.value.accessToken)" }
+```
+
+The seed builds everything from configuration:
+
+- the Water Network Operations department and the Leak Repair field activity type;
+- a Sunday-to-Thursday calendar and an 8-working-hour SLA;
+- the Operations team group, with the caller and `operator@localhost` as members;
+- six Form Engine forms;
+- two Task Types, Leak Inspection and Leak Repair Works, with their child workflows (register, inspect, review; schedule, repair, quality check);
+- the published main workflow, at the first active CBU.
+
+It calls no external system. It is additive: existing items are reused, and each call starts `samples` new requests (0–10). It runs only for administrators, in Development or where `ClientDemo:Enabled` is true.
 
 ## First workflow
 
@@ -179,18 +216,32 @@ Workflow improvements are tracked in [the implementation plan](WORKFLOW_ENGINE_E
 
 ## Containers
 
-Copy `.env.example` to `.env` and fill the tenant ID, separate random SQL administrator/request passwords, and a random JWT signing key. Use a unique Compose project name for each tenant. The sample secret values are deliberately empty so an unconfigured launch fails.
+The containers run the two APIs and the two frontends only. The database stays on the SQL Server installed on this machine, the same `NWFM` database the local connection in `appsettings.json` (`Server=localhost;Database=NWFM;Integrated Security=True`) uses. That SQL Server must accept SQL logins and listen on TCP 1433, because containers cannot use Windows authentication: they connect to `host.docker.internal,1433` as the restricted `nwfm_request` login. Change `NWFM_SQL_HOST` and `NWFM_SQL_PORT` in `.env` for another port.
 
-```text
-docker compose --profile initialize run --build --rm provision-runtime
-docker compose up --build -d backend frontend
+The quickest way is **start-docker.bat**. It needs Docker Desktop, the .NET 10 SDK and `sqlcmd`. On its first run it creates `.env` with a new tenant ID and random secrets. On every run it:
+
+1. initializes the database on this machine with your Windows identity, like the native setup above: migrations, SQL objects and the seeded accounts;
+2. provisions `nwfm_request`;
+3. starts all four containers and opens each frontend in your browser once it is ready.
+
+Options:
+
+- `start-docker.bat skip-init` skips the initialization step.
+- `start-docker.bat nobrowser` does not open the browser.
+- `stop-docker.bat` (or `start-docker.bat stop`) removes the containers and keeps the database, the media and key volumes and the images.
+
+Before starting anything it checks ports 4200, 4210, 5081 and 5082 and names whatever holds them, such as a `start-dev.bat` server or another Docker project. Keep `.env`: the database and media volume are bound to its tenant and request password. To reuse a database you already initialized, put that database's tenant ID and `nwfm_request` password in `.env`.
+
+By hand, with `.env` filled from `.env.example`:
+
+```powershell
+powershell -File scripts/initialize-docker-database.ps1
+docker compose up --build -d backend frontend operations-backend operations-frontend
 ```
 
-The first command starts SQL Server, runs the API once with administrative initialization credentials, then provisions `nwfm_request` with narrow schema grants. The second starts the API with that restricted login and all initialization flags disabled. The API container runs as a non-root user. No SQL port is published; API/frontend ports bind only to loopback.
+Open http://localhost:4200 (management) and http://localhost:4210 (operations). Both API images come from `backend/Dockerfile`: its default target is the management API, and `--target operations` builds the operations API. `frontend/Dockerfile` works the same way for the two frontends. The API containers run as a non-root user with initialization disabled, and their ports bind only to loopback. Media and data-protection keys persist in volumes; reusing them with another tenant ID fails. After a schema update, rerun start-docker.bat, which stops the request hosts before initializing. Changing an existing request password requires an explicit SQL credential rotation; provisioning never silently resets it.
 
-Open http://localhost:4200. The database, tenant-bound media and data-protection key volumes persist across restarts. Reusing those volumes with another tenant ID fails. After a schema update, stop the request host, repeat initialization/provisioning, then restart it. Initialization does not reactivate an offboarded tenant. Changing an existing request password requires an explicit SQL credential rotation; provisioning never silently resets it.
-
-This configuration seeds development accounts and stores local secrets in the ignored `.env` and isolated local volumes. Use the [security rollout requirements](docs/security/tenant-security.md) for production secret injection, encrypted key storage, infrastructure isolation, backups, quotas and retention. The disposable SQL E2E suite separately verifies the request grants, binding guards and recovery lifecycle.
+This configuration seeds the development accounts `administrator@localhost` / `Administrator1!` and `operator@localhost` / `Operator1!`, and stores local secrets in the ignored `.env`. Use the [security rollout requirements](docs/security/tenant-security.md) for production secret injection, encrypted key storage, infrastructure isolation, backups, quotas and retention. The disposable SQL E2E suite separately verifies the request grants, binding guards and recovery lifecycle.
 
 ## Contribution quality gates
 

@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/operations-web",
+    "types": [],
+    "paths": {
+      "@ops/*": ["projects/operations-web/src/app/*"],
+      "@nwfm/*": ["src/app/*"]
+    }
+  },
+  "files": ["src/main.ts"],
+  "include": ["src/**/*.d.ts"]
+}

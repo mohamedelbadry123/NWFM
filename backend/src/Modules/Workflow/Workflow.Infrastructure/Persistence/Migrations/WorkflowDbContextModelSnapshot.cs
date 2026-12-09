@@ -516,6 +516,57 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.ToTable("business_calendar_periods", "Workflow");
                 });
 
+            modelBuilder.Entity("Workflow.Domain.Entities.OperationsSavedView", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FilterJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("NameAr")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Page")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "OwnerUserId", "Page", "NameEn")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "OwnerUserId", "Page", "SortOrder");
+
+                    b.ToTable("operations_saved_views", "Workflow");
+                });
+
             modelBuilder.Entity("Workflow.Domain.Entities.SlaPolicy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -669,6 +720,9 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ActivityInstanceId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("AssignedTeamId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("AssignmentGroupId")
                         .HasColumnType("uniqueidentifier");
 
@@ -732,6 +786,8 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("WorkflowInstanceId");
+
+                    b.HasIndex("OrganizationId", "AssignedTeamId", "Status");
 
                     b.HasIndex("OrganizationId", "AssignmentGroupId", "Status");
 
@@ -1562,6 +1618,10 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
                     b.Property<string>("BranchCode")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -1600,6 +1660,13 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("DepartmentCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("DueAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("FailureReason")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -1611,6 +1678,18 @@ namespace Workflow.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("IsDemo")
                         .HasColumnType("bit");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("OperationAreaCode")
                         .HasMaxLength(50)
@@ -1632,6 +1711,13 @@ namespace Workflow.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("PinnedWorkflowVersionId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasDefaultValue("NORMAL");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()

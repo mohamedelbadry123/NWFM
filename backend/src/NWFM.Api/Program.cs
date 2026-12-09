@@ -58,6 +58,7 @@ builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBeh
 
 builder.Services.AddScoped<IWorkflowOutcomeHandler, StandaloneOutcomeHandler>();
 builder.Services.AddScoped<TenantScopeFilter>();
+builder.Services.AddScoped<ClientDemoSeed>();
 builder.Services.AddOptions<TenantResourceOptions>().BindConfiguration("TenantResourceLimits")
     .Validate(o => o.RequestsPerMinute is > 0 and <= 100000
         && o.PrincipalRequestsPerMinute is > 0 and <= 10000
@@ -173,6 +174,7 @@ if (databaseStartup.InitializeOnly)
         {
             await WorkflowWorkspaceDemo.InitializeAsync(scope.ServiceProvider, app.Configuration);
             await UnrcWorkflowDemo.InitializeAsync(scope.ServiceProvider, app.Configuration, app.Environment);
+            await OperationsOperatorSeed.InitializeAsync(scope.ServiceProvider);
         }
     }
     return;

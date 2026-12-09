@@ -42,4 +42,7 @@ public enum WorkflowEventType
     BusinessStatusChanged = 37,
     BranchStatusProposed = 38,
     JoinStatusResolved = 39,
+    InstanceUpdated = 40,
+    WorkItemAssignedToTeam = 41,
+    WorkItemTeamCleared = 42,
 }

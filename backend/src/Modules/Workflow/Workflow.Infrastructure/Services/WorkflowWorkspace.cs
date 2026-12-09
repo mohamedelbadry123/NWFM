@@ -29,7 +29,8 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
     IWorkflowVersionRepository versions, WorkflowActivityEvents events, IOrgScopeProvider scopes, IOrgDirectory directory,
     IWorkflowReferenceData? references = null, IWorkflowTaskTypeCatalog? taskTypes = null, IWorkflowRoleAssignments? roleAssignments = null,
     Microsoft.Extensions.Options.IOptions<Workflow.Application.Settings.WorkflowSettings>? routingSettings = null,
-    NWFM.Shared.Integration.Forms.TrustedFormSubmissionActor? formSubmissionActor = null) : IWorkflowWorkspace
+    NWFM.Shared.Integration.Forms.TrustedFormSubmissionActor? formSubmissionActor = null,
+    NWFM.Shared.Integration.Workflow.IWorkflowRoleDirectory? roleDirectory = null) : IWorkflowWorkspace
 {
     private OrgScopeSet? _scope;
 
@@ -142,17 +143,11 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
             var issues = await WorkflowWorkspacePublisher.ValidateLocationAsync(settings, directory, ct);
             if (issues.Count > 0) return Result.Failure<Guid>(Invalid("This workflow's organization location is no longer valid. " + issues[0].Message));
             var location = input.Location?.Normalized() ?? settings.DefaultLocation;
-            if (location is null || !settings.AllowsLocation(location))
-                return Result.Failure<Guid>(Invalid("Select a location within this workflow's organization scope."));
-            if (!location.IsCoveredBy(await CallerScopeAsync(ct))) return Result.Failure<Guid>(Invalid("This workflow's location is outside your organization coverage."));
-            if (!await directory.IsValidLocationAsync(location, ct))
-                return Result.Failure<Guid>(Invalid("Select an active location under its correct Cluster and CBU."));
-            if (settings.HasScopeSettings)
-            {
-                var version = await versions.GetByIdWithProjectionAsync(workflow.VersionId, ct);
-                if (version is null || !await WorkflowScopeRules.AllowsTreeAsync(version, location, db, versions, ct))
-                    return Result.Failure<Guid>(Invalid("This location is not supported by all of the workflow's child workflows."));
-            }
+            if (location is null) return Result.Failure<Guid>(Invalid("Select a location within this workflow's organization scope."));
+            var placed = await CheckLocationAsync(workflow.VersionId, location, input.MainData?.DepartmentCode, ct);
+            if (placed.IsFailure) return Result.Failure<Guid>(placed.Error);
+            var mainDataError = MainDataError(input.Reference, input.MainData);
+            if (mainDataError is not null) return Result.Failure<Guid>(Invalid(mainDataError));
             var screen = "workspace:" + definitionId + (input.IsDemo ? ":demo" : "");
             var binding = await db.WorkflowBindings.FirstOrDefaultAsync(b => b.ScreenKey == screen, ct);
             if (binding is null)
@@ -164,8 +159,46 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
             }
             var started = await engine.StartAsync(tenant.OrganizationId, binding.Id, input.RequestId.ToString(), "workspace:" + input.RequestId,
                 DateTime.UtcNow, input.Reference, actor, pinnedWorkflowVersionId: workflow.VersionId, cancellationToken: ct, executionLocation: location);
-            return started.IsSuccess ? Result.Success(started.Value.Id) : Result.Failure<Guid>(started.Error);
+            if (started.IsFailure) return Result.Failure<Guid>(started.Error);
+            if (input.MainData is { } main)
+            {
+                var instance = await db.WorkflowInstances.FindAsync([started.Value.Id], ct);
+                instance!.SetMainData(input.Reference, main.Latitude, main.Longitude, main.Address, main.DepartmentCode, main.Priority, main.DueAt, main.Notes, DateTime.UtcNow);
+                await db.SaveChangesAsync(ct);
+            }
+            return Result.Success(started.Value.Id);
         }, ct);
+
+    public async Task<Result> CheckLocationAsync(Guid versionId, OrgLocation location, string? departmentCode, CancellationToken ct)
+    {
+        var version = await versions.GetByIdWithProjectionAsync(versionId, ct);
+        var settings = WorkflowWorkspaceDefinition.Read(version?.WorkspaceJson);
+        if (version is null || settings is null) return Result.Failure(Invalid("Select a published main workflow."));
+        location = location.Normalized();
+        if (!settings.AllowsLocation(location))
+            return Result.Failure(Invalid("Select a location within this workflow's organization scope."));
+        var department = string.IsNullOrWhiteSpace(departmentCode) ? null : departmentCode.Trim();
+        if (!location.IsCoveredBy(await CallerScopeAsync(ct), department))
+            return Result.Failure(Invalid("This location is outside your organization coverage."));
+        if (!await directory.IsValidLocationAsync(location, ct))
+            return Result.Failure(Invalid("Select an active location under its correct Cluster and CBU."));
+        if (department is not null && !(await directory.GetUnitNamesAsync(OrgUnitLevels.Department, [department], ct)).ContainsKey(department))
+            return Result.Failure(Invalid("Select a known department."));
+        if (settings.HasScopeSettings && !await WorkflowScopeRules.AllowsTreeAsync(version, location, db, versions, ct))
+            return Result.Failure(Invalid("This location is not supported by all of the workflow's child workflows."));
+        return Result.Success();
+    }
+
+    /// <summary>The main-data rule as a message, checked before anything starts so a bad pin never leaves a half-made request.</summary>
+    internal static string? MainDataError(string? reference, WorkspaceMainData? main)
+    {
+        try
+        {
+            WorkflowInstance.ValidateMainData(reference, main?.Latitude, main?.Longitude, main?.Address, main?.DepartmentCode, main?.Priority, main?.Notes);
+            return null;
+        }
+        catch (NWFM.Shared.Exceptions.DomainException e) { return e.Message; }
+    }
 
     public async Task<IReadOnlyList<WorkspaceInstanceSummary>> ListAsync(string? search, CancellationToken ct)
     {
@@ -285,10 +318,11 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
             var receipt = await db.WorkspaceActions.FirstOrDefaultAsync(r => r.RequestId == input.RequestId, ct);
             if (receipt is not null) return receipt.Fingerprint == fingerprint ? Result.Success() : Result.Failure(Invalid("This request identifier was already used for a different action."));
             if (!await WorkflowTreeGuard.CanRunAsync(db, instance.Id, ct)) return Result.Failure(Invalid("This workflow or its parent is not running."));
-            var eligible = item.AssignmentGroupId == Guid.Empty
-                ? roleAssignments is not null && await roleAssignments.CanAccessAsync(item, effective, ct)
-                : await groups.IsMemberAsync(tenant.OrganizationId, item.AssignmentGroupId, effective, ct);
-            if (!eligible) return Result.Failure(Invalid("The selected user is not eligible for this task's assigned roles or group."));
+            var eligible = await Workflow.Application.Helpers.WorkItemEligibility.CheckAsync(item, effective,
+                (groupId, token) => groups.IsMemberAsync(tenant.OrganizationId, groupId, effective, token), roleAssignments, roleDirectory, ct);
+            if (eligible.IsFailure) return Result.Failure(Invalid(item.AssignedTeamId is null
+                ? "The selected user is not eligible for this task's assigned roles or group."
+                : "This task is held by a field team the selected user does not belong to."));
             if (item.Status is not (WorkItemStatus.Pending or WorkItemStatus.Claimed)) return Result.Failure(Invalid("This task is already finished."));
             var execution = await db.ActivityInstances.FindAsync([item.ActivityInstanceId], ct);
             var version = await versions.GetByIdWithProjectionAsync(instance.PinnedWorkflowVersionId, ct);

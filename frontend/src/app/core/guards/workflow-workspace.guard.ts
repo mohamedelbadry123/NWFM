@@ -9,7 +9,6 @@ import { PERMISSIONS } from '../auth/permissions';
  * is never in the menu but refused, or reachable but missing from the menu.
  */
 export const WORKSPACE_SHARED_ROUTES: readonly string[] = [
-  '/tasks',
   '/forms',
   '/lookups',
   '/admin/teams',
@@ -20,8 +19,6 @@ export const WORKSPACE_SHARED_ROUTES: readonly string[] = [
 const WORKSPACE_ROUTES: readonly string[] = [
   '/admin/workflow/sla-policies',
   '/admin/workflow/definitions',
-  '/admin/workflow/instances',
-  '/workflow/start',
   '/org/workflow/tasks',
   ...WORKSPACE_SHARED_ROUTES,
 ];
@@ -29,19 +26,13 @@ const WORKSPACE_ROUTES: readonly string[] = [
 export const workflowHomeGuard: CanActivateFn = () => {
   const auth = inject(AuthStore);
   const isAdmin = auth.roles().includes('Administrator');
+  // Instances and field work live in the operations app, so only design and form users have a home here.
   const path =
     isAdmin || auth.hasAnyPermission(PERMISSIONS.manageDefinitions)
       ? '/admin/workflow/definitions'
-      : auth.hasAnyPermission(PERMISSIONS.viewInstances)
-        ? '/admin/workflow/instances'
-        : auth.hasAnyPermission(PERMISSIONS.startWorkflows)
-          ? '/workflow/start'
-          : // Field and form users have no workflow permission; their home is their own work.
-            auth.hasAnyPermission(PERMISSIONS.viewTasks)
-            ? '/tasks'
-            : auth.hasAnyPermission(PERMISSIONS.viewForms)
-              ? '/forms'
-              : '/auth/access-denied';
+      : auth.hasAnyPermission(PERMISSIONS.viewForms)
+        ? '/forms'
+        : '/auth/access-denied';
   return inject(Router).parseUrl(path);
 };
 

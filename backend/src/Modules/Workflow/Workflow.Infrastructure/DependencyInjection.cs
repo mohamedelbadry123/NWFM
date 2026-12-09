@@ -101,6 +101,8 @@ public static class DependencyInjection
         services.AddScoped<WorkflowActivityEvents>();
         services.AddScoped<WorkflowWorkspaceProcessor>();
         services.AddScoped<Workflow.Application.Workspace.IWorkflowWorkspace, WorkflowWorkspace>();
+        services.AddScoped<Workflow.Application.Workspace.IWorkflowOperationsBoard, WorkflowOperationsBoard>();
+        services.AddScoped<Workflow.Application.Workspace.IOperationsSavedViews, OperationsSavedViews>();
         services.AddScoped<Workflow.Application.Workspace.IWorkflowGroupDirectory, WorkflowGroupDirectory>();
         services.AddScoped<NWFM.Shared.Integration.Workflow.IWorkflowActionProvider, HttpWorkflowActionProvider>();
         services.AddScoped<NWFM.Shared.Integration.Workflow.IWorkflowActionProvider, WorkflowVariableActionProvider>();

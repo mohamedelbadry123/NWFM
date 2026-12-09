@@ -36,7 +36,7 @@ public sealed class TenantEndpointBoundaryTests
             "AppContextController", "AdminController", "AuthController", "AuthSsoController", "LookupsController",
             "TeamsController", "UsersController", "FieldCatalogController", "FormSubmissionsController",
             "FormUploadsController", "FormVersionsController", "FormsController", "C2mActionMappingsController",
-            "TaskTypesController", "TasksController", "BusinessCalendarsController", "SlaPoliciesController",
+            "TaskTypesController", "TasksController", "BusinessCalendarsController", "SlaPoliciesController", "ClientDemoController",
             "WorkflowActionsCatalogController", "WorkflowAssignmentGroupsController", "WorkflowBindingsCatalogController",
             "WorkflowBindingsController", "WorkflowDefinitionsController", "WorkflowDepartmentsController",
             "WorkflowHealthController", "WorkflowIncidentsController", "WorkflowIntegrationMessagesController",

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NWFM.Api\NWFM.Api.csproj" />
+    <ProjectReference Include="..\..\src\NWFM.Operations.Api\NWFM.Operations.Api.csproj" />
     <ProjectReference Include="..\..\src\NWFM.Shared\NWFM.Shared.csproj" />
     <ProjectReference Include="..\..\src\Modules\Auth\Auth.Infrastructure\Auth.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Workflow\Workflow.Domain\Workflow.Domain.csproj" />

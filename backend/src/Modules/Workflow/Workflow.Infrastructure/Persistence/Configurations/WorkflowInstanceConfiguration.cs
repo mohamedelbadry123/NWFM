@@ -37,6 +37,13 @@ public sealed class WorkflowInstanceConfiguration : IEntityTypeConfiguration<Wor
         builder.Property(x => x.BranchCode).HasMaxLength(WorkflowInstance.OrgCodeMaxLength);
         builder.Property(x => x.OperationAreaCode).HasMaxLength(WorkflowInstance.OrgCodeMaxLength);
         builder.Ignore(x => x.Location);
+        builder.Property(x => x.Latitude).HasPrecision(9, 6);
+        builder.Property(x => x.Longitude).HasPrecision(9, 6);
+        builder.Property(x => x.Address).HasMaxLength(WorkflowInstance.AddressMaxLength);
+        builder.Property(x => x.DepartmentCode).HasMaxLength(WorkflowInstance.OrgCodeMaxLength);
+        builder.Property(x => x.Priority).HasMaxLength(10).IsRequired().HasDefaultValue("NORMAL");
+        builder.Property(x => x.DueAt);
+        builder.Property(x => x.Notes).HasMaxLength(WorkflowInstance.NotesMaxLength);
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.UpdatedAt);
         builder.Property(x => x.RowVersion).IsRowVersion();

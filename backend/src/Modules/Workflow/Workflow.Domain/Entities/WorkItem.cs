@@ -18,6 +18,12 @@ public sealed class WorkItem : Entity, ITenantAware
     /// <summary>The legacy assignment group. Empty for role assignments, whose recipients are recorded as Role candidates.</summary>
     public Guid AssignmentGroupId { get; private set; }
 
+    /// <summary>
+    /// A field team (Auth Team) holding the task. While set, only that team's users may claim and act;
+    /// the configured roles or group no longer can. Cleared by a group reassignment or by returning it.
+    /// </summary>
+    public Guid? AssignedTeamId { get; private set; }
+
     public Guid? ClaimedByUserId { get; private set; }
     public DateTime? ClaimedAt { get; private set; }
 
@@ -135,12 +141,41 @@ public sealed class WorkItem : Entity, ITenantAware
             throw new InvalidOperationException("Cannot reassign a completed or cancelled work item.");
 
         AssignmentGroupId = newAssignmentGroupId;
+        AssignedTeamId = null;
         FormReceiptAttempt = Guid.NewGuid();
         ClaimedByUserId = null;
         ClaimedAt = null;
         if (Status == WorkItemStatus.Claimed)
             Status = WorkItemStatus.Pending;
         SetUpdated(reassignedAt);
+    }
+
+    /// <summary>Hands the task to a field team: any claim is dropped and the team's users can pick it up.</summary>
+    public void AssignToTeam(Guid teamId, DateTime assignedAt)
+    {
+        if (Status is not (WorkItemStatus.Pending or WorkItemStatus.Claimed))
+            throw new InvalidOperationException("Only an open work item can be assigned to a team.");
+        if (teamId == Guid.Empty) throw new InvalidOperationException("A team is required.");
+        AssignedTeamId = teamId;
+        FormReceiptAttempt = Guid.NewGuid();
+        ClaimedByUserId = null;
+        ClaimedAt = null;
+        Status = WorkItemStatus.Pending;
+        SetUpdated(assignedAt);
+    }
+
+    /// <summary>Returns the task from its team to the configured roles or group.</summary>
+    public void ClearTeam(DateTime clearedAt)
+    {
+        if (Status is not (WorkItemStatus.Pending or WorkItemStatus.Claimed))
+            throw new InvalidOperationException("Only an open work item can be returned to its pool.");
+        if (AssignedTeamId is null) return;
+        AssignedTeamId = null;
+        FormReceiptAttempt = Guid.NewGuid();
+        ClaimedByUserId = null;
+        ClaimedAt = null;
+        Status = WorkItemStatus.Pending;
+        SetUpdated(clearedAt);
     }
 
     public void SetDueAt(DateTime? dueAt, DateTime updatedAt)

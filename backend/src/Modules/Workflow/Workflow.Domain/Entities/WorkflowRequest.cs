@@ -123,6 +123,12 @@ public sealed class WorkflowRequest : Entity, ITenantAware
         SetUpdated(updatedAt);
     }
 
+    public void SyncCorrelation(string? correlationId, DateTime updatedAt)
+    {
+        CorrelationId = correlationId;
+        SetUpdated(updatedAt);
+    }
+
     public void SyncClaim(Guid? claimedByUserId, DateTime updatedAt)
     {
         CurrentClaimedByUserId = claimedByUserId;

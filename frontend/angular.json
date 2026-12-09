@@ -118,6 +118,99 @@
           }
         }
       }
+    },
+    "operations-web": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "skipTests": true
+        }
+      },
+      "root": "projects/operations-web",
+      "sourceRoot": "projects/operations-web/src",
+      "prefix": "ops",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/operations-web",
+            "index": "projects/operations-web/src/index.html",
+            "browser": "projects/operations-web/src/main.ts",
+            "polyfills": ["zone.js"],
+            "tsConfig": "projects/operations-web/tsconfig.app.json",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "projects/operations-web/public"
+              },
+              {
+                "glob": "**/*",
+                "input": "public/assets/fonts",
+                "output": "assets/fonts"
+              },
+              {
+                "glob": "*.json",
+                "input": "public/assets/i18n",
+                "output": "assets/i18n"
+              },
+              {
+                "glob": "*.json",
+                "input": "public/config",
+                "output": "config"
+              }
+            ],
+            "styles": ["projects/operations-web/src/styles.css"],
+            "scripts": []
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "20kB",
+                  "maximumError": "32kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "port": 4210,
+            "proxyConfig": "proxy.operations.conf.json"
+          },
+          "configurations": {
+            "production": {
+              "buildTarget": "operations-web:build:production"
+            },
+            "development": {
+              "buildTarget": "operations-web:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/operations-web/tsconfig.spec.json",
+            "runnerConfig": "vitest.config.ts",
+            "browsers": ["chromium"]
+          }
+        }
+      }
     }
   },
   "cli": {

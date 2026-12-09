@@ -165,8 +165,6 @@
       "link_definitions_desc": "Create a process for one company, then assign that company's groups on each User Task.",
       "link_bindings": "Bindings",
       "link_bindings_desc": "Connect definitions to module events per organization.",
-      "link_instances": "Instances",
-      "link_instances_desc": "Monitor live and historical workflow runs.",
       "link_dead_letters": "Dead Letters",
       "link_dead_letters_desc": "Inspect and retry failed message deliveries.",
       "link_workload": "Workload",
@@ -2030,7 +2028,6 @@
   "nav": {
     "operations": "Operations",
     "overview": "Overview",
-    "startWorkflow": "Start workflow",
     "tasks": "Tasks",
     "requests": "Requests",
     "workload": "Workload",
@@ -2043,7 +2040,6 @@
     "administration": "Administration",
     "definitions": "Designer & definitions",
     "bindings": "Bindings",
-    "instances": "Execution monitor",
     "incidents": "Incidents",
     "deadLetters": "Message recovery",
     "calendars": "Business calendars",
@@ -2055,7 +2051,6 @@
     "rolePermissions": "Role permissions",
     "forms": "Forms",
     "fieldCatalog": "Field catalog",
-    "fieldTasks": "Field tasks",
     "taskTypes": "Task types",
     "teams": "Field teams",
     "c2mActions": "C2M action mappings"
@@ -2165,8 +2160,6 @@
   },
   "workspace": {
     "workflows": "Workflows",
-    "newInstance": "New Instance",
-    "instances": "Instances",
     "fieldActivityTypes": "Activity",
     "department": "Department",
     "sla": "SLA"
