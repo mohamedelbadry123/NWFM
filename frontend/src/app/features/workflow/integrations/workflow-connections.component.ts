@@ -53,32 +53,24 @@ export class WorkflowConnectionsComponent implements OnInit {
     this.refresh();
   }
   refresh() {
-    this.api
-      .connections()
-      .subscribe({
-        next: (rows) => this.connections.set(rows),
-        error: (e) => this.error.set(e.error?.message ?? 'Could not load connections.'),
-      });
+    this.api.connections().subscribe({
+      next: (rows) => this.connections.set(rows),
+      error: (e) => this.error.set(e.error?.message ?? 'Could not load connections.'),
+    });
     if (!this.embedded)
-      this.api
-        .operations()
-        .subscribe({
-          next: (rows) => this.operations.set(rows),
-          error: (e) => this.error.set(e.error?.message ?? 'Could not load operations.'),
-        });
+      this.api.operations().subscribe({
+        next: (rows) => this.operations.set(rows),
+        error: (e) => this.error.set(e.error?.message ?? 'Could not load operations.'),
+      });
     if (!this.embedded) {
-      this.api
-        .events()
-        .subscribe({
-          next: (rows) => this.events.set(rows),
-          error: (e) => this.error.set(e.error?.message ?? 'Could not load events.'),
-        });
-      this.api
-        .waits()
-        .subscribe({
-          next: (rows) => this.waits.set(rows),
-          error: (e) => this.error.set(e.error?.message ?? 'Could not load waits.'),
-        });
+      this.api.events().subscribe({
+        next: (rows) => this.events.set(rows),
+        error: (e) => this.error.set(e.error?.message ?? 'Could not load events.'),
+      });
+      this.api.waits().subscribe({
+        next: (rows) => this.waits.set(rows),
+        error: (e) => this.error.set(e.error?.message ?? 'Could not load waits.'),
+      });
     }
   }
   edit(row?: WorkflowConnection) {
@@ -161,27 +153,21 @@ export class WorkflowConnectionsComponent implements OnInit {
       });
   }
   remove(row: WorkflowConnection) {
-    this.api
-      .deleteConnection(row.id)
-      .subscribe({
-        next: () => this.refresh(),
-        error: (e) => this.error.set(e.error?.message ?? 'Could not remove connection.'),
-      });
+    this.api.deleteConnection(row.id).subscribe({
+      next: () => this.refresh(),
+      error: (e) => this.error.set(e.error?.message ?? 'Could not remove connection.'),
+    });
   }
   replay(row: IntegrationOperation) {
-    this.api
-      .replay(row.id)
-      .subscribe({
-        next: () => this.refresh(),
-        error: (e) => this.error.set(e.error?.message ?? 'Could not replay operation.'),
-      });
+    this.api.replay(row.id).subscribe({
+      next: () => this.refresh(),
+      error: (e) => this.error.set(e.error?.message ?? 'Could not replay operation.'),
+    });
   }
   replayEvent(row: EventReceipt) {
-    this.api
-      .replayEvent(row.id, this.replayTargets[row.id] || null)
-      .subscribe({
-        next: () => this.refresh(),
-        error: (e) => this.error.set(e.error?.message ?? 'Could not replay event.'),
-      });
+    this.api.replayEvent(row.id, this.replayTargets[row.id] || null).subscribe({
+      next: () => this.refresh(),
+      error: (e) => this.error.set(e.error?.message ?? 'Could not replay event.'),
+    });
   }
 }
