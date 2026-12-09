@@ -22,11 +22,15 @@ public sealed record OperationsStartRequest(Guid RequestId, string? Reference, O
     string? DepartmentCode = null, string? Priority = null, DateTime? DueAt = null, string? Notes = null,
     decimal? Latitude = null, decimal? Longitude = null, string? Address = null);
 
-/// <summary>The filters the Field activities grid sends. <see cref="WorkflowId"/> narrows to one main workflow.</summary>
+/// <summary>
+/// The filters the Field activities grid sends. <see cref="WorkflowId"/> narrows to one main workflow;
+/// <see cref="BusinessStatusCode"/> keeps the requests whose Activity status the workflow last set to that code
+/// (applied in this host, see <see cref="OperationsStatusFilter"/>).
+/// </summary>
 public sealed record OperationsInstanceFilter(string? Status = null, string? Search = null, bool Mine = false, int Take = 100,
     string? Priority = null, string? DepartmentCode = null, string? ClusterCode = null, string? CbuCode = null,
     string? BranchCode = null, string? OperationAreaCode = null, DateOnly? StartedFrom = null, DateOnly? StartedTo = null,
-    Guid? WorkflowId = null, string? ActivityTypeCode = null)
+    Guid? WorkflowId = null, string? ActivityTypeCode = null, string? BusinessStatusCode = null)
 {
     public OperationsInstanceQuery ToQuery() => new(Status, Search, Mine, Take, Priority, DepartmentCode, ClusterCode, CbuCode,
         BranchCode, OperationAreaCode, StartedFrom, StartedTo, ActivityTypeCode);
@@ -73,7 +77,7 @@ public sealed class OperationsWorkflowsController(IWorkflowWorkspace workspace, 
     [HttpGet("{definitionId:guid}/instances")]
     [ProducesResponseType(typeof(IReadOnlyList<OperationsInstanceRow>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Instances(Guid definitionId, [FromQuery] OperationsInstanceFilter filter, CancellationToken ct = default) =>
-        Ok(await board.InstancesAsync(definitionId, filter.ToQuery(), ActorId, ct));
+        Ok(await OperationsStatusFilter.InstancesAsync(board, definitionId, filter, ActorId, ct));
 
     /// <summary>Starts an instance. The request ID makes a repeated submission return the same instance.</summary>
     [HttpPost("{definitionId:guid}/instances")]

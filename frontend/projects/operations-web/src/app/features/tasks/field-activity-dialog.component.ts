@@ -24,14 +24,19 @@ import { Tag } from 'primeng/tag';
 import { forkJoin } from 'rxjs';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
 import { OperationsMainData, OperationsTaskRow } from '@ops/core/api/operations.models';
+import { AuthStore } from '@ops/core/auth/auth.store';
+import { PERMISSIONS, mayDo } from '@ops/core/auth/permissions';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 import { PRIORITIES } from './instance-fields.component';
+import { MoreInfoDialogComponent } from './more-info-dialog.component';
+import { MoreInfoSource, hasTaskTypeMoreInfo } from './task-types';
 import {
   AssignmentState,
   TagSeverity,
   assignmentState,
   isOpenTask,
   locationText,
+  businessStatusName,
   statusSeverity,
   statusView,
   taskNeedsMe,
@@ -61,6 +66,7 @@ const REFRESH_MS = 30_000;
     SelectButton,
     TableModule,
     Tag,
+    MoreInfoDialogComponent,
   ],
   template: `
     <p-dialog
@@ -88,6 +94,13 @@ const REFRESH_MS = 30_000;
             }}</span>
             @if (main(); as m) {
               <p-tag [value]="label(m.status)" [severity]="severity(m.status)" />
+              @if (requestStatus(); as status) {
+                <span
+                  class="app-badge app-badge--brand"
+                  [attr.title]="t('Activity status', 'حالة النشاط')"
+                  ><i class="pi pi-flag text-[0.65rem]"></i> {{ status }}</span
+                >
+              }
               <p-tag
                 [value]="priorityLabel(m.priority)"
                 [severity]="prioritySeverity(m.priority)"
@@ -118,6 +131,16 @@ const REFRESH_MS = 30_000;
                 [ariaLabel]="t('Refresh', 'تحديث')"
                 (onClick)="load()"
               />
+              @if (canOpenFieldActivityMoreInfo()) {
+                <p-button
+                  icon="pi pi-info-circle"
+                  [label]="t('More Info', 'معلومات إضافية')"
+                  severity="secondary"
+                  [outlined]="true"
+                  size="small"
+                  (onClick)="openFieldActivityMoreInfo()"
+                />
+              }
               @if (instanceId(); as id) {
                 <a
                   pButton
@@ -202,6 +225,9 @@ const REFRESH_MS = 30_000;
                 <th>{{ t('Due', 'الاستحقاق') }}</th>
                 <th>{{ t('Created', 'الإنشاء') }}</th>
                 <th>{{ t('Completed', 'الإنجاز') }}</th>
+                <th class="w-12">
+                  <span class="sr-only">{{ t('More Info', 'معلومات إضافية') }}</span>
+                </th>
               </tr>
             </ng-template>
             <ng-template pTemplate="body" let-task>
@@ -229,6 +255,13 @@ const REFRESH_MS = 30_000;
                 <td>
                   <div class="flex flex-wrap items-center gap-1">
                     <p-tag [value]="label(task.status)" [severity]="severity(task.status)" />
+                    @if (stepStatus(task); as status) {
+                      <span
+                        class="app-badge app-badge--brand"
+                        [attr.title]="t('Step status', 'حالة الخطوة')"
+                        ><i class="pi pi-flag text-[0.65rem]"></i> {{ status }}</span
+                      >
+                    }
                     @if (task.overdue) {
                       <p-tag [value]="t('Overdue', 'متأخرة')" severity="danger" />
                     }
@@ -273,11 +306,26 @@ const REFRESH_MS = 30_000;
                     —
                   }
                 </td>
+                <td class="text-end">
+                  @if (showMoreInfo(task)) {
+                    <p-button
+                      icon="pi pi-info-circle"
+                      [rounded]="true"
+                      [text]="true"
+                      severity="secondary"
+                      size="small"
+                      [ariaLabel]="t('More Info', 'معلومات إضافية')"
+                      [attr.title]="t('More Info', 'معلومات إضافية')"
+                      (onClick)="openMoreInfo($event, task)"
+                      (keydown.enter)="$event.stopPropagation()"
+                    />
+                  }
+                </td>
               </tr>
             </ng-template>
             <ng-template pTemplate="emptymessage">
               <tr>
-                <td colspan="7" class="p-6 text-center text-[var(--p-text-muted-color)]">
+                <td colspan="8" class="p-6 text-center text-[var(--p-text-muted-color)]">
                   <i class="pi pi-inbox mb-2 block text-2xl opacity-60"></i>
                   {{ t('No tasks to show.', 'لا توجد مهام لعرضها.') }}
                 </td>
@@ -287,10 +335,16 @@ const REFRESH_MS = 30_000;
         </div>
       }
     </p-dialog>
+    <ops-more-info-dialog
+      [(visible)]="moreInfoVisible"
+      [source]="moreInfoSource()"
+      [subject]="moreInfoSubject()"
+    />
   `,
 })
 export class FieldActivityDialogComponent {
   private readonly api = inject(OperationsApiService);
+  private readonly store = inject(AuthStore);
   protected readonly locale = inject(LocaleService);
 
   readonly visible = model.required<boolean>();
@@ -308,6 +362,11 @@ export class FieldActivityDialogComponent {
   protected readonly error = signal('');
   protected readonly updatedAt = signal<Date | null>(null);
   protected readonly view = signal<TaskView>('all');
+  /** What the More Info dialog reads: one task's Task Type, or the whole field activity. */
+  protected readonly moreInfoSource = signal<MoreInfoSource | null>(null);
+  protected readonly moreInfoSubject = signal<string | null>(null);
+  protected readonly moreInfoVisible = signal(false);
+  private readonly canViewMoreInfo = computed(() => mayDo(this.store, PERMISSIONS.viewInstances));
 
   protected readonly viewOptions = computed(() => [
     { label: this.t('All', 'الكل'), value: 'all' },
@@ -436,5 +495,41 @@ export class FieldActivityDialogComponent {
   private stopPolling(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+  }
+
+  /** The field activity's More Info needs ViewInstances and its root, which the task list carries. */
+  protected readonly canOpenFieldActivityMoreInfo = computed(
+    () => this.canViewMoreInfo() && !!this.tasks()?.[0]?.rootInstanceId,
+  );
+
+  /** The field activity's status, as the workflow runtime last set it; every task row carries it. */
+  protected readonly requestStatus = computed(() =>
+    businessStatusName(this.tasks()?.[0]?.requestBusinessStatus, this.locale.locale()),
+  );
+
+  /** The task's step status, as the workflow last set it. */
+  protected stepStatus(task: OperationsTaskRow): string | null {
+    return businessStatusName(task.businessStatus, this.locale.locale());
+  }
+
+  protected showMoreInfo(task: OperationsTaskRow): boolean {
+    return this.canViewMoreInfo() && hasTaskTypeMoreInfo(task);
+  }
+
+  /** Opens the task's Task Type More Info without opening the task itself. */
+  protected openMoreInfo(event: Event, task: OperationsTaskRow): void {
+    event.stopPropagation();
+    this.moreInfoSource.set({ kind: 'task', workItemId: task.workItemId });
+    this.moreInfoSubject.set(task.stepName);
+    this.moreInfoVisible.set(true);
+  }
+
+  /** Opens the More Info of every Task Type the field activity has started. */
+  protected openFieldActivityMoreInfo(): void {
+    const root = this.tasks()?.[0]?.rootInstanceId;
+    if (!root) return;
+    this.moreInfoSource.set({ kind: 'instance', instanceId: root });
+    this.moreInfoSubject.set(this.reference() || this.main()?.reference || null);
+    this.moreInfoVisible.set(true);
   }
 }

@@ -1,9 +1,12 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import type {
   MoreInfoField,
+  OperationsTaskRow,
+  TaskTypeMoreInfo,
   WorkspaceActivity,
   WorkspaceExecution,
 } from '@ops/core/api/operations.models';
-import { answerText } from './task-display';
+import { answerText, type TagSeverity } from './task-display';
 
 type Lang = 'en' | 'ar';
 
@@ -64,3 +67,46 @@ export function orderedMoreInfoFields(fields: readonly MoreInfoField[]): MoreInf
       )
     : [...fields];
 }
+
+/**
+ * Why a task's More Info could not be read. A 403 or 404 means the task is outside a Task Type, out
+ * of the caller's coverage, or the account lacks ViewInstances: shown as unavailable, never as an
+ * error, so nothing about the task is disclosed. Anything else may be retried.
+ */
+export function moreInfoLoadFailure(error: unknown): 'hidden' | 'error' {
+  return error instanceof HttpErrorResponse && (error.status === 403 || error.status === 404)
+    ? 'hidden'
+    : 'error';
+}
+
+/** The label and tag colour of a Task Type visit as the More Info response reports it. */
+export function taskTypeStateView(
+  state: TaskTypeMoreInfo['state'],
+  lang: Lang,
+): { label: string; severity: TagSeverity } {
+  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
+  switch (state) {
+    case 'Active':
+      return { label: t('Current', 'الحالي'), severity: 'info' };
+    case 'Historical':
+      return { label: t('Finished', 'منتهٍ'), severity: 'secondary' };
+    case 'Unconfigured':
+      return { label: t('Not configured', 'غير مُعدّ'), severity: 'warn' };
+    default:
+      return { label: t('Unavailable', 'غير متوفر'), severity: 'secondary' };
+  }
+}
+
+/**
+ * Whether a task can carry Task Type More Info: only steps inside a Task Type's sub-workflow do.
+ * The request's own steps have none, so they are not offered it.
+ */
+export function hasTaskTypeMoreInfo(
+  task: Pick<OperationsTaskRow, 'instanceId' | 'rootInstanceId'>,
+): boolean {
+  return task.instanceId !== task.rootInstanceId;
+}
+
+/** What a More Info dialog reads: one task's Task Type, or every Task Type of a field activity. */
+export type MoreInfoSource =
+  { kind: 'task'; workItemId: string } | { kind: 'instance'; instanceId: string };

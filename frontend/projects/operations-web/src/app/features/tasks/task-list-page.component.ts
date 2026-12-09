@@ -43,6 +43,7 @@ import { PERMISSIONS, mayDo } from '@ops/core/auth/permissions';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 import { ToastService } from '@ops/core/notifications/toast.service';
 import { AssignTeamDialogComponent } from './assign-team-dialog.component';
+import { MoreInfoDialogComponent } from './more-info-dialog.component';
 import { FieldActivityDialogComponent } from './field-activity-dialog.component';
 import { InstanceDetailDialogComponent } from './instance-detail-dialog.component';
 import { EMPTY_LOCATION, PRIORITIES } from './instance-fields.component';
@@ -62,6 +63,7 @@ import {
   statusView,
   taskNeedsMe,
 } from './task-display';
+import { MoreInfoSource, hasTaskTypeMoreInfo } from './task-types';
 import { DUE_PRESETS, parseDay, presetLabel, toTaskFilter } from './view-filter';
 
 /** The most tasks one bulk team action takes; the server enforces the same limit. */
@@ -125,6 +127,7 @@ interface TaskGridRow {
     InstanceDetailDialogComponent,
     FieldActivityDialogComponent,
     AssignTeamDialogComponent,
+    MoreInfoDialogComponent,
     SavedViewTabsComponent,
   ],
   templateUrl: './task-list-page.component.html',
@@ -142,12 +145,15 @@ export class TaskListPageComponent implements OnInit {
   protected readonly loading = signal(false);
   private readonly workflows = signal<OperationsWorkflow[]>([]);
   private readonly activityTypes = signal<LookupItem[]>([]);
+  /** The Step statuses the management application maintains, for the status filter. */
+  private readonly businessStatuses = signal<LookupItem[]>([]);
 
   // What the caption shows; a select's change (or Apply) copies it into `applied`.
   protected search = '';
   protected status: TaskStatusFilter = 'open';
   protected workflowId: string | null = null;
   protected activityTypeCode: string | null = null;
+  protected businessStatusCode: string | null = null;
   protected priority: InstancePriority | null = null;
   protected duePreset: RangePreset | null = null;
   protected dueFrom: Date | null = null;
@@ -171,6 +177,10 @@ export class TaskListPageComponent implements OnInit {
   /** Bumped on every reload, so an open field-activity popup refreshes with the grid. */
   protected readonly refreshKey = signal(0);
   protected readonly assignVisible = signal(false);
+  /** What the More Info dialog reads: the Task Type of the chosen task. */
+  protected readonly moreInfoSource = signal<MoreInfoSource | null>(null);
+  protected readonly moreInfoSubject = signal<string | null>(null);
+  protected readonly moreInfoVisible = signal(false);
   protected readonly target = signal<TaskGridRow | null>(null);
   /** The tasks the assign dialog works on when it was opened for the selection. */
   protected readonly bulkIds = signal<string[]>([]);
@@ -194,6 +204,8 @@ export class TaskListPageComponent implements OnInit {
   private readonly rowMenu = viewChild<Menu>('rowMenu');
 
   protected readonly canAssign = computed(() => mayDo(this.store, PERMISSIONS.assignTasks));
+  /** More Info is read with ViewInstances; claim-only accounts are not offered it. */
+  protected readonly canViewMoreInfo = computed(() => mayDo(this.store, PERMISSIONS.viewInstances));
   protected readonly orgBadge = computed(() => narrowestCode(this.orgFilter()));
 
   protected readonly statusOptions = computed(() => [
@@ -208,6 +220,13 @@ export class TaskListPageComponent implements OnInit {
 
   protected readonly priorityOptions = computed(() =>
     PRIORITIES.map((p) => ({ label: this.t(p.en, p.ar), value: p.value })),
+  );
+
+  protected readonly businessStatusOptions = computed(() =>
+    this.businessStatuses().map((s) => ({
+      label: this.locale.name(s.nameEn, s.nameAr),
+      value: s.code,
+    })),
   );
 
   protected readonly activityTypeOptions = computed(() =>
@@ -294,6 +313,10 @@ export class TaskListPageComponent implements OnInit {
       next: (items) => this.activityTypes.set(items),
       error: () => this.activityTypes.set([]),
     });
+    this.lookups.listAll('StepStatus', { isActive: true }).subscribe({
+      next: (items) => this.businessStatuses.set(items),
+      error: () => this.businessStatuses.set([]),
+    });
   }
 
   protected t(en: string, ar: string): string {
@@ -309,6 +332,7 @@ export class TaskListPageComponent implements OnInit {
       mine: this.mine,
       workflowId: this.workflowId,
       activityTypeCode: this.activityTypeCode,
+      businessStatusCode: this.businessStatusCode,
       priority: this.priority,
       clusterCode: org.clusterCode,
       cbuCode: org.cbuCode,
@@ -330,6 +354,7 @@ export class TaskListPageComponent implements OnInit {
     this.status = filter.status ?? 'open';
     this.workflowId = filter.workflowId ?? null;
     this.activityTypeCode = filter.activityTypeCode ?? null;
+    this.businessStatusCode = filter.businessStatusCode ?? null;
     this.priority = filter.priority ?? null;
     this.mine = !!filter.mine;
     this.duePreset = filter.due?.preset ?? null;
@@ -351,6 +376,7 @@ export class TaskListPageComponent implements OnInit {
       this.mine ||
       !!this.workflowId ||
       !!this.activityTypeCode ||
+      !!this.businessStatusCode ||
       !!this.priority ||
       !!this.duePreset ||
       !!this.orgBadge()
@@ -408,6 +434,12 @@ export class TaskListPageComponent implements OnInit {
         icon: 'pi pi-external-link',
         command: () => this.router.navigate(['/instances', task.rootInstanceId]),
       },
+      {
+        label: this.t('More Info', 'معلومات إضافية'),
+        icon: 'pi pi-info-circle',
+        visible: this.canViewMoreInfo() && hasTaskTypeMoreInfo(task),
+        command: () => this.openMoreInfo(task),
+      },
       { separator: true, visible: task.hasForm },
       {
         label: this.t('Fill form', 'تعبئة النموذج'),
@@ -449,6 +481,13 @@ export class TaskListPageComponent implements OnInit {
     this.detailReference.set(task.reference);
     this.detailOpenForm.set(openForm ?? (canFillTask(task) ? 'fill' : null));
     this.detailVisible.set(true);
+  }
+
+  /** Opens the More Info of the Task Type the task's step runs in. */
+  protected openMoreInfo(task: OperationsTaskRow): void {
+    this.moreInfoSource.set({ kind: 'task', workItemId: task.workItemId });
+    this.moreInfoSubject.set(task.stepName);
+    this.moreInfoVisible.set(true);
   }
 
   protected openFieldActivity(task: OperationsTaskRow): void {

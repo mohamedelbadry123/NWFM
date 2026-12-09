@@ -112,6 +112,8 @@ export interface InstanceFilter {
   priority?: InstancePriority | null;
   workflowId?: string | null;
   activityTypeCode?: string | null;
+  /** An Activity status code: requests whose status the workflow last set to it. */
+  businessStatusCode?: string | null;
   clusterCode?: string | null;
   cbuCode?: string | null;
   branchCode?: string | null;
@@ -170,6 +172,8 @@ export interface TaskFilter {
   mine?: boolean;
   workflowId?: string | null;
   activityTypeCode?: string | null;
+  /** A Step status code: tasks whose step the workflow last set to it. */
+  businessStatusCode?: string | null;
   priority?: InstancePriority | null;
   clusterCode?: string | null;
   cbuCode?: string | null;
@@ -196,6 +200,8 @@ interface ViewFilterBase {
   priority?: InstancePriority | null;
   workflowId?: string | null;
   activityTypeCode?: string | null;
+  /** A business status code from the managed catalog: Activity statuses or Step statuses, by grid. */
+  businessStatusCode?: string | null;
   clusterCode?: string | null;
   cbuCode?: string | null;
   branchCode?: string | null;

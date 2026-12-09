@@ -1,0 +1,15 @@
+new WFM
+
+Where	User	Password
+Tenant app, http://localhost:4200	administrator@localhost	Administrator1!
+Staff console, http://localhost:4300/console	platform@localhost	PlatformAdmin1!
+
+NWC
+Address: http://nwc.localhost:4200/
+User name: khalifa@gmail.com
+Temporary password: kE!P7AWaC*2LJ5
+
+Data Source=tcp:host.docker.internal,1433;User ID=mk;Password=123456;TrustServerCertificate=True;MultipleActiveResultSets=True
+
+
+

@@ -1,11 +1,23 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ButtonModule } from 'primeng/button';
 import { Tag } from 'primeng/tag';
-import type { BusinessStatus, MoreInfoField } from '@ops/core/api/operations.models';
+import { OperationsApiService } from '@ops/core/api/operations-api.service';
+import type { BusinessStatus, TaskTypeMoreInfo } from '@ops/core/api/operations.models';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 import { businessStatusName, statusSeverity, statusView, TagSeverity } from './task-display';
-import { TaskTypeVisit, moreInfoPlaced, moreInfoText, orderedMoreInfoFields } from './task-types';
+import { MoreInfoPanelComponent } from './more-info-panel.component';
+import { moreInfoLoadFailure, type TaskTypeVisit } from './task-types';
 
 /**
  * The request's Task Types (main activities): each one's progress, business status, the steps
@@ -15,7 +27,7 @@ import { TaskTypeVisit, moreInfoPlaced, moreInfoText, orderedMoreInfoFields } fr
 @Component({
   selector: 'ops-task-types',
   standalone: true,
-  imports: [DatePipe, ButtonModule, Tag],
+  imports: [DatePipe, ButtonModule, Tag, MoreInfoPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (visits().length) {
@@ -88,49 +100,35 @@ import { TaskTypeVisit, moreInfoPlaced, moreInfoText, orderedMoreInfoFields } fr
                   class="mt-1 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-alt)] p-3"
                   data-testid="more-info"
                 >
-                  @let info = activity.moreInfo;
-                  @if (!info || info.state === 'Unavailable') {
-                    <p class="text-sm text-[var(--p-text-muted-color)]">
-                      {{
-                        t(
-                          'More Info is unavailable for this task type or your access level.',
-                          'المعلومات الإضافية غير متاحة لنوع المهمة هذا أو لصلاحياتك.'
-                        )
-                      }}
-                    </p>
-                  } @else {
-                    @for (section of info.sections; track section.id) {
-                      <section class="mb-3 last:mb-0">
-                        <h4 class="mb-1.5 text-sm font-semibold" dir="auto">
-                          {{ locale.name(section.titleEn, section.titleAr) }}
-                        </h4>
-                        <dl class="ops-more-info" [class.ops-placed]="placed(section.fields)">
-                          @for (field of ordered(section.fields); track field.id) {
-                            <div
-                              [style.--row]="field.placement?.row"
-                              [style.--column]="field.placement?.column"
-                              [style.--span]="field.placement?.span"
-                              [attr.data-field]="field.id"
-                            >
-                              <dt>{{ locale.name(field.labelEn, field.labelAr) }}</dt>
-                              <dd dir="auto" [class.ops-muted]="field.state !== 'Available'">
-                                {{ text(field) }}
-                              </dd>
-                            </div>
-                          }
-                        </dl>
-                      </section>
-                    } @empty {
-                      <p class="text-sm text-[var(--p-text-muted-color)]">
-                        {{
-                          t(
-                            'No More Info fields are configured for this task type.',
-                            'لم يتم إعداد حقول للمعلومات الإضافية لنوع المهمة هذا.'
-                          )
-                        }}
-                      </p>
-                    }
+                  @if (canRefresh(visit)) {
+                    <div class="mb-2 flex items-center justify-end gap-2">
+                      @if (refreshFailed().get(activity.id); as failure) {
+                        <span class="text-xs text-[var(--p-text-muted-color)]" role="status">{{
+                          failure === 'hidden'
+                            ? t(
+                                'More Info is no longer available to you.',
+                                'المعلومات الإضافية لم تعد متاحة لك.'
+                              )
+                            : t(
+                                'More Info could not be refreshed.',
+                                'تعذر تحديث المعلومات الإضافية.'
+                              )
+                        }}</span>
+                      }
+                      <p-button
+                        icon="pi pi-refresh"
+                        [rounded]="true"
+                        [text]="true"
+                        severity="secondary"
+                        size="small"
+                        [loading]="refreshing().has(activity.id)"
+                        [ariaLabel]="t('Refresh More Info', 'تحديث المعلومات الإضافية')"
+                        [attr.title]="t('Refresh More Info', 'تحديث المعلومات الإضافية')"
+                        (onClick)="refresh(visit)"
+                      />
+                    </div>
                   }
+                  <ops-more-info-panel [info]="moreInfo(visit)" />
                 </div>
               }
             }
@@ -147,47 +145,22 @@ import { TaskTypeVisit, moreInfoPlaced, moreInfoText, orderedMoreInfoFields } fr
     .ops-current {
       border-inline-start: 3px solid var(--p-primary-color);
     }
-    .ops-more-info {
-      display: grid;
-      gap: 0.5rem 1.5rem;
-      font-size: 0.875rem;
-    }
-    .ops-more-info > div {
-      min-width: 0;
-    }
-    .ops-more-info dt {
-      color: var(--p-text-muted-color);
-    }
-    .ops-more-info dd {
-      font-weight: 500;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-    .ops-more-info dd.ops-muted {
-      font-weight: 400;
-      font-style: italic;
-      color: var(--p-text-muted-color);
-    }
-    @container (min-width: 32rem) {
-      .ops-more-info:not(.ops-placed) {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-    @container (min-width: 36rem) {
-      .ops-more-info.ops-placed {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-      }
-      .ops-more-info.ops-placed > div {
-        grid-row: var(--row);
-        grid-column: var(--column) / span var(--span);
-      }
-    }
   `,
 })
 export class TaskTypesComponent {
   protected readonly locale = inject(LocaleService);
 
+  private readonly api = inject(OperationsApiService);
+  private readonly destroyRef = inject(DestroyRef);
+
   readonly visits = input.required<TaskTypeVisit[]>();
+  /** The field activity (root request); without it the panels show only what the instance response sent. */
+  readonly rootInstanceId = input<string | null>(null);
+
+  /** More Info re-read live per Task Type visit; a newer instance response replaces it. */
+  private readonly live = signal<ReadonlyMap<string, TaskTypeMoreInfo>>(new Map());
+  protected readonly refreshing = signal<ReadonlySet<string>>(new Set());
+  protected readonly refreshFailed = signal<ReadonlyMap<string, 'hidden' | 'error'>>(new Map());
 
   /** Task Types whose More Info the reader opened or closed; current ones start open. */
   private readonly toggled = signal<ReadonlySet<string>>(new Set());
@@ -199,6 +172,64 @@ export class TaskTypesComponent {
           .map((v) => v.activity.id),
       ),
   );
+
+  constructor() {
+    effect(() => {
+      this.visits();
+      this.live.set(new Map());
+      this.refreshFailed.set(new Map());
+    });
+  }
+
+  /**
+   * The visit's More Info: the live re-read when there is one, else what the instance response sent.
+   * Once a re-read is refused, the older values are no longer shown.
+   */
+  protected moreInfo(visit: TaskTypeVisit): TaskTypeMoreInfo | null | undefined {
+    if (this.refreshFailed().get(visit.activity.id) === 'hidden') return null;
+    return this.live().get(visit.activity.id) ?? visit.activity.moreInfo;
+  }
+
+  /** Only the root request's own Task Types are read through the field activity. */
+  protected canRefresh(visit: TaskTypeVisit): boolean {
+    return (
+      !!this.rootInstanceId() &&
+      !visit.execution.parentInstanceId &&
+      visit.activity.status !== 'Pending'
+    );
+  }
+
+  /** Re-reads one Task Type's More Info live: `GET instances/{root}/task-types/{execution}/more-info`. */
+  protected refresh(visit: TaskTypeVisit): void {
+    const root = this.rootInstanceId();
+    const id = visit.activity.id;
+    if (!root || this.refreshing().has(id)) return;
+    this.refreshing.update((set) => new Set(set).add(id));
+    const done = () =>
+      this.refreshing.update((set) => {
+        const next = new Set(set);
+        next.delete(id);
+        return next;
+      });
+    this.api
+      .taskTypeMoreInfo(root, id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (info) => {
+          done();
+          this.live.update((map) => new Map(map).set(id, info));
+          this.refreshFailed.update((map) => {
+            const next = new Map(map);
+            next.delete(id);
+            return next;
+          });
+        },
+        error: (e: unknown) => {
+          done();
+          this.refreshFailed.update((map) => new Map(map).set(id, moreInfoLoadFailure(e)));
+        },
+      });
+  }
 
   protected t(en: string, ar: string): string {
     return this.locale.t(en, ar);
@@ -228,17 +259,5 @@ export class TaskTypesComponent {
       if (!next.delete(activityId)) next.add(activityId);
       return next;
     });
-  }
-
-  protected placed(fields: MoreInfoField[]): boolean {
-    return moreInfoPlaced(fields);
-  }
-
-  protected ordered(fields: MoreInfoField[]): MoreInfoField[] {
-    return orderedMoreInfoFields(fields);
-  }
-
-  protected text(field: MoreInfoField): string {
-    return moreInfoText(field, this.locale.locale());
   }
 }

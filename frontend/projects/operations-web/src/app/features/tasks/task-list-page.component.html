@@ -187,6 +187,23 @@
           />
 
           <p-select
+            [options]="businessStatusOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="businessStatusCode"
+            [showClear]="true"
+            [filter]="businessStatusOptions().length > 8"
+            filterBy="label"
+            [placeholder]="t('Step status', 'حالة الخطوة')"
+            [ariaLabel]="t('Step status', 'حالة الخطوة')"
+            [emptyMessage]="t('No statuses are configured.', 'لم يتم إعداد حالات.')"
+            (onChange)="applyFilters()"
+            appendTo="body"
+            class="w-full shrink-0 sm:w-44"
+            styleClass="w-full"
+          />
+
+          <p-select
             [options]="activityTypeOptions()"
             optionLabel="label"
             optionValue="value"
@@ -480,6 +497,11 @@
   [reference]="detailReference()"
   [openForm]="detailOpenForm()"
   (changed)="reload()"
+/>
+<ops-more-info-dialog
+  [(visible)]="moreInfoVisible"
+  [source]="moreInfoSource()"
+  [subject]="moreInfoSubject()"
 />
 <ops-assign-team-dialog
   [(visible)]="assignVisible"

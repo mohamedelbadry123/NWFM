@@ -47,6 +47,8 @@ import { CancelInstanceDialogComponent } from './cancel-instance-dialog.componen
 import { EditInstanceDialogComponent } from './edit-instance-dialog.component';
 import { FieldActivityDialogComponent } from './field-activity-dialog.component';
 import { InstanceDetailDialogComponent } from './instance-detail-dialog.component';
+import { MoreInfoDialogComponent } from './more-info-dialog.component';
+import type { MoreInfoSource } from './task-types';
 import { EMPTY_LOCATION, PRIORITIES } from './instance-fields.component';
 import { SavedViewTabsComponent } from './saved-view-tabs.component';
 import { StartInstanceDialogComponent } from './start-instance-dialog.component';
@@ -74,6 +76,8 @@ interface GridRow {
   severity: TagSeverity;
   /** The field activity's business status, as the workflow runtime last set it; empty when none. */
   businessStatus: string;
+  /** The current step's Step status, as the workflow last set it; empty when none. */
+  stepStatus: string;
   priority: InstancePriority;
   priorityLabel: string;
   prioritySeverity: TagSeverity;
@@ -127,6 +131,7 @@ const DEFAULT_FILTER: FieldActivityViewFilter = { status: 'active' };
     StartInstanceDialogComponent,
     InstanceDetailDialogComponent,
     FieldActivityDialogComponent,
+    MoreInfoDialogComponent,
     EditInstanceDialogComponent,
     CancelInstanceDialogComponent,
     SavedViewTabsComponent,
@@ -152,6 +157,8 @@ export class FieldActivitiesPageComponent implements OnInit {
   protected readonly loading = signal(false);
   protected readonly starting = signal(false);
   private readonly activityTypes = signal<LookupItem[]>([]);
+  /** The Activity statuses the management application maintains, for the status filter. */
+  private readonly businessStatuses = signal<LookupItem[]>([]);
 
   // What the caption shows; Apply (or a select's change) copies it into `applied`.
   protected search = '';
@@ -159,6 +166,7 @@ export class FieldActivitiesPageComponent implements OnInit {
   protected priority: InstancePriority | null = null;
   protected workflowFilter: string | null = null;
   protected activityTypeCode: string | null = null;
+  protected businessStatusCode: string | null = null;
   protected startedPreset: RangePreset | null = null;
   protected startedFrom: Date | null = null;
   protected startedTo: Date | null = null;
@@ -187,6 +195,12 @@ export class FieldActivitiesPageComponent implements OnInit {
   private readonly rowMenu = viewChild<Menu>('rowMenu');
 
   protected readonly canManage = computed(() => mayDo(this.store, PERMISSIONS.manageInstances));
+  /** More Info is read with ViewInstances; claim-only accounts are not offered it. */
+  protected readonly canViewMoreInfo = computed(() => mayDo(this.store, PERMISSIONS.viewInstances));
+  /** The field activity whose Task Types' More Info the dialog shows. */
+  protected readonly moreInfoSource = signal<MoreInfoSource | null>(null);
+  protected readonly moreInfoSubject = signal<string | null>(null);
+  protected readonly moreInfoVisible = signal(false);
 
   /** The workflows a field activity can be created from: the account may start them. */
   protected readonly startable = computed(() => (this.workflows() ?? []).filter((w) => w.canStart));
@@ -212,6 +226,13 @@ export class FieldActivitiesPageComponent implements OnInit {
     (this.workflows() ?? []).map((w) => ({
       label: this.locale.name(w.name, w.nameAr),
       value: w.id,
+    })),
+  );
+
+  protected readonly businessStatusOptions = computed(() =>
+    this.businessStatuses().map((s) => ({
+      label: this.locale.name(s.nameEn, s.nameAr),
+      value: s.code,
     })),
   );
 
@@ -257,6 +278,7 @@ export class FieldActivitiesPageComponent implements OnInit {
           ? (types.get(row.activityTypeCode) ?? row.activityTypeCode)
           : '',
         step: currentStepName(row) ?? '',
+        stepStatus: businessStatusName(first?.businessStatus, lang) ?? '',
         extraSteps: Math.max(0, row.currentSteps.length - 1),
         assignment,
         holder: assignment ? assignment.name || assignment.label : '',
@@ -299,6 +321,10 @@ export class FieldActivitiesPageComponent implements OnInit {
       next: (items) => this.activityTypes.set(items),
       error: () => this.activityTypes.set([]),
     });
+    this.lookups.listAll('ActivityStatus', { isActive: true }).subscribe({
+      next: (items) => this.businessStatuses.set(items),
+      error: () => this.businessStatuses.set([]),
+    });
   }
 
   protected t(en: string, ar: string): string {
@@ -315,6 +341,7 @@ export class FieldActivitiesPageComponent implements OnInit {
       priority: this.priority,
       workflowId: this.workflowFilter,
       activityTypeCode: this.activityTypeCode,
+      businessStatusCode: this.businessStatusCode,
       clusterCode: org.clusterCode,
       cbuCode: org.cbuCode,
       branchCode: org.branchCode,
@@ -336,6 +363,7 @@ export class FieldActivitiesPageComponent implements OnInit {
     this.priority = filter.priority ?? null;
     this.workflowFilter = filter.workflowId ?? null;
     this.activityTypeCode = filter.activityTypeCode ?? null;
+    this.businessStatusCode = filter.businessStatusCode ?? null;
     this.mine = !!filter.mine;
     this.startedPreset = filter.started?.preset ?? null;
     this.startedFrom = parseDay(filter.started?.from);
@@ -357,6 +385,7 @@ export class FieldActivitiesPageComponent implements OnInit {
       !!this.priority ||
       !!this.workflowFilter ||
       !!this.activityTypeCode ||
+      !!this.businessStatusCode ||
       !!this.startedPreset ||
       !!this.orgBadge()
     );
@@ -397,6 +426,13 @@ export class FieldActivitiesPageComponent implements OnInit {
   }
 
   /** The row's actions, shown when they apply and the account may take them. */
+  /** Opens the More Info of every Task Type the field activity has started. */
+  protected openMoreInfo(item: GridRow): void {
+    this.moreInfoSource.set({ kind: 'instance', instanceId: item.row.id });
+    this.moreInfoSubject.set(item.reference);
+    this.moreInfoVisible.set(true);
+  }
+
   protected buildMenu(item: GridRow): MenuItem[] {
     const editable = this.canManage() && item.active;
     return [
@@ -409,6 +445,12 @@ export class FieldActivitiesPageComponent implements OnInit {
         label: this.t('Track tasks', 'متابعة المهام'),
         icon: 'pi pi-list-check',
         command: () => this.track(item),
+      },
+      {
+        label: this.t('More Info', 'معلومات إضافية'),
+        icon: 'pi pi-info-circle',
+        visible: this.canViewMoreInfo(),
+        command: () => this.openMoreInfo(item),
       },
       {
         label: this.t('Open full page', 'فتح في صفحة كاملة'),

@@ -53,6 +53,31 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
         return Ok(detail.WithTaskTypeDetails(panels));
     }
 
+    /// <summary>
+    /// The More Info of every Task Type the field activity has started, oldest first, read live for the caller.
+    /// The workflow reader checks ViewInstances and coverage; an unknown, out-of-coverage or sub-workflow
+    /// instance reads as not found.
+    /// </summary>
+    [HttpGet("{instanceId:guid}/more-info")]
+    [ProducesResponseType(typeof(IReadOnlyList<TaskTypeMoreInfoDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> MoreInfo(Guid instanceId, [FromServices] IWorkItemMoreInfo moreInfo, CancellationToken ct)
+    {
+        var result = await moreInfo.ReadInstanceTaskTypesAsync(tenant.OrganizationId, instanceId, ActorId, ct);
+        return result.IsSuccess ? Ok(result.Value) : MoreInfoFailure(result.Error);
+    }
+
+    /// <summary>The More Info of one Task Type visit (a main activity execution) of the field activity, read live.</summary>
+    [HttpGet("{instanceId:guid}/task-types/{executionId:guid}/more-info")]
+    [ProducesResponseType(typeof(TaskTypeMoreInfoDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> TaskTypeMoreInfo(Guid instanceId, Guid executionId, [FromServices] IWorkItemMoreInfo moreInfo,
+        CancellationToken ct)
+    {
+        var result = await moreInfo.ReadTaskTypeAsync(tenant.OrganizationId, instanceId, executionId, ActorId, ct);
+        return result.IsSuccess ? Ok(result.Value) : MoreInfoFailure(result.Error);
+    }
+
     /// <summary>The request's main data: reference, location, department, priority, due date, notes and map point.</summary>
     [HttpGet("{instanceId:guid}/main-data")]
     [ProducesResponseType(typeof(OperationsMainData), StatusCodes.Status200OK)]
@@ -95,7 +120,7 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<OperationsInstanceRow>), StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] OperationsInstanceFilter filter, CancellationToken ct = default) =>
-        Ok(await board.InstancesAsync(filter.WorkflowId, filter.ToQuery(), ActorId, ct));
+        Ok(await OperationsStatusFilter.InstancesAsync(board, filter.WorkflowId, filter, ActorId, ct));
 
     /// <summary>How many requests each filter matches (a saved tab's badge), capped at the grid's row limit.</summary>
     [HttpPost("counts")]
@@ -103,7 +128,7 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
     public async Task<IActionResult> Counts([FromBody] IReadOnlyList<OperationsInstanceFilter> filters, CancellationToken ct = default) =>
         filters.Count > OperationsCounts.MaxFilters
             ? BadRequest(OperationsCounts.TooMany)
-            : Ok(await board.InstanceCountsAsync(filters.Select(f => (f.WorkflowId, f.ToQuery())).ToList(), ActorId, ct));
+            : Ok(await OperationsStatusFilter.InstanceCountsAsync(board, filters, ActorId, ct));
 
     /// <summary>
     /// Every task of the field activity this instance belongs to — its request tree, sub-workflows included — in

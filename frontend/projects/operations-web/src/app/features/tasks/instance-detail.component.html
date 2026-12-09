@@ -229,7 +229,7 @@
     </div>
 
     <!-- Task Types: statuses, current steps and More Info, all as the published workflow sends them. -->
-    <ops-task-types [visits]="taskTypes()" />
+    <ops-task-types [visits]="taskTypes()" [rootInstanceId]="rootInstanceId()" />
 
     <!-- The work waiting on a person. -->
     <section class="flex flex-col gap-2">

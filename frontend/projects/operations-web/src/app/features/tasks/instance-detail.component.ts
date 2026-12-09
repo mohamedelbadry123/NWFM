@@ -210,6 +210,11 @@ export class InstanceDetailComponent {
 
   /** The Task Types of the request, as the instance response describes them. */
   protected readonly taskTypes = computed(() => taskTypeVisits(this.executions()));
+  /** The field activity (root request) the Task Types belong to; their live More Info is read through it. */
+  protected readonly rootInstanceId = computed(() => {
+    const root = this.detail()?.tree?.[0];
+    return root && !root.parentInstanceId ? root.id : null;
+  });
 
   private readonly allTasks = computed<StepTask[]>(() =>
     this.executions().flatMap(({ execution }) =>

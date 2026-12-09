@@ -1,4 +1,5 @@
 using Auth.Application.Lookups.Queries;
+using Auth.Domain.Entities.Lookups;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ public sealed record OperationsLookupQuery(int PageNumber = 1, int PageSize = 50
 
 /// <summary>
 /// Read-only org units for the start, edit and filter pickers: clusters, CBUs, branches, operation areas
-/// and departments. Only active units are listed, in the management API's envelope so the shared
+/// and departments; and the workflow status catalogs (Activity, Task Type and Step statuses) for the status filters. Only active units are listed, in the management API's envelope so the shared
 /// picker reads them unchanged. Lookup administration stays in the management application, and every
 /// write still re-checks the caller's coverage, so listing a unit grants nothing.
 /// </summary>
@@ -39,6 +40,21 @@ public sealed class OperationsLookupsController(ISender sender) : OperationsCont
 
     [HttpGet("field-activity-types")]
     public Task<IActionResult> FieldActivityTypes([FromQuery] OperationsLookupQuery query, CancellationToken ct) => List("FieldActivityType", query, ct);
+
+    /// <summary>The Activity statuses the management application maintains: what a field activity's status can be.</summary>
+    [HttpGet("activity-statuses")]
+    public Task<IActionResult> ActivityStatuses([FromQuery] OperationsLookupQuery query, CancellationToken ct) =>
+        List(WorkflowStatusLookup.Activity, query, ct);
+
+    /// <summary>The Task Type statuses the management application maintains.</summary>
+    [HttpGet("task-type-statuses")]
+    public Task<IActionResult> TaskTypeStatuses([FromQuery] OperationsLookupQuery query, CancellationToken ct) =>
+        List(WorkflowStatusLookup.TaskType, query, ct);
+
+    /// <summary>The Step statuses the management application maintains: what a task's step status can be.</summary>
+    [HttpGet("step-statuses")]
+    public Task<IActionResult> StepStatuses([FromQuery] OperationsLookupQuery query, CancellationToken ct) =>
+        List(WorkflowStatusLookup.Step, query, ct);
 
     private async Task<IActionResult> List(string type, OperationsLookupQuery query, CancellationToken ct) =>
         Ok(await sender.Send(new GetLookupsQuery

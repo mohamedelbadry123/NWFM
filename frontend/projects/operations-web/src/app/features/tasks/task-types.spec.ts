@@ -12,7 +12,15 @@ import {
   statusEventLabel,
   timelineEntries,
 } from './task-display';
-import { moreInfoText, orderedMoreInfoFields, taskTypeVisits } from './task-types';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  hasTaskTypeMoreInfo,
+  moreInfoLoadFailure,
+  moreInfoText,
+  orderedMoreInfoFields,
+  taskTypeStateView,
+  taskTypeVisits,
+} from './task-types';
 
 const OPEN: BusinessStatus = { code: 'OPEN', nameEn: 'Open', nameAr: 'مفتوح' };
 const SURVEY: BusinessStatus = { code: 'SURVEY', nameEn: 'Under survey', nameAr: 'قيد المسح' };
@@ -189,5 +197,30 @@ describe('More Info', () => {
       field({ id: 'y', placement: { row: 1, column: 1, span: 1 } }),
     ];
     expect(orderedMoreInfoFields(loose).map((f) => f.id)).toEqual(['z', 'y']);
+  });
+});
+
+describe('task More Info', () => {
+  it('offers More Info only for steps inside a Task Type sub-workflow', () => {
+    expect(hasTaskTypeMoreInfo({ instanceId: 'child', rootInstanceId: 'root' })).toBe(true);
+    expect(hasTaskTypeMoreInfo({ instanceId: 'root', rootInstanceId: 'root' })).toBe(false);
+  });
+
+  it('reads a refused or unknown task as unavailable, and anything else as a retryable error', () => {
+    expect(moreInfoLoadFailure(new HttpErrorResponse({ status: 404 }))).toBe('hidden');
+    expect(moreInfoLoadFailure(new HttpErrorResponse({ status: 403 }))).toBe('hidden');
+    expect(moreInfoLoadFailure(new HttpErrorResponse({ status: 500 }))).toBe('error');
+    expect(moreInfoLoadFailure(new HttpErrorResponse({ status: 0 }))).toBe('error');
+    expect(moreInfoLoadFailure(new Error('boom'))).toBe('error');
+  });
+
+  it('labels each Task Type state the response reports, in the reader language', () => {
+    expect(taskTypeStateView('Active', 'en')).toEqual({ label: 'Current', severity: 'info' });
+    expect(taskTypeStateView('Historical', 'en').label).toBe('Finished');
+    expect(taskTypeStateView('Unconfigured', 'en')).toEqual({
+      label: 'Not configured',
+      severity: 'warn',
+    });
+    expect(taskTypeStateView('Unavailable', 'ar').label).toBe('غير متوفر');
   });
 });

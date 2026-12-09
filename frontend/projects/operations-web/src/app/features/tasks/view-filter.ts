@@ -103,6 +103,7 @@ export function toInstanceFilter(
     priority: view.priority,
     workflowId: view.workflowId,
     activityTypeCode: view.activityTypeCode,
+    businessStatusCode: view.businessStatusCode,
     clusterCode: view.clusterCode,
     cbuCode: view.cbuCode,
     branchCode: view.branchCode,
@@ -121,6 +122,7 @@ export function toTaskFilter(view: TaskViewFilter, today = new Date()): TaskFilt
     priority: view.priority,
     workflowId: view.workflowId,
     activityTypeCode: view.activityTypeCode,
+    businessStatusCode: view.businessStatusCode,
     clusterCode: view.clusterCode,
     cbuCode: view.cbuCode,
     branchCode: view.branchCode,
@@ -164,6 +166,20 @@ export function compactFilter<F extends object>(filter: F): F {
   return Object.fromEntries(entries) as F;
 }
 
+/**
+ * Filters a saved tab does not keep. The workflow service stores only the filter keys it knows, and the business
+ * status filter is not one of them, so it narrows the grid while chosen but is left out of a tab.
+ */
+export const UNSAVED_FILTER_KEYS: readonly string[] = ['businessStatusCode'];
+
+/** The filter as a saved tab stores it: compacted, without the keys a tab does not keep. */
+export function storedFilter<F extends object>(filter: F): F {
+  const stored = compactFilter(filter) as Record<string, unknown>;
+  for (const key of UNSAVED_FILTER_KEYS) delete stored[key];
+  return stored as F;
+}
+
+/** Whether two filters are the same tab: only what a tab keeps is compared. */
 export function sameFilter(a: object | null | undefined, b: object | null | undefined): boolean {
-  return JSON.stringify(compactFilter(a ?? {})) === JSON.stringify(compactFilter(b ?? {}));
+  return JSON.stringify(storedFilter(a ?? {})) === JSON.stringify(storedFilter(b ?? {}));
 }

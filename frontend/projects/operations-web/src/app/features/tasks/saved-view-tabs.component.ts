@@ -23,7 +23,7 @@ import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-
 import { SavedView, SavedViewPage } from '@ops/core/api/operations.models';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 import { ToastService } from '@ops/core/notifications/toast.service';
-import { compactFilter, sameFilter } from './view-filter';
+import { sameFilter, storedFilter } from './view-filter';
 
 /** Tabs saved per account and grid, as the server allows. */
 export const MAX_SAVED_VIEWS = 20;
@@ -413,7 +413,7 @@ export class SavedViewTabsComponent<F extends object> {
       });
       return;
     }
-    this.api.createView<F>(this.page(), nameEn, nameAr, compactFilter(this.current())).subscribe({
+    this.api.createView<F>(this.page(), nameEn, nameAr, storedFilter(this.current())).subscribe({
       next: (view) => {
         this.views.update((list) => [...list, view]);
         this.activeId.set(view.id);
@@ -426,7 +426,7 @@ export class SavedViewTabsComponent<F extends object> {
   protected updateActive(): void {
     const active = this.active();
     if (!active || this.busy()) return;
-    const filter = compactFilter(this.current());
+    const filter = storedFilter(this.current());
     this.busy.set(true);
     this.api.updateViewFilter(active.id, filter).subscribe({
       next: () => {

@@ -20,6 +20,7 @@ import {
   SavedView,
   SavedViewPage,
   TaskFilter,
+  TaskTypeMoreInfo,
 } from './operations.models';
 
 @Injectable({ providedIn: 'root' })
@@ -188,6 +189,26 @@ export class OperationsApiService {
     return this.http.get<InstanceDetail>(`${this.base}/instances/${id}`);
   }
 
+  /**
+   * The More Info of the Task Type the task belongs to, read live for the caller. Answers 404 for a
+   * task outside a Task Type, out of coverage, or for an account without ViewInstances.
+   */
+  taskMoreInfo(workItemId: string): Observable<TaskTypeMoreInfo> {
+    return this.http.get<TaskTypeMoreInfo>(`${this.base}/tasks/${workItemId}/more-info`);
+  }
+
+  /** The More Info of every Task Type the field activity (root request) has started, oldest first. */
+  instanceMoreInfo(instanceId: string): Observable<TaskTypeMoreInfo[]> {
+    return this.http.get<TaskTypeMoreInfo[]>(`${this.base}/instances/${instanceId}/more-info`);
+  }
+
+  /** The More Info of one Task Type visit (its main activity execution id) of the field activity. */
+  taskTypeMoreInfo(instanceId: string, executionId: string): Observable<TaskTypeMoreInfo> {
+    return this.http.get<TaskTypeMoreInfo>(
+      `${this.base}/instances/${instanceId}/task-types/${executionId}/more-info`,
+    );
+  }
+
   assignees(id: string): Observable<OperationsTaskAudience[]> {
     return this.http.get<OperationsTaskAudience[]>(`${this.base}/instances/${id}/assignees`);
   }
@@ -240,6 +261,7 @@ export function instanceParams(filter: InstanceFilter): HttpParams {
   set('priority', filter.priority);
   set('workflowId', filter.workflowId);
   set('activityTypeCode', filter.activityTypeCode);
+  set('businessStatusCode', filter.businessStatusCode);
   set('clusterCode', filter.clusterCode);
   set('cbuCode', filter.cbuCode);
   set('branchCode', filter.branchCode);
@@ -260,6 +282,7 @@ export function taskParams(filter: TaskFilter): HttpParams {
   if (filter.mine) params = params.set('mine', 'true');
   set('workflowId', filter.workflowId);
   set('activityTypeCode', filter.activityTypeCode);
+  set('businessStatusCode', filter.businessStatusCode);
   set('priority', filter.priority);
   set('clusterCode', filter.clusterCode);
   set('cbuCode', filter.cbuCode);
