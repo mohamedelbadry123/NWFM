@@ -18,4 +18,13 @@ internal sealed class WorkflowTaskTypeCatalog(TasksDbContext db) : IWorkflowTask
             .SingleOrDefaultAsync(t => t.Id == id && t.IsActive, ct);
         return type?.FormIds ?? [];
     }
+
+    public async Task<IReadOnlyList<WorkflowTaskTypeInfo>> DescribeAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0) return [];
+        var wanted = ids.Distinct().ToList();
+        return await db.TaskTypes.AsNoTracking().Where(t => wanted.Contains(t.Id))
+            .Select(t => new WorkflowTaskTypeInfo(t.Id, t.Code, t.NameEn, t.NameAr, t.DescriptionEn, t.DescriptionAr, t.IsActive))
+            .ToListAsync(ct);
+    }
 }

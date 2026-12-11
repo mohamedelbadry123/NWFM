@@ -72,6 +72,12 @@ public static class NwfmPolicies
     public const string TaskTypeReaders = AnyPrefix + ViewTasks + "," + ManageTaskTypes;
     public const string WorkflowLookupReaders = AnyPrefix + ViewWorkflows + "," + ManageDefinitions;
 
+    /// <summary>
+    /// Reading a field activity's overview and current Task Type: following instances, or working their tasks. Task
+    /// actions are still decided by <see cref="ClaimTasks"/>, and More Info by <see cref="ViewInstances"/>.
+    /// </summary>
+    public const string ActivityDetailReaders = AnyPrefix + ViewInstances + "," + ClaimTasks;
+
     /// <summary>Reading the SLA rule an activity resolves to: workflow designers see it, SLA managers change it.</summary>
     public const string SlaContextReaders = AnyPrefix + ManageDefinitions + "," + ManageSlaPolicies;
 

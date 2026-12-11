@@ -414,6 +414,8 @@
   [instanceId]="detailId()"
   [reference]="detailReference()"
   [openForm]="detailOpenForm()"
+  [workItemId]="detailWorkItemId()"
+  [taskTypeOfWorkItem]="!!detailWorkItemId()"
   (changed)="reload()"
 />
 <ops-edit-instance-dialog

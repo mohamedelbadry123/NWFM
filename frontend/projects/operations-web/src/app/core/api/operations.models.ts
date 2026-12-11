@@ -1,4 +1,7 @@
-/** Contracts of the operations host (`/api/operations/...`). Enums arrive as strings. */
+/**
+ * Contracts of the operations host: its own `/api/operations/...` routes and the workflow API's field activity reads
+ * (`/api/workflow/activities/...`) it serves in process. Enums arrive as strings.
+ */
 
 export interface OrgLocation {
   clusterCode: string | null;
@@ -360,11 +363,24 @@ export interface WorkItem {
   /** Multi-step forms: every submitted visit, with the schema it was filled against. */
   formHistory?: FormVisit[] | null;
   formSteps?: { id: string; formId: string; versionNo: number; name: string }[] | null;
+  /**
+   * Multi-step forms: every form step bound to the task's pinned node, as its blank version schema for a read-only
+   * preview (never answers, a draft or a submission). `schemaJson` is null when that version is unavailable.
+   */
+  formPreviews?: FormPreview[] | null;
   activeFormStepId?: string | null;
   mappingSnapshot?: StepMappingSnapshot | null;
 }
 
 /** One submitted visit of a step's form. */
+/** A form step's pinned version, for a read-only preview; null `schemaJson` means it is unavailable. */
+export interface FormPreview {
+  stepId: string;
+  formId: string;
+  versionNo: number;
+  schemaJson: string | null;
+}
+
 export interface FormVisit {
   visitId: string;
   stepId: string;
@@ -504,36 +520,174 @@ export interface WorkspaceLocationPart {
   nameAr: string | null;
 }
 
-export interface InstanceDetail {
+/**
+ * A field activity (root request) as both activity reads describe it: the whole activity and one Task Type visit
+ * (`GET /api/workflow/activities/{id}` and `.../current-task-type`).
+ */
+export interface ActivityHeader {
   id: string;
+  definitionId: string;
+  workflowName: string;
+  workflowNameAr: string | null;
+  status: string;
+  businessStatus?: BusinessStatus | null;
+  reference: string | null;
+  priority: InstancePriority;
+  departmentCode: string | null;
+  departmentNameEn: string | null;
+  departmentNameAr: string | null;
+  dueAt: string | null;
+  notes: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  address: string | null;
   location: WorkspaceLocationPart[];
-  tree: WorkspaceExecution[];
-  history: WorkspaceHistory[];
+  startedAt: string;
+  startedByName: string | null;
+  completedAt: string | null;
+  /** Active, and the caller may manage requests: edit and cancel are offered. */
+  editable: boolean;
 }
 
-export type LiveGraphRuntimeStatus = 'Completed' | 'Active' | 'Failed' | 'Pending';
+/** How many Task Types are in progress: the server never picks one of several. */
+export type ActivityCurrentState = 'None' | 'Single' | 'Multiple';
 
-export interface LiveGraphNode {
+/** One visit of a Task Type: identity and status only. `visit` counts visits of the same node (rework). */
+export interface ActivityTaskTypeVisit {
+  executionId: string;
+  taskTypeId: string | null;
+  nodeKey: string;
+  name: string;
+  visit: number;
+  status: string;
+  phase: string | null;
+  businessStatus?: BusinessStatus | null;
+  startedAt: string;
+  endedAt: string | null;
+  isCurrent: boolean;
+}
+
+/** A node's state from its own executions; `Stopped` is work a cancellation or failure interrupted. */
+export type ActivityMapState = 'Completed' | 'Active' | 'Failed' | 'Stopped' | 'Pending';
+
+export interface ActivityMapNode {
   nodeKey: string;
   activityType: string;
   name: string;
   x: number;
   y: number;
-  runtimeStatus: LiveGraphRuntimeStatus;
+  state: ActivityMapState;
+  /** Ahead of a current position: certainly (`Next`) or depending on a decision (`Possible`). */
+  future: 'Next' | 'Possible' | null;
 }
 
-export interface LiveGraphEdge {
+export interface ActivityMapEdge {
   fromNodeKey: string;
   toNodeKey: string;
   isDefault: boolean;
+  /** A decision picks this connection; the condition itself is not sent. */
+  conditional: boolean;
+  /** On a path ahead of a current position. */
+  future: boolean;
 }
 
-export interface LiveGraph {
-  currentNodeKey: string;
-  instanceStatus: string;
-  nodes: LiveGraphNode[];
-  edges: LiveGraphEdge[];
+/** The main workflow as designed, with every current position (parallel Task Types included). */
+export interface ActivityMap {
+  currentNodeKeys: string[];
+  nodes: ActivityMapNode[];
+  edges: ActivityMapEdge[];
 }
+
+/** A task of a step: its work item and form, whether the caller may act (and why not) and who holds it. */
+export interface ActivityStepTask {
+  task: WorkItem;
+  canAct: boolean;
+  disabledReason: string | null;
+  completionBlocked: boolean;
+  assignedTo: string | null;
+  assignedTeamId: string | null;
+  assignedTeamName: string | null;
+  claimedByName: string | null;
+  completedByName: string | null;
+}
+
+/**
+ * A step execution; `nested` marks a step of a sub-workflow called inside its owner. Call steps (`CallActivity`) are
+ * listed too, with no tasks: `parentStepExecutionId` names the call step that started a step's run (null when the
+ * Task Type or the request did) and `depth` counts those calls.
+ */
+export interface ActivityStep {
+  stepExecutionId: string;
+  instanceId: string;
+  executionName: string;
+  nested: boolean;
+  nodeKey: string;
+  name: string;
+  type: string;
+  status: string;
+  phase: string | null;
+  businessStatus?: BusinessStatus | null;
+  startedAt: string;
+  completedAt: string | null;
+  dueAt: string | null;
+  tasks: ActivityStepTask[];
+  parentStepExecutionId?: string | null;
+  depth?: number;
+}
+
+/** A Task Type's general information, from the Task Type catalog. */
+export interface ActivityTaskTypeInfo {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  descriptionEn: string | null;
+  descriptionAr: string | null;
+  isActive: boolean;
+}
+
+/**
+ * One Task Type visit in full: identity and status, its Task Type, More Info, and the steps this visit owns (never
+ * another visit's) with their tasks and forms. The activity read and the selected visit read share this shape.
+ */
+export interface ActivityTaskTypeDetail {
+  visit: ActivityTaskTypeVisit;
+  /** Null when the visit's node names no Task Type. */
+  taskType: ActivityTaskTypeInfo | null;
+  dueAt: string | null;
+  moreInfo: TaskTypeMoreInfo | null;
+  steps: ActivityStep[];
+}
+
+/** `GET /api/workflow/activities/{id}`: every visit in full, the request's own steps and the map. */
+export interface ActivityDetails {
+  activity: ActivityHeader;
+  currentState: ActivityCurrentState;
+  /** Every visit in start order: completed, repeated and parallel ones included. */
+  taskTypes: ActivityTaskTypeDetail[];
+  /** Every step the request itself owns, not only open ones. */
+  activitySteps: ActivityStep[];
+  map: ActivityMap;
+}
+
+/**
+ * `GET /api/workflow/activities/{id}/current-task-type?visitId=…` (or `?workItemId=…`): one visit on its own, with
+ * the header, the map and the visits current now (identity only). Selector reads only: without a selector the server
+ * keeps its earlier body (`activity`, `currentState`, `currentTaskType`, `activitySteps`), which this app does not use.
+ */
+export interface ActivityTaskTypeView {
+  activity: ActivityHeader;
+  currentState: ActivityCurrentState;
+  currentTaskTypes: ActivityTaskTypeVisit[];
+  /** The selected visit. */
+  taskType: ActivityTaskTypeDetail | null;
+  /** Empty for a selected visit. */
+  activitySteps: ActivityStep[];
+  map: ActivityMap;
+}
+
+/** Which visit the stand-alone read shows: a visit by its execution, or the visit owning a task. */
+export type ActivityTaskTypeSelector = { visitId: string } | { workItemId: string };
 
 /** The `{ code, message }` body every failed operations call returns. */
 export interface ApiError {

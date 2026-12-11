@@ -52,6 +52,18 @@
   stroke: rgb(220 38 38);
 }
 
+/* Ahead of a current position: solid when certain, dashed when a decision picks it. */
+.live-edge--next {
+  stroke: rgb(124 58 237 / 0.55);
+  stroke-width: 3;
+}
+
+.live-edge--possible {
+  stroke: rgb(124 58 237 / 0.45);
+  stroke-width: 2.5;
+  stroke-dasharray: 8 7;
+}
+
 .live-node {
   stroke-width: 2.5;
 }
@@ -78,6 +90,22 @@
   fill: rgb(254 226 226);
   stroke: rgb(185 28 28);
   filter: drop-shadow(0 0 12px rgb(239 68 68 / 0.65));
+}
+
+.live-node--stopped {
+  fill: rgb(241 245 249);
+  stroke: rgb(100 116 139);
+  stroke-dasharray: 4 4;
+}
+
+/* After the state classes, so a path ahead outlines whatever the node already shows. */
+.live-node--next {
+  stroke: rgb(124 58 237);
+}
+
+.live-node--possible {
+  stroke: rgb(124 58 237 / 0.7);
+  stroke-dasharray: 7 6;
 }
 
 .live-node-label,
@@ -118,12 +146,29 @@
   animation: live-pulse 1.6s ease-in-out infinite;
 }
 
+/* The visit opened on its own: an outline over its node's real state, never the current colour. */
+.live-node--selected {
+  stroke: rgb(2 132 199);
+  stroke-width: 4;
+  stroke-dasharray: 8 4;
+}
+
+.live-legend--selected {
+  background: transparent;
+  border: 2px dashed rgb(2 132 199);
+}
+
 .live-legend--failed {
   background: rgb(239 68 68);
 }
 
 .live-legend--pending {
   background: rgb(148 163 184);
+}
+
+.live-legend--possible {
+  background: transparent;
+  border: 2px dashed rgb(124 58 237 / 0.7);
 }
 
 .live-zoom-bar {

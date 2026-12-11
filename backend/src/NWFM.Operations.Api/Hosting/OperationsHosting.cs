@@ -28,12 +28,21 @@ public static class OperationsHosting
 }
 
 /// <summary>
-/// Exposes this host's own controllers plus exactly the reviewed sign-in controller from Auth.Api.
-/// User, team and lookup administration stays in the management application.
+/// Exposes this host's own controllers plus exactly the reviewed shared controllers: sign-in from Auth.Api and the field
+/// activity reads from Workflow.Api. They run in this process under this host's authentication, tenant and coverage
+/// pipeline, so no request or credential is forwarded to another host. User, team and lookup administration and the
+/// rest of the workflow API stay in the management application.
 /// </summary>
 public sealed class OperationsControllerFeatureProvider : ControllerFeatureProvider
 {
-    public static readonly IReadOnlySet<Type> SharedControllers = new HashSet<Type> { typeof(Auth.Api.Controllers.AuthController) };
+    public static readonly IReadOnlySet<Type> SharedControllers = new HashSet<Type>
+    {
+        typeof(Auth.Api.Controllers.AuthController),
+        typeof(Workflow.Api.Controllers.WorkflowActivityDetailsController),
+    };
+
+    /// <summary>The module assemblies added as application parts: those declaring a shared controller, nothing more.</summary>
+    public static IEnumerable<Assembly> SharedAssemblies => SharedControllers.Select(type => type.Assembly).Distinct();
 
     protected override bool IsController(TypeInfo typeInfo) =>
         base.IsController(typeInfo)

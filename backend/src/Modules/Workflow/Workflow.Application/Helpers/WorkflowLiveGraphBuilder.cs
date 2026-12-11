@@ -137,7 +137,7 @@ public static class WorkflowLiveGraphBuilder
         return map;
     }
 
-    private static Dictionary<string, (double X, double Y)> ReadDesignerPositions(string? designerJson)
+    internal static Dictionary<string, (double X, double Y)> ReadDesignerPositions(string? designerJson)
     {
         var result = new Dictionary<string, (double X, double Y)>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(designerJson)) return result;

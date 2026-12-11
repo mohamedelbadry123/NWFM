@@ -4,8 +4,10 @@
     <InternalsVisibleTo Include="NWFM.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Only the sign-in controller is exposed from Auth.Api; see OperationsControllerFeatureProvider. -->
+    <!-- Only the sign-in controller is exposed from Auth.Api, and only the field activity reads from Workflow.Api;
+         see OperationsControllerFeatureProvider. -->
     <ProjectReference Include="../Modules/Auth/Auth.Api/Auth.Api.csproj" />
+    <ProjectReference Include="../Modules/Workflow/Workflow.Api/Workflow.Api.csproj" />
     <ProjectReference Include="../Modules/Auth/Auth.Infrastructure/Auth.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/FormEngine/FormEngine.Infrastructure/FormEngine.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Tasks/Tasks.Infrastructure/Tasks.Infrastructure.csproj" />

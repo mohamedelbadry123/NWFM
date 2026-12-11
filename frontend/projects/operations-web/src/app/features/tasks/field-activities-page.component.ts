@@ -183,6 +183,8 @@ export class FieldActivitiesPageComponent implements OnInit {
   protected readonly detailId = signal<string | null>(null);
   protected readonly detailReference = signal<string | null>(null);
   protected readonly detailOpenForm = signal<'fill' | 'preview' | null>(null);
+  /** A task picked in the tracker: its Task Type visit opens on its own, on that task's form. */
+  protected readonly detailWorkItemId = signal<string | null>(null);
   protected readonly trackVisible = signal(false);
   protected readonly trackId = signal<string | null>(null);
   protected readonly trackReference = signal<string | null>(null);
@@ -485,6 +487,7 @@ export class FieldActivitiesPageComponent implements OnInit {
     this.detailId.set(item.row.id);
     this.detailReference.set(item.reference);
     this.detailOpenForm.set(null);
+    this.detailWorkItemId.set(null);
     this.detailVisible.set(true);
   }
 
@@ -495,11 +498,15 @@ export class FieldActivitiesPageComponent implements OnInit {
     this.trackVisible.set(true);
   }
 
-  /** A task picked in the field-activity popup opens in the details dialog, at the execution holding it. */
+  /**
+   * A task picked in the field-activity popup opens the Task Type visit owning it, on that task's own form; a task
+   * the request itself owns opens the whole request.
+   */
   protected openTaskFromTracker(task: OperationsTaskRow): void {
     this.detailId.set(task.rootInstanceId);
     this.detailReference.set(task.reference);
     this.detailOpenForm.set(canFillTask(task) ? 'fill' : null);
+    this.detailWorkItemId.set(task.workItemId);
     this.detailVisible.set(true);
   }
 
@@ -510,6 +517,7 @@ export class FieldActivitiesPageComponent implements OnInit {
     this.detailId.set(instanceId);
     this.detailReference.set(null);
     this.detailOpenForm.set(null);
+    this.detailWorkItemId.set(null);
     this.detailVisible.set(true);
   }
 

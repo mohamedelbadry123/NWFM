@@ -25,6 +25,12 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
     private readonly IStepMappingRuntime? _stepMappings;
     private readonly IWorkflowRoleAssignments? _roles;
 
+    /// <summary>
+    /// Form version schemas already read in this scope (one request), by form and pinned version, so every task of an
+    /// activity read asks the Form Engine once per version. A missing schema is remembered as null (unavailable).
+    /// </summary>
+    private readonly Dictionary<(Guid FormId, int VersionNo), string?> _schemas = [];
+
     public WorkItemDtoAssembler(
         IWorkflowRequestRepository requests,
         IWorkflowAssignmentGroupRepository groups,
@@ -43,8 +49,12 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
         _stepMappings = stepMappings;
     }
 
+    public Task<WorkItemDto> ToDtoAsync(
+        WorkItem item, bool includeOutcomes, CancellationToken cancellationToken = default) =>
+        ToDtoAsync(item, includeOutcomes, includeFormPreviews: false, cancellationToken);
+
     public async Task<WorkItemDto> ToDtoAsync(
-        WorkItem item, bool includeOutcomes, CancellationToken cancellationToken = default)
+        WorkItem item, bool includeOutcomes, bool includeFormPreviews, CancellationToken cancellationToken = default)
     {
         var list = await ToDtoListAsync([item], cancellationToken);
         var dto = list[0];
@@ -62,8 +72,7 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
             var binding = IntegrationJson.Read<BusinessActivityConfiguration>(definition?.ConfigurationJson ?? "{}");
             WorkflowSelectedFormDto? selectedForm = null;
             if (binding.FormDefinitionId is Guid formId && binding.FormVersionNo is > 0)
-                selectedForm = new(formId, binding.FormVersionNo.Value,
-                    _forms is null ? null : await _forms.GetVersionSchemaAsync(formId, binding.FormVersionNo.Value, cancellationToken));
+                selectedForm = new(formId, binding.FormVersionNo.Value, await SchemaAsync(formId, binding.FormVersionNo.Value, cancellationToken));
             var values = new Dictionary<string, object?>();
             if (item.FormDataJson is not null) values = JsonSerializer.Deserialize<Dictionary<string, object?>>(item.FormDataJson) ?? [];
             else if (_variables is not null && config.InputMappingJson is not null)
@@ -80,20 +89,23 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
             }
             ActivityFormProgress? progress = null;
             var history = new List<WorkflowFormVisitDto>();
+            List<WorkflowFormPreviewDto>? previews = null;
             if (binding.FormSteps.Count > 0)
             {
                 progress = ActivityFormProgress.Read(item.FormProgressJson, binding.FormSteps, item.Id);
                 var step = binding.FormSteps.First(s => s.Id == progress.ActiveStepId);
-                selectedForm = new(step.FormId, step.VersionNo,
-                    _forms is null ? null : await _forms.GetVersionSchemaAsync(step.FormId, step.VersionNo, cancellationToken), progress.VisitId, step.Id);
+                selectedForm = new(step.FormId, step.VersionNo, await SchemaAsync(step.FormId, step.VersionNo, cancellationToken), progress.VisitId, step.Id);
                 values = item.Status == WorkItemStatus.Completed ? progress.Visits.LastOrDefault()?.Answers ?? [] : [];
-                var schemas = new Dictionary<(Guid, int), string?>();
                 foreach (var visit in progress.Visits)
-                {
-                    var key = (visit.FormId, visit.VersionNo);
-                    if (!schemas.ContainsKey(key)) schemas[key] = _forms is null ? null : await _forms.GetVersionSchemaAsync(visit.FormId, visit.VersionNo, cancellationToken);
                     history.Add(new(visit.VisitId, visit.StepId, visit.FormId, visit.VersionNo, visit.SubmissionId,
-                        visit.SubmittedAt, visit.RuleId, visit.Destination, visit.Answers, schemas[key]));
+                        visit.SubmittedAt, visit.RuleId, visit.Destination, visit.Answers, await SchemaAsync(visit.FormId, visit.VersionNo, cancellationToken)));
+                // Operations reads only: every form step bound to this task's pinned node, as a blank schema only (no
+                // answers, draft or submission), reusing the schemas already read for the active step and history.
+                if (includeFormPreviews)
+                {
+                    previews = [];
+                    foreach (var formStep in binding.FormSteps)
+                        previews.Add(new(formStep.Id, formStep.FormId, formStep.VersionNo, await SchemaAsync(formStep.FormId, formStep.VersionNo, cancellationToken)));
                 }
             }
             var snapshot = binding.TypedMapping is null ? null : await (_stepMappings ?? throw new InvalidOperationException("Step mapping runtime is required.")).ReadStepAsync(item, progress?.VisitId ?? item.Id, cancellationToken);
@@ -111,6 +123,7 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
                 ActiveFormStepId = progress?.ActiveStepId,
                 FormSteps = binding.FormSteps.Count > 0 ? binding.FormSteps : null,
                 FormHistory = progress is null ? null : history,
+                FormPreviews = previews,
                 SelectedForm = selectedForm,
                 InstructionsEn = config.InstructionsEn,
                 InstructionsAr = config.InstructionsAr
@@ -118,6 +131,15 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         { return dto with { AvailableOutcomes = outcomes }; }
+    }
+
+    /// <summary>A pinned form version's schema, read once per scope; null when the version is unpinned or not found.</summary>
+    private async Task<string?> SchemaAsync(Guid formId, int versionNo, CancellationToken cancellationToken)
+    {
+        if (_forms is null || versionNo <= 0) return null;
+        if (!_schemas.TryGetValue((formId, versionNo), out var schema))
+            _schemas[(formId, versionNo)] = schema = await _forms.GetVersionSchemaAsync(formId, versionNo, cancellationToken);
+        return schema;
     }
 
     public async Task<IReadOnlyList<WorkItemDto>> ToDtoListAsync(

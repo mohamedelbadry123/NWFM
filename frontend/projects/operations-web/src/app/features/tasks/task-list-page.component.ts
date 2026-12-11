@@ -171,6 +171,9 @@ export class TaskListPageComponent implements OnInit {
   protected readonly detailId = signal<string | null>(null);
   protected readonly detailReference = signal<string | null>(null);
   protected readonly detailOpenForm = signal<'fill' | 'preview' | null>(null);
+  protected readonly detailWorkItemId = signal<string | null>(null);
+  /** Open the row's Task Type visit on its own rather than the whole request. */
+  protected readonly detailTypeOfWorkItem = signal(false);
   protected readonly trackVisible = signal(false);
   protected readonly trackId = signal<string | null>(null);
   protected readonly trackReference = signal<string | null>(null);
@@ -425,6 +428,11 @@ export class TaskListPageComponent implements OnInit {
         command: () => this.openTask(task),
       },
       {
+        label: this.t('Open task type', 'فتح نوع المهمة'),
+        icon: 'pi pi-briefcase',
+        command: () => this.openTask(task, null),
+      },
+      {
         label: this.t('Open field activity', 'فتح النشاط الميداني'),
         icon: 'pi pi-list-check',
         command: () => this.openFieldActivity(task),
@@ -475,11 +483,19 @@ export class TaskListPageComponent implements OnInit {
     ];
   }
 
-  /** Opens the task in the request details; an actionable task with a form opens straight on it. */
-  protected openTask(task: OperationsTaskRow, openForm?: 'fill' | 'preview'): void {
+  /**
+   * Opens the Task Type visit owning the task on its own (the server resolves it from the task; a task the request
+   * itself owns opens the whole request). An actionable task with a form opens straight on its own form; `null`
+   * opens no form.
+   */
+  protected openTask(task: OperationsTaskRow, openForm?: 'fill' | 'preview' | null): void {
     this.detailId.set(task.rootInstanceId);
     this.detailReference.set(task.reference);
-    this.detailOpenForm.set(openForm ?? (canFillTask(task) ? 'fill' : null));
+    this.detailOpenForm.set(
+      openForm === undefined ? (canFillTask(task) ? 'fill' : null) : openForm,
+    );
+    this.detailWorkItemId.set(task.workItemId);
+    this.detailTypeOfWorkItem.set(true);
     this.detailVisible.set(true);
   }
 

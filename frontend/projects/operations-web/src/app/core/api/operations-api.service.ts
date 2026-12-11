@@ -2,10 +2,12 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
+  ActivityDetails,
+  ActivityStep,
+  ActivityTaskTypeSelector,
+  ActivityTaskTypeView,
   ApiError,
-  InstanceDetail,
   InstanceFilter,
-  LiveGraph,
   MainDataFields,
   OperationsEligibleTeam,
   BulkTaskItem,
@@ -13,7 +15,6 @@ import {
   OperationsMainData,
   OperationsInstanceRow,
   OperationsSummary,
-  OperationsTaskAudience,
   OperationsTaskRow,
   OperationsWorkflow,
   OrgLocation,
@@ -27,6 +28,8 @@ import {
 export class OperationsApiService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api/operations';
+  /** The workflow API's field activity reads, served in process by the operations host. */
+  private readonly activities = '/api/workflow/activities';
 
   dashboard(): Observable<OperationsSummary> {
     return this.http.get<OperationsSummary>(`${this.base}/dashboard`);
@@ -185,8 +188,40 @@ export class OperationsApiService {
     return this.http.post<BulkTaskResult[]>(`${this.base}/tasks/team/bulk-clear`, { items });
   }
 
-  instance(id: string): Observable<InstanceDetail> {
-    return this.http.get<InstanceDetail>(`${this.base}/instances/${id}`);
+  /**
+   * The field activity in full: header, the main workflow map, every Task Type visit (completed, repeated and parallel
+   * ones included) with its steps, tasks, forms and More Info, and the request's own steps. Only a root request ID.
+   */
+  activityDetails(rootInstanceId: string): Observable<ActivityDetails> {
+    return this.http.get<ActivityDetails>(`${this.activities}/${rootInstanceId}`);
+  }
+
+  /**
+   * One Task Type visit of the request on its own, in the same shape, with the header, map and current visits: by its
+   * execution (`visitId`), or the visit owning a task of the request (`workItemId`, a grid row), which the server
+   * resolves through the runs' parent links. A task the request itself owns answers 404 with
+   * `Workflow.Activity.NoTaskType`.
+   */
+  taskTypeView(
+    rootInstanceId: string,
+    selector: ActivityTaskTypeSelector,
+  ): Observable<ActivityTaskTypeView> {
+    const params =
+      'visitId' in selector
+        ? new HttpParams().set('visitId', selector.visitId)
+        : new HttpParams().set('workItemId', selector.workItemId);
+    return this.http.get<ActivityTaskTypeView>(
+      `${this.activities}/${rootInstanceId}/current-task-type`,
+      { params },
+    );
+  }
+
+  /**
+   * One task's own step and form, by its work item ID (the grid's Fill form / Preview form). Not an activity read:
+   * it carries no header and never fills the Task Type panel. Whether the caller may fill it comes with the task.
+   */
+  taskForm(workItemId: string): Observable<ActivityStep> {
+    return this.http.get<ActivityStep>(`${this.base}/tasks/${workItemId}/form`);
   }
 
   /**
@@ -200,21 +235,6 @@ export class OperationsApiService {
   /** The More Info of every Task Type the field activity (root request) has started, oldest first. */
   instanceMoreInfo(instanceId: string): Observable<TaskTypeMoreInfo[]> {
     return this.http.get<TaskTypeMoreInfo[]>(`${this.base}/instances/${instanceId}/more-info`);
-  }
-
-  /** The More Info of one Task Type visit (its main activity execution id) of the field activity. */
-  taskTypeMoreInfo(instanceId: string, executionId: string): Observable<TaskTypeMoreInfo> {
-    return this.http.get<TaskTypeMoreInfo>(
-      `${this.base}/instances/${instanceId}/task-types/${executionId}/more-info`,
-    );
-  }
-
-  assignees(id: string): Observable<OperationsTaskAudience[]> {
-    return this.http.get<OperationsTaskAudience[]>(`${this.base}/instances/${id}/assignees`);
-  }
-
-  graph(id: string): Observable<LiveGraph> {
-    return this.http.get<LiveGraph>(`${this.base}/instances/${id}/graph`);
   }
 
   act(

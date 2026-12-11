@@ -1,5 +1,6 @@
 namespace Workflow.Application.DTOs;
 
+using System.Text.Json.Serialization;
 using Workflow.Domain.Enums;
 
 public sealed record WorkItemDto(
@@ -38,7 +39,15 @@ public sealed record WorkItemDto(
     IReadOnlyList<WorkflowFormVisitDto>? FormHistory = null,
     Workflow.Application.Mapping.StepMappingSnapshot? MappingSnapshot = null,
     Guid? FormReceiptKey = null,
-    Guid? FormDraftKey = null);
+    Guid? FormDraftKey = null,
+    // Set only by the Operations detail reads; left out of every other caller's JSON, which therefore stays as it was.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WorkflowFormPreviewDto>? FormPreviews = null);
+
+/// <summary>
+/// A form step bound to the task's pinned node, for a read-only preview: the version's schema only, never answers, a
+/// draft or a submission. <see cref="SchemaJson"/> is null when that version is not available.
+/// </summary>
+public sealed record WorkflowFormPreviewDto(string StepId, Guid FormId, int VersionNo, string? SchemaJson);
 
 public sealed record WorkflowSelectedFormDto(Guid FormId, int VersionNo, string? SchemaJson, Guid? VisitId = null, string? StepId = null);
 

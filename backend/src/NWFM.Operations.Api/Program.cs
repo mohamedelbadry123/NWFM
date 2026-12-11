@@ -76,9 +76,11 @@ var corsOrigins = builder.Configuration.GetSection("CorsOrigins").Get<string[]>(
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.WithOrigins(corsOrigins).AllowAnyMethod().AllowAnyHeader().AllowCredentials().WithExposedHeaders("Content-Disposition")));
 
-builder.Services.AddControllers(o => { o.Filters.AddService<TenantScopeFilter>(); o.Filters.Add<FailureResultFilter>(); })
-    .AddApplicationPart(typeof(Auth.Api.Controllers.AuthController).Assembly)
-    .ConfigureApplicationPartManager(parts =>
+var mvc = builder.Services.AddControllers(o => { o.Filters.AddService<TenantScopeFilter>(); o.Filters.Add<FailureResultFilter>(); });
+// Sign-in (Auth.Api) and the field activity reads (Workflow.Api); the feature provider admits only those controllers.
+foreach (var assembly in OperationsControllerFeatureProvider.SharedAssemblies)
+    mvc.AddApplicationPart(assembly);
+mvc.ConfigureApplicationPartManager(parts =>
     {
         foreach (var provider in parts.FeatureProviders.OfType<ControllerFeatureProvider>().ToList())
             parts.FeatureProviders.Remove(provider);

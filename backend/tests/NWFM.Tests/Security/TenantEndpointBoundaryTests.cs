@@ -44,7 +44,8 @@ public sealed class TenantEndpointBoundaryTests
             "WorkflowParticipantsController", "WorkflowRequestsController", "WorkflowRuntimeController",
             "WorkflowVersionsController", "WorkflowWorkloadController", "WorkflowWorkspaceController",
             "WorkItemsController", "WorkItemMoreInfoController", "WorkspaceActivityFormsController", "WorkspaceSlaController",
-            "WorkflowMappingController", "WorkflowMappingInvocationsController", "WorkflowRoutingController"
+            "WorkflowMappingController", "WorkflowMappingInvocationsController", "WorkflowRoutingController",
+            "WorkflowActivityDetailsController"
         ];
         Assert.Equal(classifiedControllers.Order(), controllers.Select(x => x.Name).Order());
 
