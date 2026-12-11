@@ -116,6 +116,44 @@ describe('LiveGraphComponent', () => {
     expect(el.querySelectorAll('path.live-edge--next').length).toBe(2);
   });
 
+  it('focuses a selected visit apart from the current positions, with its own status', async () => {
+    TestBed.configureTestingModule({
+      imports: [LiveGraphComponent],
+      providers: [
+        {
+          provide: LocaleService,
+          useValue: { locale: signal('en'), t: (en: string) => en, name: (en: string) => en },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveGraphComponent);
+    fixture.componentRef.setInput('map', PARALLEL);
+    // An earlier visit of a node that is current again: selected, but never called current.
+    fixture.componentRef.setInput('selection', {
+      nodeKey: 'install',
+      label: 'Install meter · visit 1',
+      status: 'Completed',
+      isCurrent: false,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('[data-testid="map-current"]')!.textContent!.trim()).toBe(
+      'Install meter · Review',
+    );
+    expect(el.querySelector('[data-testid="map-selected"]')!.textContent).toContain(
+      'Install meter · visit 1',
+    );
+    expect(el.querySelector('[data-testid="map-selected-state"]')!.textContent!.trim()).toBe(
+      'Completed',
+    );
+    const install = el.querySelector('[data-node="install"] rect')!.getAttribute('class')!;
+    expect(install).toContain('live-node--selected');
+    expect(install).toContain('live-node--active');
+    expect(el.querySelectorAll('.live-node--selected').length).toBe(1);
+  });
+
   it('says so when the workflow has no diagram', async () => {
     TestBed.configureTestingModule({
       imports: [LiveGraphComponent],

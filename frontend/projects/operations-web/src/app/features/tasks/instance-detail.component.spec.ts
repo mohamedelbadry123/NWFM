@@ -1,16 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, model, output, signal } from '@angular/core';
-import { ComponentFixture, DeferBlockState, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { Observable, Subject, of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OperationsApiService } from '@ops/core/api/operations-api.service';
 import type {
-  ActivityCurrentTaskType,
+  ActivityDetails,
   ActivityHeader,
   ActivityMap,
-  ActivityOverview,
   ActivityStep,
+  ActivityTaskTypeDetail,
+  ActivityTaskTypeSelector,
+  ActivityTaskTypeView,
   ActivityTaskTypeVisit,
   WorkItem,
 } from '@ops/core/api/operations.models';
@@ -20,7 +22,14 @@ import { ToastService } from '@ops/core/notifications/toast.service';
 import { AssignTeamDialogComponent } from './assign-team-dialog.component';
 import { CancelInstanceDialogComponent } from './cancel-instance-dialog.component';
 import { EditInstanceDialogComponent } from './edit-instance-dialog.component';
-import { InstanceDetailComponent, openStepTasks, workedSteps } from './instance-detail.component';
+import {
+  InstanceDetailComponent,
+  childSteps,
+  loadedSteps,
+  openStepTasks,
+  pendingForms,
+  topSteps,
+} from './instance-detail.component';
 import { StepFormDialogComponent, type StepFormView } from './step-form-dialog.component';
 
 const ROOT = 'root-1';
@@ -28,7 +37,7 @@ const ROOT = 'root-1';
 const HEADER: ActivityHeader = {
   id: ROOT,
   definitionId: 'def',
-  workflowName: 'Leak repair',
+  workflowName: 'Meter installation',
   workflowNameAr: null,
   status: 'Running',
   businessStatus: { code: 'OPEN', nameEn: 'Open', nameAr: 'مفتوح' },
@@ -49,51 +58,36 @@ const HEADER: ActivityHeader = {
   editable: true,
 };
 
+/** Survey done, Installation current. */
 const MAP: ActivityMap = {
-  currentNodeKeys: ['install'],
+  currentNodeKeys: ['installation'],
   nodes: [
     {
-      nodeKey: 'start',
-      activityType: 'Start',
-      name: 'Start',
+      nodeKey: 'survey',
+      activityType: 'MainActivity',
+      name: 'Survey',
       x: 0,
       y: 0,
       state: 'Completed',
       future: null,
     },
     {
-      nodeKey: 'install',
+      nodeKey: 'installation',
       activityType: 'MainActivity',
-      name: 'Install meter',
-      x: 200,
+      name: 'Installation',
+      x: 300,
       y: 0,
       state: 'Active',
       future: null,
     },
-    {
-      nodeKey: 'close',
-      activityType: 'MainActivity',
-      name: 'Close',
-      x: 500,
-      y: 0,
-      state: 'Pending',
-      future: 'Possible',
-    },
   ],
   edges: [
     {
-      fromNodeKey: 'start',
-      toNodeKey: 'install',
+      fromNodeKey: 'survey',
+      toNodeKey: 'installation',
       isDefault: true,
       conditional: false,
       future: false,
-    },
-    {
-      fromNodeKey: 'install',
-      toNodeKey: 'close',
-      isDefault: false,
-      conditional: true,
-      future: true,
     },
   ],
 };
@@ -101,7 +95,7 @@ const MAP: ActivityMap = {
 function visit(id: string, name: string, n: number, isCurrent: boolean): ActivityTaskTypeVisit {
   return {
     executionId: id,
-    taskTypeId: 'type',
+    taskTypeId: 'type-' + name.toLowerCase(),
     nodeKey: name.toLowerCase(),
     name,
     visit: n,
@@ -144,135 +138,235 @@ function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
   };
 }
 
-function step(id: string, name: string, instanceId: string, items: WorkItem[]): ActivityStep {
+function step(
+  id: string,
+  name: string,
+  instanceId: string,
+  items: WorkItem[],
+  extra: Partial<ActivityStep> & { canAct?: boolean } = {},
+): ActivityStep {
+  const { canAct = true, ...rest } = extra;
   return {
     stepExecutionId: id,
     instanceId,
-    executionName: 'Install child',
+    executionName: 'Child workflow',
     nested: false,
     nodeKey: name.toLowerCase(),
     name,
     type: 'UserTask',
-    status: 'Active',
+    status: items.some((i) => i.status === 'Pending' || i.status === 'Claimed')
+      ? 'Active'
+      : 'Completed',
     phase: null,
     businessStatus: null,
     startedAt: '2026-12-01T09:05:00Z',
     completedAt: null,
     dueAt: null,
+    parentStepExecutionId: null,
+    depth: 0,
     tasks: items.map((task) => ({
       task,
-      canAct: true,
-      disabledReason: null,
+      canAct: canAct && (task.status === 'Pending' || task.status === 'Claimed'),
+      disabledReason: canAct ? null : 'Assigned to other roles or a group.',
       completionBlocked: false,
       assignedTo: 'Field crew',
       assignedTeamId: null,
       assignedTeamName: null,
       claimedByName: null,
-      completedByName: null,
+      completedByName: task.status === 'Completed' ? 'Surveyor' : null,
     })),
+    ...rest,
   };
 }
 
-const SINGLE_OVERVIEW: ActivityOverview = {
-  activity: HEADER,
-  currentState: 'Single',
-  taskTypes: [visit('v-1', 'Install', 1, false), visit('v-2', 'Install', 2, true)],
-  map: MAP,
-};
-
-const SINGLE_CURRENT: ActivityCurrentTaskType = {
-  activity: HEADER,
-  currentState: 'Single',
-  currentTaskType: {
-    visit: visit('v-2', 'Install', 2, true),
-    dueAt: null,
-    moreInfo: {
-      taskTypeId: 'type',
-      taskTypeExecutionId: 'v-2',
-      taskTypeName: 'Install',
-      taskTypeNodeKey: 'install',
-      state: 'Active',
-      executionStatus: 'Active',
-      startedAt: '2026-12-01T09:00:00Z',
-      endedAt: null,
-      sections: [
-        {
-          id: 's',
-          titleEn: 'Site',
-          titleAr: 'الموقع',
-          fields: [
-            { id: 'meter', labelEn: 'Meter', labelAr: 'العداد', state: 'Available', value: 'M-42' },
-          ],
-        },
-      ],
-    },
-    steps: [step('step-1', 'Verify site', 'child', [workItem('task-1')])],
+/** The completed Survey: one step whose form was submitted with its answers. */
+const SURVEY_TASK = workItem('survey-task', {
+  workflowInstanceId: 'survey-child',
+  status: 'Completed',
+  completedAt: '2026-12-01T09:50:00Z',
+  actionTaken: 'SUBMIT',
+  selectedForm: {
+    formId: 'survey-form',
+    versionNo: 1,
+    schemaJson: null,
+    visitId: 'sv1',
+    stepId: 'q1',
   },
-  activitySteps: [],
-};
+  formSteps: [{ id: 'q1', formId: 'survey-form', versionNo: 1, name: 'Site survey' }],
+  formHistory: [
+    {
+      visitId: 'sv1',
+      stepId: 'q1',
+      formId: 'survey-form',
+      versionNo: 1,
+      submissionId: 'sub-1',
+      submittedAt: '2026-12-01T09:45:00Z',
+      ruleId: null,
+      destination: null,
+      answers: { meter: 'M-42' },
+      schemaJson: null,
+    },
+  ],
+});
 
+function survey(): ActivityTaskTypeDetail {
+  return {
+    visit: visit('survey-exec', 'Survey', 1, false),
+    taskType: {
+      id: 'type-survey',
+      code: 'SURVEY',
+      nameEn: 'Site survey',
+      nameAr: 'مسح الموقع',
+      descriptionEn: 'Check the site before installing.',
+      descriptionAr: null,
+      isActive: true,
+    },
+    dueAt: null,
+    moreInfo: null,
+    steps: [step('survey-step', 'Survey site', 'survey-child', [SURVEY_TASK])],
+  };
+}
+
+/** The current Installation: an unfilled two-form step, and an inspection run called by it. */
+function installation(canAct = true, visitId = 'iv1'): ActivityTaskTypeDetail {
+  return {
+    visit: visit('install-exec', 'Installation', 1, true),
+    taskType: null,
+    dueAt: null,
+    moreInfo: null,
+    steps: [
+      step(
+        'install-step',
+        'Install meter',
+        'install-child',
+        [
+          workItem('install-task', {
+            workflowInstanceId: 'install-child',
+            selectedForm: {
+              formId: 'install-form',
+              versionNo: 2,
+              schemaJson: null,
+              visitId,
+              stepId: 'f1',
+            },
+            formSteps: [
+              { id: 'f1', formId: 'install-form', versionNo: 2, name: 'Fitting' },
+              { id: 'f2', formId: 'photo-form', versionNo: 1, name: 'Photos' },
+            ],
+          }),
+        ],
+        { canAct },
+      ),
+      step('call-step', 'Inspection', 'install-child', [], {
+        type: 'CallActivity',
+        status: 'Active',
+      }),
+      step(
+        'nested-step',
+        'Inspect seal',
+        'inspection-run',
+        [workItem('nested-task', { workflowInstanceId: 'inspection-run', selectedForm: null })],
+        {
+          nested: true,
+          executionName: 'Inspection workflow',
+          parentStepExecutionId: 'call-step',
+          depth: 1,
+        },
+      ),
+    ],
+  };
+}
+
+function details(types: ActivityTaskTypeDetail[] = [survey(), installation()]): ActivityDetails {
+  return {
+    activity: HEADER,
+    currentState: types.filter((t) => t.visit.isCurrent).length > 1 ? 'Multiple' : 'Single',
+    taskTypes: types,
+    activitySteps: [],
+    map: MAP,
+  };
+}
+
+function viewOf(type: ActivityTaskTypeDetail): ActivityTaskTypeView {
+  return {
+    activity: HEADER,
+    currentState: 'Single',
+    currentTaskTypes: [visit('install-exec', 'Installation', 1, true)],
+    taskType: type,
+    activitySteps: [],
+    map: MAP,
+  };
+}
+
+const SCHEMA_FIT = '{"name_en":"Fitting form","components":[]}';
+const SCHEMA_PHOTOS = '{"name_en":"Photo form","components":[]}';
+const SCHEMA_SIGN = '{"name_en":"Sign-off form","components":[]}';
+
+/** The visit with its first task changed: e.g. the server's blank previews, or values it already holds. */
+function withFirstTask(
+  type: ActivityTaskTypeDetail,
+  overrides: Partial<WorkItem>,
+): ActivityTaskTypeDetail {
+  const [first, ...rest] = type.steps;
+  const tasks = first!.tasks.map((t, i) => (i ? t : { ...t, task: { ...t.task, ...overrides } }));
+  return { ...type, steps: [{ ...first!, tasks }, ...rest] };
+}
+
+/** Installation whose second form (Photos) has not been reached; its preview schema as the server sent it. */
+function installationWithPreviews(photos: string | null, canAct = true): ActivityTaskTypeDetail {
+  return withFirstTask(installation(canAct), {
+    formValues: { fitted: true },
+    formPreviews: [
+      { stepId: 'f1', formId: 'install-form', versionNo: 2, schemaJson: SCHEMA_FIT },
+      { stepId: 'f2', formId: 'photo-form', versionNo: 1, schemaJson: photos },
+    ],
+  });
+}
+
+/** Survey completed with its first form only: the second (Sign-off) was never reached. */
+function surveyWithUnreachedForm(): ActivityTaskTypeDetail {
+  return withFirstTask(survey(), {
+    formSteps: [
+      { id: 'q1', formId: 'survey-form', versionNo: 1, name: 'Site survey' },
+      { id: 'q2', formId: 'sign-form', versionNo: 3, name: 'Sign-off' },
+    ],
+    formPreviews: [
+      { stepId: 'q1', formId: 'survey-form', versionNo: 1, schemaJson: null },
+      { stepId: 'q2', formId: 'sign-form', versionNo: 3, schemaJson: SCHEMA_SIGN },
+    ],
+  });
+}
+
+/** Answers per call key; a queue repeats its last answer. */
 class ApiStub {
   readonly calls: string[] = [];
-  overview: Observable<ActivityOverview> = of(SINGLE_OVERVIEW);
-  current: Observable<ActivityCurrentTaskType> = of(SINGLE_CURRENT);
+  readonly answers = new Map<string, Observable<unknown>[]>();
 
-  activityOverview(id: string): Observable<ActivityOverview> {
-    this.calls.push('overview:' + id);
-    return this.overview;
+  answer(key: string, ...values: Observable<unknown>[]): void {
+    this.answers.set(key, values);
   }
 
-  currentTaskType(id: string): Observable<ActivityCurrentTaskType> {
-    this.calls.push('current:' + id);
-    return this.current;
+  private reply<T>(key: string, fallback?: () => Observable<T>): Observable<T> {
+    this.calls.push(key);
+    const queue = this.answers.get(key);
+    if (queue?.length) return (queue.length > 1 ? queue.shift()! : queue[0]!) as Observable<T>;
+    return fallback ? fallback() : throwError(() => new HttpErrorResponse({ status: 404 }));
   }
 
-  /** The work-item reads, answered per task (a queue per task, last answer repeats). */
-  readonly taskForms = new Map<string, ActivityStep[]>();
+  activityDetails(id: string): Observable<ActivityDetails> {
+    return this.reply('details:' + id, () => of(details()));
+  }
+
+  taskTypeView(id: string, selector: ActivityTaskTypeSelector): Observable<ActivityTaskTypeView> {
+    if ('workItemId' in selector) return this.reply(`workItem:${id}:${selector.workItemId}`);
+    return this.reply(`visit:${id}:${selector.visitId}`, () =>
+      of(viewOf(selector.visitId === 'survey-exec' ? survey() : installation())),
+    );
+  }
 
   taskForm(workItemId: string): Observable<ActivityStep> {
-    this.calls.push('task:' + workItemId);
-    const answers = this.taskForms.get(workItemId) ?? [];
-    const answer = answers.length > 1 ? answers.shift()! : answers[0];
-    return answer ? of(answer) : throwError(() => new HttpErrorResponse({ status: 404 }));
+    return this.reply('task:' + workItemId);
   }
-}
-
-const PARALLEL_OVERVIEW: ActivityOverview = {
-  ...SINGLE_OVERVIEW,
-  currentState: 'Multiple',
-  taskTypes: [visit('a', 'Install', 1, true), visit('b', 'Review', 1, true)],
-  map: { ...MAP, currentNodeKeys: ['install', 'review'] },
-};
-
-const PARALLEL_CURRENT: ActivityCurrentTaskType = {
-  activity: HEADER,
-  currentState: 'Multiple',
-  currentTaskType: null,
-  activitySteps: [],
-};
-
-/** The Review Task Type's step, read by its task: another form than the Install step's. */
-function reviewStep(visitId: string, canAct = true): ActivityStep {
-  const s = step('review-step', 'Inspect', 'review-child', [
-    workItem('task-r', {
-      workflowInstanceId: 'review-child',
-      selectedForm: {
-        formId: 'review-form',
-        versionNo: 5,
-        schemaJson: null,
-        visitId,
-        stepId: 'r1',
-      },
-    }),
-  ]);
-  return {
-    ...s,
-    tasks: s.tasks.map((t) => ({
-      ...t,
-      canAct,
-      disabledReason: canAct ? null : 'Held by another user.',
-    })),
-  };
 }
 
 @Component({ selector: 'ops-step-form-dialog', standalone: true, template: '' })
@@ -315,7 +409,10 @@ describe('InstanceDetailComponent', () => {
       providers: [
         provideRouter([]),
         { provide: OperationsApiService, useValue: api },
-        { provide: ToastService, useValue: { success: () => undefined, error: () => undefined } },
+        {
+          provide: ToastService,
+          useValue: { success: () => undefined, error: () => undefined },
+        },
         { provide: AuthStore, useValue: { roles: () => [], hasPermission: () => true } },
         {
           provide: LocaleService,
@@ -342,273 +439,560 @@ describe('InstanceDetailComponent', () => {
     await TestBed.compileComponents();
   });
 
+  afterEach(() => {
+    document.body.querySelectorAll('.p-dialog-mask, .p-dialog').forEach((n) => n.remove());
+  });
+
   async function render(
-    openForm: 'fill' | 'preview' | null = null,
-    workItemId: string | null = null,
+    inputs: {
+      openForm?: 'fill' | 'preview' | null;
+      workItemId?: string | null;
+      taskTypeExecutionId?: string | null;
+      taskTypeOfWorkItem?: boolean;
+    } = {},
   ) {
     const fixture: ComponentFixture<InstanceDetailComponent> =
       TestBed.createComponent(InstanceDetailComponent);
     fixture.componentRef.setInput('instanceId', ROOT);
-    fixture.componentRef.setInput('openForm', openForm);
-    fixture.componentRef.setInput('workItemId', workItemId);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    fixture.componentRef.setInput('openForm', inputs.openForm ?? null);
+    fixture.componentRef.setInput('workItemId', inputs.workItemId ?? null);
+    fixture.componentRef.setInput('taskTypeExecutionId', inputs.taskTypeExecutionId ?? null);
+    fixture.componentRef.setInput('taskTypeOfWorkItem', inputs.taskTypeOfWorkItem ?? false);
+    await settle(fixture);
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  const text = (el: HTMLElement, testId: string) =>
-    el.querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  async function settle(fixture: ComponentFixture<InstanceDetailComponent>) {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
 
-  it('reads only the two activity endpoints, for the root request', async () => {
-    await render();
-    expect(api.calls.sort()).toEqual(['current:' + ROOT, 'overview:' + ROOT]);
-  });
+  async function click(
+    fixture: ComponentFixture<InstanceDetailComponent>,
+    scope: Element,
+    testId: string,
+  ) {
+    const host = scope.querySelector(`[data-testid="${testId}"]`);
+    expect(host, testId).not.toBeNull();
+    (host!.querySelector('button') ?? (host as HTMLElement)).click();
+    await settle(fixture);
+  }
 
-  it('shows one current task type with its steps, forms and More Info, and every visit', async () => {
-    const { fixture, el } = await render();
-    const [map] = await fixture.getDeferBlocks();
-    await map!.render(DeferBlockState.Complete);
-    expect(text(el, 'map-current')).toBe('Install meter');
-    expect(el.querySelector('[data-node="close"] rect')!.getAttribute('class')).toContain(
-      'live-node--possible',
-    );
-
-    expect(text(el, 'current-task-type-name')).toBe('Install · visit 2');
-    expect(text(el, 'more-info')).toContain('M-42');
-    const visits = el.querySelectorAll('[data-testid="visited-task-types"] article');
-    expect(visits.length).toBe(2);
-    expect(visits[0]!.textContent).toContain('Install');
-    expect(visits[1]!.classList.contains('ops-current')).toBe(true);
-    const task = el.querySelector('[data-task="task-1"]')!;
-    expect(task.textContent).toContain('Verify site');
-    expect(task.textContent).toContain('Fill form');
-    expect(task.textContent).toContain('Field crew');
-    expect(el.querySelector('[data-testid="current-multiple"]')).toBeNull();
-  });
-
-  it('with parallel task types names them all and shows no task type panel or steps', async () => {
-    api.overview = of({
-      ...SINGLE_OVERVIEW,
-      currentState: 'Multiple',
-      taskTypes: [visit('a', 'Install', 1, true), visit('b', 'Review', 1, true)],
-      map: { ...MAP, currentNodeKeys: ['install', 'review'] },
-    });
-    api.current = of({
-      activity: HEADER,
-      currentState: 'Multiple',
-      currentTaskType: null,
-      activitySteps: [],
-    });
-
-    const { el } = await render();
-
-    expect(text(el, 'current-multiple')).toContain('Install, Review');
-    expect(text(el, 'current-task-types')).toBe('Install, Review');
-    expect(el.querySelector('[data-testid="current-task-type-name"]')).toBeNull();
-    expect(el.querySelector('[data-testid="open-tasks"]')).toBeNull();
-    expect(el.querySelectorAll('[data-testid="visited-task-types"] .ops-current').length).toBe(2);
-  });
-
-  it('with no current task type says so and still offers the request’s own open steps', async () => {
-    api.overview = of({ ...SINGLE_OVERVIEW, currentState: 'None', taskTypes: [] });
-    api.current = of({
-      activity: HEADER,
-      currentState: 'None',
-      currentTaskType: null,
-      activitySteps: [
-        step('root-step', 'Approve', ROOT, [workItem('root-task', { selectedForm: null })]),
-      ],
-    });
-
-    const { el } = await render();
-
-    expect(el.querySelector('[data-testid="current-none"]')).not.toBeNull();
-    const task = el.querySelector('[data-task="root-task"]')!;
-    expect(task.textContent).toContain('Approve');
-    expect(task.textContent).toContain('Request step');
-  });
-
-  it('opens the current step’s form when the grid asked for it', async () => {
-    const { fixture } = await render('fill');
-    const dialog = fixture.debugElement.query(
-      (d) => d.componentInstance instanceof StepFormDialogStub,
-    ).componentInstance as StepFormDialogStub;
-    expect(dialog.visible()).toBe(true);
-    expect(dialog.view()).toEqual(
-      expect.objectContaining({
-        mode: 'fill',
-        workItemId: 'task-1',
-        stepName: 'Verify site',
-        visitId: 'v1',
-      }),
-    );
-  });
+  const visitEl = (el: HTMLElement, id: string) => el.querySelector(`[data-visit="${id}"]`)!;
+  const text = (scope: Element, testId: string) =>
+    scope.querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\s+/g, ' ').trim() ??
+    '';
 
   function formDialog(fixture: ComponentFixture<InstanceDetailComponent>): StepFormDialogStub {
     return fixture.debugElement.query((d) => d.componentInstance instanceof StepFormDialogStub)
       .componentInstance as StepFormDialogStub;
   }
 
-  describe('the grid row’s task wins', () => {
-    const twoForms: ActivityCurrentTaskType = {
-      ...SINGLE_CURRENT,
-      currentTaskType: {
-        ...SINGLE_CURRENT.currentTaskType!,
-        steps: [
-          step('step-1', 'Verify site', 'child', [workItem('task-1')]),
-          step('step-2', 'Photograph meter', 'child', [
-            workItem('task-2', {
-              selectedForm: {
-                formId: 'photo-form',
-                versionNo: 3,
-                schemaJson: null,
-                visitId: 'p1',
-                stepId: 's2',
-              },
-            }),
-          ]),
-        ],
-      },
-    };
+  describe('the activity', () => {
+    it('reads every visit once; Survey expands to its saved answers and previews them', async () => {
+      const { fixture, el } = await render();
 
-    it('fills the clicked task’s form, not the first actionable one', async () => {
-      api.current = of(twoForms);
+      expect(api.calls).toEqual(['details:' + ROOT]);
+      const surveyEl = visitEl(el, 'survey-exec');
+      const installEl = visitEl(el, 'install-exec');
+      expect(surveyEl.querySelector('[data-testid="visit-body"]')).toBeNull();
+      expect(surveyEl.querySelector('[data-testid="visit-current"]')).toBeNull();
+      expect(installEl.querySelector('[data-testid="visit-current"]')).not.toBeNull();
+      expect(text(el, 'current-task-types')).toBe('Installation');
 
-      const { fixture } = await render('fill', 'task-2');
+      await click(fixture, surveyEl, 'toggle-visit');
+
+      expect(text(surveyEl, 'visit-info')).toContain('Site survey');
+      expect(text(surveyEl, 'visit-info')).toContain('SURVEY');
+      const submitted = surveyEl.querySelector('[data-testid="form-submitted"]')!;
+      expect(submitted.textContent).toContain('M-42');
+      expect(surveyEl.querySelector('[data-testid="form-unsubmitted"]')).toBeNull();
+      expect(surveyEl.querySelector('[data-testid="fill-form"]')).toBeNull();
+
+      await click(fixture, surveyEl, 'preview-submitted');
+
+      expect(formDialog(fixture).view()).toEqual(
+        expect.objectContaining({
+          mode: 'preview',
+          workItemId: 'survey-task',
+          formId: 'survey-form',
+          versionNo: 1,
+          contextId: 'survey-task:sv1',
+          answers: { meter: 'M-42' },
+        }),
+      );
+      expect(api.calls).toEqual(['details:' + ROOT]);
+    });
+
+    it('shows Installation’s unsubmitted forms and lets an eligible user fill its step', async () => {
+      const { fixture, el } = await render();
+      const installEl = visitEl(el, 'install-exec');
+
+      const pending = installEl.querySelectorAll('[data-testid="form-unsubmitted"]');
+      expect([...pending].map((p) => p.getAttribute('data-active'))).toEqual(['true', 'false']);
+      expect(pending[1]!.textContent).toContain('Photos');
+      expect(installEl.querySelector('[data-testid="form-submitted"]')).toBeNull();
+
+      await click(fixture, installEl.querySelector('[data-task="install-task"]')!, 'fill-form');
 
       expect(formDialog(fixture).visible()).toBe(true);
       expect(formDialog(fixture).view()).toEqual(
         expect.objectContaining({
           mode: 'fill',
-          workItemId: 'task-2',
-          formId: 'photo-form',
-          visitId: 'p1',
+          workItemId: 'install-task',
+          formId: 'install-form',
+          versionNo: 2,
+          visitId: 'iv1',
+          contextId: 'install-task:iv1',
         }),
       );
-      expect(api.calls.sort()).toEqual(['current:' + ROOT, 'overview:' + ROOT]);
     });
 
-    it('previews the clicked task’s form even when another task can be filled', async () => {
-      api.current = of(twoForms);
-
-      const { fixture } = await render('preview', 'task-2');
-
-      expect(formDialog(fixture).view()).toEqual(
-        expect.objectContaining({ mode: 'preview', workItemId: 'task-2', formId: 'photo-form' }),
+    it('previews a form not reached yet blank and read-only, never with the task’s answers', async () => {
+      api.answer(
+        'details:' + ROOT,
+        of(details([survey(), installationWithPreviews(SCHEMA_PHOTOS)])),
       );
-    });
-
-    it('with parallel task types reads the clicked task by its own ID and fills its form', async () => {
-      api.overview = of(PARALLEL_OVERVIEW);
-      api.current = of(PARALLEL_CURRENT);
-      api.taskForms.set('task-r', [reviewStep('r-v1')]);
-
-      const { fixture, el } = await render('fill', 'task-r');
-
-      expect(formDialog(fixture).view()).toEqual(
-        expect.objectContaining({
-          mode: 'fill',
-          workItemId: 'task-r',
-          stepName: 'Inspect',
-          formId: 'review-form',
-          versionNo: 5,
-          visitId: 'r-v1',
-          contextId: 'task-r:r-v1',
-        }),
+      const { fixture, el } = await render();
+      const pending = visitEl(el, 'install-exec').querySelectorAll(
+        '[data-testid="form-unsubmitted"]',
       );
-      // Both activity reads stay on the root; the task read fills no Task Type panel.
-      expect(api.calls.filter((c) => !c.startsWith('task:')).sort()).toEqual([
-        'current:' + ROOT,
-        'overview:' + ROOT,
-      ]);
-      expect(api.calls).toContain('task:task-r');
-      expect(el.querySelector('[data-testid="current-task-type-name"]')).toBeNull();
-      expect(el.querySelector('[data-testid="open-tasks"]')).toBeNull();
-    });
 
-    it('with parallel task types previews the clicked task', async () => {
-      api.overview = of(PARALLEL_OVERVIEW);
-      api.current = of(PARALLEL_CURRENT);
-      api.taskForms.set('task-r', [reviewStep('r-v1')]);
-
-      const { fixture } = await render('preview', 'task-r');
+      expect(pending[0]!.querySelector('[data-testid="preview-unsubmitted"]')).toBeNull();
+      expect(pending[1]!.textContent).toContain('Photo form');
+      expect(pending[1]!.querySelector('[data-testid="fill-form"]')).toBeNull();
+      await click(fixture, pending[1]!, 'preview-unsubmitted');
 
       expect(formDialog(fixture).view()).toEqual(
         expect.objectContaining({
           mode: 'preview',
-          workItemId: 'task-r',
-          formId: 'review-form',
+          workItemId: 'install-task',
+          formId: 'photo-form',
+          versionNo: 1,
+          schemaJson: SCHEMA_PHOTOS,
+          answers: null,
           mapping: null,
+          outcome: null,
         }),
       );
+      expect(api.calls).toEqual(['details:' + ROOT]);
     });
 
-    it('keeps permissions: a clicked task the caller may not act on only previews', async () => {
-      api.overview = of(PARALLEL_OVERVIEW);
-      api.current = of(PARALLEL_CURRENT);
-      api.taskForms.set('task-r', [reviewStep('r-v1', false)]);
+    it('says a form’s preview is unavailable when its version could not be read', async () => {
+      api.answer('details:' + ROOT, of(details([survey(), installationWithPreviews(null)])));
+      const { el } = await render();
+      const photos = visitEl(el, 'install-exec').querySelectorAll(
+        '[data-testid="form-unsubmitted"]',
+      )[1]!;
 
-      const { fixture } = await render('fill', 'task-r');
+      expect(photos.querySelector('[data-testid="preview-unsubmitted"]')).toBeNull();
+      expect(text(photos, 'preview-unavailable')).toBe('Preview unavailable');
+      expect(photos.textContent).toContain('Photos');
+    });
+
+    it('offers no fill to a user who may not act, and says why', async () => {
+      api.answer('details:' + ROOT, of(details([survey(), installation(false)])));
+      const { el } = await render();
+      const task = visitEl(el, 'install-exec').querySelector('[data-task="install-task"]')!;
+
+      expect(task.querySelector('[data-testid="fill-form"]')).toBeNull();
+      expect(task.textContent).toContain('Assigned to other roles or a group.');
+      expect(task.textContent).toContain('Preview form');
+    });
+
+    it('nests a called run’s steps under the call step that started it', async () => {
+      const { el } = await render();
+      const call = visitEl(el, 'install-exec').querySelector('[data-step="call-step"]')!;
+
+      expect(
+        call.querySelector('[data-testid="nested-steps"] [data-step="nested-step"]'),
+      ).not.toBeNull();
+      expect(text(call, 'nested-steps')).toContain('Inspection workflow');
+    });
+
+    it('names repeated visits and never marks an earlier one current', async () => {
+      const first = { ...installation(), visit: visit('install-1', 'Installation', 1, false) };
+      const second = { ...installation(), visit: visit('install-2', 'Installation', 2, true) };
+      api.answer('details:' + ROOT, of(details([first, second])));
+
+      const { el } = await render();
+
+      expect(text(visitEl(el, 'install-1'), 'visit-name')).toBe('Installation');
+      expect(text(visitEl(el, 'install-2'), 'visit-name')).toBe('Installation · visit 2');
+      expect(visitEl(el, 'install-1').querySelector('[data-testid="visit-current"]')).toBeNull();
+      expect(text(el, 'current-task-types')).toBe('Installation · visit 2');
+    });
+
+    it('with parallel visits fills the grid row’s own task, from what is already loaded', async () => {
+      const review: ActivityTaskTypeDetail = {
+        visit: visit('review-exec', 'Review', 1, true),
+        taskType: null,
+        dueAt: null,
+        moreInfo: null,
+        steps: [
+          step('review-step', 'Review install', 'review-child', [
+            workItem('review-task', {
+              selectedForm: {
+                formId: 'review-form',
+                versionNo: 5,
+                schemaJson: null,
+                visitId: 'rv1',
+                stepId: null,
+              },
+            }),
+          ]),
+        ],
+      };
+      api.answer('details:' + ROOT, of(details([survey(), installation(), review])));
+
+      const { fixture, el } = await render({ openForm: 'fill', workItemId: 'review-task' });
 
       expect(formDialog(fixture).view()).toEqual(
-        expect.objectContaining({ mode: 'preview', workItemId: 'task-r', outcome: null }),
+        expect.objectContaining({
+          mode: 'fill',
+          workItemId: 'review-task',
+          formId: 'review-form',
+          visitId: 'rv1',
+        }),
       );
+      expect(api.calls).toEqual(['details:' + ROOT]);
+      expect(visitEl(el, 'review-exec').querySelector('[data-testid="visit-body"]')).not.toBeNull();
+      expect(
+        visitEl(el, 'install-exec').querySelector('[data-testid="visit-body"]'),
+      ).not.toBeNull();
     });
 
-    it('after a submit, reopens the same task’s next form across parallel task types', async () => {
-      api.overview = of(PARALLEL_OVERVIEW);
-      api.current = of(PARALLEL_CURRENT);
-      api.taskForms.set('task-r', [reviewStep('r-v1'), reviewStep('r-v2')]);
-      const { fixture } = await render('fill', 'task-r');
-      const dialog = formDialog(fixture);
-      api.calls.length = 0;
-
-      dialog.submitted.emit({ workItemId: 'task-r', visitId: 'r-v1' });
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
-
-      expect(api.calls.sort()).toEqual(['current:' + ROOT, 'overview:' + ROOT, 'task:task-r']);
-      expect(dialog.visible()).toBe(true);
-      expect(dialog.view()).toEqual(
-        expect.objectContaining({ mode: 'fill', workItemId: 'task-r', visitId: 'r-v2' }),
+    it('shows the server’s message for a missing or out-of-coverage request', async () => {
+      api.answer(
+        'details:' + ROOT,
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 404,
+              error: { code: 'Workflow.Activity.NotFound', message: 'Instance not found.' },
+            }),
+        ),
       );
+
+      const { el } = await render();
+
+      expect(el.textContent).toContain('Instance not found.');
+      expect(el.textContent).toContain('Try again');
     });
   });
 
-  it('shows the server’s message for a missing or out-of-coverage request', async () => {
-    const notFound = throwError(
-      () =>
-        new HttpErrorResponse({
-          status: 404,
-          error: { code: 'Workflow.Activity.NotFound', message: 'Instance not found.' },
+  describe('one task type visit', () => {
+    it('opens Survey alone from its panel; the workflow shows Survey selected and Installation current', async () => {
+      const { fixture, el } = await render();
+
+      await click(fixture, visitEl(el, 'survey-exec'), 'open-visit');
+
+      expect(api.calls).toEqual(['details:' + ROOT, `visit:${ROOT}:survey-exec`]);
+      expect(el.querySelector('[data-testid="visited-task-types"]')).toBeNull();
+      const selected = el.querySelector('[data-testid="selected-task-type"]')!;
+      expect(selected.querySelectorAll('[data-visit]').length).toBe(1);
+      expect(selected.querySelector('[data-testid="form-submitted"]')!.textContent).toContain(
+        'M-42',
+      );
+      expect(selected.querySelector('[data-task="install-task"]')).toBeNull();
+      expect(text(el, 'selected-visit-state')).toBe('Completed');
+      expect(text(el, 'standalone-current')).toBe('Installation');
+
+      await click(fixture, el, 'open-workflow');
+
+      const map = document.body.querySelector('[data-testid="activity-map"]')!;
+      expect(map).not.toBeNull();
+      expect(text(map, 'map-current')).toBe('Installation');
+      expect(text(map, 'map-selected')).toContain('Survey');
+      expect(text(map, 'map-selected-state')).toBe('Completed');
+      expect(map.querySelector('[data-node="survey"] rect')!.getAttribute('class')).toContain(
+        'live-node--selected',
+      );
+    });
+
+    it('renders a visit in the same shape as inside the activity', async () => {
+      const { el: activity, fixture } = await render();
+      await click(fixture, visitEl(activity, 'survey-exec'), 'toggle-visit');
+      // Text and structure (PrimeNG generates its own element IDs per instance).
+      const shape = (body: Element) => ({
+        text: body.textContent!.replace(/\s+/g, ' ').trim(),
+        parts: [...body.querySelectorAll('[data-testid],[data-step],[data-task]')].map(
+          (n) =>
+            n.getAttribute('data-testid') ??
+            n.getAttribute('data-step') ??
+            n.getAttribute('data-task'),
+        ),
+      });
+      const inside = shape(
+        visitEl(activity, 'survey-exec').querySelector('[data-testid="visit-body"]')!,
+      );
+
+      const { el } = await render({ taskTypeExecutionId: 'survey-exec' });
+
+      expect(
+        shape(visitEl(el, 'survey-exec').querySelector('[data-testid="visit-body"]')!),
+      ).toEqual(inside);
+      expect(inside.parts).toContain('form-submitted');
+    });
+
+    it('goes back to the whole request with that visit expanded', async () => {
+      const { fixture, el } = await render({ taskTypeExecutionId: 'survey-exec' });
+      expect(api.calls).toEqual([`visit:${ROOT}:survey-exec`]);
+
+      await click(fixture, el, 'show-activity');
+
+      expect(api.calls).toEqual([`visit:${ROOT}:survey-exec`, 'details:' + ROOT]);
+      expect(visitEl(el, 'survey-exec').querySelector('[data-testid="visit-body"]')).not.toBeNull();
+      expect(
+        visitEl(el, 'install-exec').querySelector('[data-testid="visit-body"]'),
+      ).not.toBeNull();
+    });
+
+    it('opens a grid row’s task as its own visit, fills exactly it and follows its next form', async () => {
+      api.answer(`workItem:${ROOT}:install-task`, of(viewOf(installation())));
+      api.answer(`visit:${ROOT}:install-exec`, of(viewOf(installation(true, 'iv2'))));
+
+      const { fixture } = await render({
+        openForm: 'fill',
+        workItemId: 'install-task',
+        taskTypeOfWorkItem: true,
+      });
+
+      expect(api.calls).toEqual([`workItem:${ROOT}:install-task`]);
+      const dialog = formDialog(fixture);
+      expect(dialog.view()).toEqual(
+        expect.objectContaining({ mode: 'fill', workItemId: 'install-task', visitId: 'iv1' }),
+      );
+
+      dialog.submitted.emit({ workItemId: 'install-task', visitId: 'iv1' });
+      await settle(fixture);
+
+      // The refresh addresses the resolved visit itself, and the step's next form opens.
+      expect(api.calls).toEqual([`workItem:${ROOT}:install-task`, `visit:${ROOT}:install-exec`]);
+      expect(dialog.visible()).toBe(true);
+      expect(dialog.view()).toEqual(
+        expect.objectContaining({ mode: 'fill', workItemId: 'install-task', visitId: 'iv2' }),
+      );
+    });
+
+    it('previews a completed visit’s task from the grid without offering to fill it', async () => {
+      api.answer(`workItem:${ROOT}:survey-task`, of(viewOf(survey())));
+
+      const { fixture } = await render({
+        openForm: 'fill',
+        workItemId: 'survey-task',
+        taskTypeOfWorkItem: true,
+      });
+
+      expect(formDialog(fixture).view()).toEqual(
+        expect.objectContaining({
+          mode: 'preview',
+          workItemId: 'survey-task',
+          answers: { meter: 'M-42' },
         }),
-    );
-    api.overview = notFound;
-    api.current = notFound;
+      );
+    });
 
-    const { el } = await render();
+    it('a task the request itself owns opens the whole request, still on that task’s form', async () => {
+      api.answer(
+        `workItem:${ROOT}:root-task`,
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 404,
+              error: { code: 'Workflow.Activity.NoTaskType', message: 'No task type.' },
+            }),
+        ),
+      );
+      api.answer(
+        'details:' + ROOT,
+        of({
+          ...details(),
+          activitySteps: [
+            step('root-step', 'Approve', ROOT, [
+              workItem('root-task', {
+                workflowInstanceId: ROOT,
+                selectedForm: {
+                  formId: 'approve-form',
+                  versionNo: 1,
+                  schemaJson: null,
+                  visitId: 'av1',
+                  stepId: null,
+                },
+              }),
+            ]),
+          ],
+        }),
+      );
 
-    expect(el.textContent).toContain('Instance not found.');
-    expect(el.textContent).toContain('Try again');
+      const { fixture, el } = await render({
+        openForm: 'fill',
+        workItemId: 'root-task',
+        taskTypeOfWorkItem: true,
+      });
+
+      expect(api.calls).toEqual([`workItem:${ROOT}:root-task`, 'details:' + ROOT]);
+      expect(text(el, 'notice')).toContain('belongs to the request itself');
+      expect(
+        el.querySelector('[data-testid="request-steps"] [data-task="root-task"]'),
+      ).not.toBeNull();
+      expect(formDialog(fixture).view()).toEqual(
+        expect.objectContaining({ mode: 'fill', workItemId: 'root-task', formId: 'approve-form' }),
+      );
+    });
+
+    it('previews a completed visit’s unreached form blank, beside its real answers, with nothing to fill', async () => {
+      api.answer(`visit:${ROOT}:survey-exec`, of(viewOf(surveyWithUnreachedForm())));
+      const { fixture, el } = await render({ taskTypeExecutionId: 'survey-exec' });
+      const surveyEl = visitEl(el, 'survey-exec');
+
+      expect(surveyEl.querySelector('[data-testid="form-submitted"]')!.textContent).toContain(
+        'M-42',
+      );
+      const pending = surveyEl.querySelectorAll('[data-testid="form-unsubmitted"]');
+      expect([...pending].map((p) => p.getAttribute('data-active'))).toEqual(['false']);
+      expect(surveyEl.querySelector('[data-testid="fill-form"]')).toBeNull();
+      await click(fixture, pending[0]!, 'preview-unsubmitted');
+
+      expect(formDialog(fixture).view()).toEqual(
+        expect.objectContaining({
+          mode: 'preview',
+          workItemId: 'survey-task',
+          formId: 'sign-form',
+          versionNo: 3,
+          schemaJson: SCHEMA_SIGN,
+          answers: null,
+        }),
+      );
+      expect(api.calls).toEqual([`visit:${ROOT}:survey-exec`]);
+    });
+
+    it('previews an unreached form for a follower who may not fill the step', async () => {
+      api.answer(
+        `visit:${ROOT}:install-exec`,
+        of(viewOf(installationWithPreviews(SCHEMA_PHOTOS, false))),
+      );
+      const { fixture, el } = await render({ taskTypeExecutionId: 'install-exec' });
+      const task = visitEl(el, 'install-exec').querySelector('[data-task="install-task"]')!;
+
+      expect(task.querySelector('[data-testid="fill-form"]')).toBeNull();
+      await click(
+        fixture,
+        task.querySelectorAll('[data-testid="form-unsubmitted"]')[1]!,
+        'preview-unsubmitted',
+      );
+
+      expect(formDialog(fixture).view()).toEqual(
+        expect.objectContaining({ mode: 'preview', formId: 'photo-form', answers: null }),
+      );
+    });
+
+    it('an unknown or uncovered visit reads as an error, not as another visit', async () => {
+      api.answer(
+        `visit:${ROOT}:other`,
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 404,
+              error: { code: 'Workflow.Activity.NotFound', message: 'Instance not found.' },
+            }),
+        ),
+      );
+
+      const { el } = await render({ taskTypeExecutionId: 'other' });
+
+      expect(el.textContent).toContain('Instance not found.');
+      expect(el.querySelector('[data-testid="selected-task-type"]')).toBeNull();
+    });
+  });
+
+  describe('when the selection changes', () => {
+    it('drops a late answer for the previous visit', async () => {
+      const surveyAnswer = new Subject<ActivityTaskTypeView>();
+      const installAnswer = new Subject<ActivityTaskTypeView>();
+      api.answer(`visit:${ROOT}:survey-exec`, surveyAnswer);
+      api.answer(`visit:${ROOT}:install-exec`, installAnswer);
+      const { fixture, el } = await render({ taskTypeExecutionId: 'survey-exec' });
+
+      fixture.componentRef.setInput('taskTypeExecutionId', 'install-exec');
+      await settle(fixture);
+      installAnswer.next(viewOf(installation()));
+      surveyAnswer.next(viewOf(survey()));
+      await settle(fixture);
+
+      expect(el.querySelector('[data-visit="install-exec"]')).not.toBeNull();
+      expect(el.querySelector('[data-visit="survey-exec"]')).toBeNull();
+    });
+
+    it('clears the previous request at once and ignores its late answer', async () => {
+      const first = new Subject<ActivityDetails>();
+      api.answer('details:' + ROOT, first);
+      api.answer(
+        'details:root-2',
+        of({
+          ...details([installation()]),
+          activity: { ...HEADER, id: 'root-2', reference: 'REF-8' },
+        }),
+      );
+      const { fixture, el } = await render();
+
+      fixture.componentRef.setInput('instanceId', 'root-2');
+      await settle(fixture);
+      first.next(details());
+      await settle(fixture);
+
+      expect(el.textContent).toContain('REF-8');
+      expect(el.querySelector('[data-visit="survey-exec"]')).toBeNull();
+    });
   });
 });
 
-describe('workedSteps', () => {
-  it('takes the current task type’s steps and the request’s own, and only open tasks wait on a person', () => {
-    const done = workItem('done', { status: 'Completed' });
-    const typeStep = step('s1', 'Verify', 'child', [workItem('open'), done]);
-    const rootStep = step('s2', 'Approve', ROOT, [workItem('root')]);
-    const steps = workedSteps({
-      activity: HEADER,
-      currentState: 'Single',
-      currentTaskType: { ...SINGLE_CURRENT.currentTaskType!, steps: [typeStep] },
-      activitySteps: [rootStep],
+describe('visit helpers', () => {
+  it('lists a step’s unfilled forms from what the task names, never inventing history', () => {
+    const open = installation().steps[0]!.tasks[0]!.task;
+    expect(pendingForms(open).map((f) => [f.formId, f.active])).toEqual([
+      ['install-form', true],
+      ['photo-form', false],
+    ]);
+    expect(pendingForms(SURVEY_TASK)).toEqual([]);
+    const unanswered = workItem('done', {
+      status: 'Completed',
+      formSteps: null,
+      formHistory: null,
     });
+    expect(pendingForms(unanswered).map((f) => [f.formId, f.active])).toEqual([['form', false]]);
+    expect(pendingForms(workItem('legacy', { selectedForm: null }))).toEqual([]);
+  });
 
-    expect(steps.map((s) => s.stepExecutionId)).toEqual(['s1', 's2']);
-    expect(openStepTasks(steps).map((o) => o.item.task.id)).toEqual(['open', 'root']);
-    expect(workedSteps(null)).toEqual([]);
+  it('takes an unreached form’s preview only from the same step, form and version', () => {
+    const task = installationWithPreviews(SCHEMA_PHOTOS).steps[0]!.tasks[0]!.task;
+    expect(pendingForms(task).map((f) => [f.formId, f.schemaJson])).toEqual([
+      ['install-form', null],
+      ['photo-form', SCHEMA_PHOTOS],
+    ]);
+    const moved = {
+      ...task,
+      formPreviews: [{ stepId: 'f2', formId: 'photo-form', versionNo: 9, schemaJson: 'other' }],
+    };
+    expect(pendingForms(moved)[1]!.schemaJson).toBeNull();
+  });
+
+  it('builds the owner hierarchy from call steps, and finds open tasks across visits', () => {
+    const steps = installation().steps;
+    expect(topSteps(steps).map((s) => s.stepExecutionId)).toEqual(['install-step', 'call-step']);
+    expect(childSteps(steps, steps[1]!).map((s) => s.stepExecutionId)).toEqual(['nested-step']);
+
+    const all = loadedSteps(details(), null);
+    expect(all.map((s) => s.stepExecutionId)).toEqual([
+      'survey-step',
+      'install-step',
+      'call-step',
+      'nested-step',
+    ]);
+    expect(openStepTasks(all).map((o) => o.item.task.id)).toEqual(['install-task', 'nested-task']);
+    expect(loadedSteps(null, viewOf(survey())).map((s) => s.stepExecutionId)).toEqual([
+      'survey-step',
+    ]);
   });
 });

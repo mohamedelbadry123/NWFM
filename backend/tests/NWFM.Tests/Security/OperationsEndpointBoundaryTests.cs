@@ -54,10 +54,14 @@ public sealed class OperationsEndpointBoundaryTests
         Assert.Equal(NWFM.Shared.Constants.NwfmPolicies.ActivityDetailReaders, OperationsPolicies.Operators);
         var actions = reads.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Where(m => !m.IsSpecialName).ToDictionary(m => m.Name, m => m.GetCustomAttributes<HttpMethodAttribute>(true).Single());
-        Assert.Equal(["CurrentTaskType", "Overview"], actions.Keys.Order());
+        Assert.Equal(["Details", "TaskType"], actions.Keys.Order());
         Assert.All(actions.Values, a => Assert.Equal(["GET"], a.HttpMethods));
-        Assert.Equal("{instanceId:guid}", actions["Overview"].Template);
-        Assert.Equal("{instanceId:guid}/current-task-type", actions["CurrentTaskType"].Template);
+        Assert.Equal("{instanceId:guid}", actions["Details"].Template);
+        Assert.Equal("{instanceId:guid}/current-task-type", actions["TaskType"].Template);
+        // A visit is always addressed under its root, by its own execution or by a task it owns (query), never by name.
+        var selectors = reads.GetMethod("TaskType")!.GetParameters().Where(p => p.GetCustomAttribute<FromQueryAttribute>() is not null)
+            .ToDictionary(p => p.Name!, p => p.ParameterType);
+        Assert.Equal(new Dictionary<string, Type> { ["visitId"] = typeof(Guid?), ["workItemId"] = typeof(Guid?) }, selectors);
     }
 
     [Fact]

@@ -2,9 +2,10 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  ActivityCurrentTaskType,
-  ActivityOverview,
+  ActivityDetails,
   ActivityStep,
+  ActivityTaskTypeSelector,
+  ActivityTaskTypeView,
   ApiError,
   InstanceFilter,
   MainDataFields,
@@ -188,17 +189,30 @@ export class OperationsApiService {
   }
 
   /**
-   * The field activity overview: header, the Task Types visited so far (identity and status only) and the main
-   * workflow map with every current position. Only a root request ID is accepted.
+   * The field activity in full: header, the main workflow map, every Task Type visit (completed, repeated and parallel
+   * ones included) with its steps, tasks, forms and More Info, and the request's own steps. Only a root request ID.
    */
-  activityOverview(rootInstanceId: string): Observable<ActivityOverview> {
-    return this.http.get<ActivityOverview>(`${this.activities}/${rootInstanceId}`);
+  activityDetails(rootInstanceId: string): Observable<ActivityDetails> {
+    return this.http.get<ActivityDetails>(`${this.activities}/${rootInstanceId}`);
   }
 
-  /** The same header and the sole current Task Type with its steps, forms and actions (null with none or several). */
-  currentTaskType(rootInstanceId: string): Observable<ActivityCurrentTaskType> {
-    return this.http.get<ActivityCurrentTaskType>(
+  /**
+   * One Task Type visit of the request on its own, in the same shape, with the header, map and current visits: by its
+   * execution (`visitId`), or the visit owning a task of the request (`workItemId`, a grid row), which the server
+   * resolves through the runs' parent links. A task the request itself owns answers 404 with
+   * `Workflow.Activity.NoTaskType`.
+   */
+  taskTypeView(
+    rootInstanceId: string,
+    selector: ActivityTaskTypeSelector,
+  ): Observable<ActivityTaskTypeView> {
+    const params =
+      'visitId' in selector
+        ? new HttpParams().set('visitId', selector.visitId)
+        : new HttpParams().set('workItemId', selector.workItemId);
+    return this.http.get<ActivityTaskTypeView>(
       `${this.activities}/${rootInstanceId}/current-task-type`,
+      { params },
     );
   }
 

@@ -146,6 +146,18 @@
   animation: live-pulse 1.6s ease-in-out infinite;
 }
 
+/* The visit opened on its own: an outline over its node's real state, never the current colour. */
+.live-node--selected {
+  stroke: rgb(2 132 199);
+  stroke-width: 4;
+  stroke-dasharray: 8 4;
+}
+
+.live-legend--selected {
+  background: transparent;
+  border: 2px dashed rgb(2 132 199);
+}
+
 .live-legend--failed {
   background: rgb(239 68 68);
 }

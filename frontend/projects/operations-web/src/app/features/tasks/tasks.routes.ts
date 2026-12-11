@@ -60,6 +60,18 @@ export const TASK_ROUTES: Routes = [
         loadComponent: () =>
           import('./instance-page.component').then((m) => m.InstancePageComponent),
       },
+      {
+        path: 'instances/:instanceId/task-types/:executionId',
+        data: {
+          title: { en: 'Task type details', ar: 'تفاصيل نوع المهمة' },
+          subtitle: {
+            en: 'One task type visit of a request: its steps, forms and status.',
+            ar: 'زيارة نوع مهمة واحدة من الطلب: خطواتها ونماذجها وحالتها.',
+          },
+        },
+        loadComponent: () =>
+          import('./instance-page.component').then((m) => m.InstancePageComponent),
+      },
     ],
   },
 ];

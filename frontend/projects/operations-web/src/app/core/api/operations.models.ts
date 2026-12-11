@@ -363,11 +363,24 @@ export interface WorkItem {
   /** Multi-step forms: every submitted visit, with the schema it was filled against. */
   formHistory?: FormVisit[] | null;
   formSteps?: { id: string; formId: string; versionNo: number; name: string }[] | null;
+  /**
+   * Multi-step forms: every form step bound to the task's pinned node, as its blank version schema for a read-only
+   * preview (never answers, a draft or a submission). `schemaJson` is null when that version is unavailable.
+   */
+  formPreviews?: FormPreview[] | null;
   activeFormStepId?: string | null;
   mappingSnapshot?: StepMappingSnapshot | null;
 }
 
 /** One submitted visit of a step's form. */
+/** A form step's pinned version, for a read-only preview; null `schemaJson` means it is unavailable. */
+export interface FormPreview {
+  stepId: string;
+  formId: string;
+  versionNo: number;
+  schemaJson: string | null;
+}
+
 export interface FormVisit {
   visitId: string;
   stepId: string;
@@ -508,7 +521,7 @@ export interface WorkspaceLocationPart {
 }
 
 /**
- * A field activity (root request) as both activity reads describe it
+ * A field activity (root request) as both activity reads describe it: the whole activity and one Task Type visit
  * (`GET /api/workflow/activities/{id}` and `.../current-task-type`).
  */
 export interface ActivityHeader {
@@ -585,14 +598,6 @@ export interface ActivityMap {
   edges: ActivityMapEdge[];
 }
 
-export interface ActivityOverview {
-  activity: ActivityHeader;
-  currentState: ActivityCurrentState;
-  /** Every Task Type visited so far, current ones included, in start order. */
-  taskTypes: ActivityTaskTypeVisit[];
-  map: ActivityMap;
-}
-
 /** A task of a step: its work item and form, whether the caller may act (and why not) and who holds it. */
 export interface ActivityStepTask {
   task: WorkItem;
@@ -606,7 +611,11 @@ export interface ActivityStepTask {
   completedByName: string | null;
 }
 
-/** A step execution; `nested` marks a step of a sub-workflow called inside its owner. */
+/**
+ * A step execution; `nested` marks a step of a sub-workflow called inside its owner. Call steps (`CallActivity`) are
+ * listed too, with no tasks: `parentStepExecutionId` names the call step that started a step's run (null when the
+ * Task Type or the request did) and `depth` counts those calls.
+ */
 export interface ActivityStep {
   stepExecutionId: string;
   instanceId: string;
@@ -622,24 +631,63 @@ export interface ActivityStep {
   completedAt: string | null;
   dueAt: string | null;
   tasks: ActivityStepTask[];
+  parentStepExecutionId?: string | null;
+  depth?: number;
 }
 
-/** The sole current Task Type: this visit's steps (never an earlier visit's) and its More Info. */
-export interface ActivityCurrentTaskTypeDetail {
+/** A Task Type's general information, from the Task Type catalog. */
+export interface ActivityTaskTypeInfo {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  descriptionEn: string | null;
+  descriptionAr: string | null;
+  isActive: boolean;
+}
+
+/**
+ * One Task Type visit in full: identity and status, its Task Type, More Info, and the steps this visit owns (never
+ * another visit's) with their tasks and forms. The activity read and the selected visit read share this shape.
+ */
+export interface ActivityTaskTypeDetail {
   visit: ActivityTaskTypeVisit;
+  /** Null when the visit's node names no Task Type. */
+  taskType: ActivityTaskTypeInfo | null;
   dueAt: string | null;
   moreInfo: TaskTypeMoreInfo | null;
   steps: ActivityStep[];
 }
 
-export interface ActivityCurrentTaskType {
+/** `GET /api/workflow/activities/{id}`: every visit in full, the request's own steps and the map. */
+export interface ActivityDetails {
   activity: ActivityHeader;
   currentState: ActivityCurrentState;
-  /** Set only when exactly one Task Type is current. */
-  currentTaskType: ActivityCurrentTaskTypeDetail | null;
-  /** Open steps the request itself owns (designs without Task Types). */
+  /** Every visit in start order: completed, repeated and parallel ones included. */
+  taskTypes: ActivityTaskTypeDetail[];
+  /** Every step the request itself owns, not only open ones. */
   activitySteps: ActivityStep[];
+  map: ActivityMap;
 }
+
+/**
+ * `GET /api/workflow/activities/{id}/current-task-type?visitId=…` (or `?workItemId=…`): one visit on its own, with
+ * the header, the map and the visits current now (identity only). Selector reads only: without a selector the server
+ * keeps its earlier body (`activity`, `currentState`, `currentTaskType`, `activitySteps`), which this app does not use.
+ */
+export interface ActivityTaskTypeView {
+  activity: ActivityHeader;
+  currentState: ActivityCurrentState;
+  currentTaskTypes: ActivityTaskTypeVisit[];
+  /** The selected visit. */
+  taskType: ActivityTaskTypeDetail | null;
+  /** Empty for a selected visit. */
+  activitySteps: ActivityStep[];
+  map: ActivityMap;
+}
+
+/** Which visit the stand-alone read shows: a visit by its execution, or the visit owning a task. */
+export type ActivityTaskTypeSelector = { visitId: string } | { workItemId: string };
 
 /** The `{ code, message }` body every failed operations call returns. */
 export interface ApiError {

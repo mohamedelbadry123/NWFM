@@ -18,18 +18,43 @@ describe('OperationsApiService activity reads', () => {
 
   afterEach(() => http.verify());
 
-  it('reads a field activity from the workflow API’s two GET endpoints, same origin', () => {
-    api.activityOverview('root-1').subscribe();
-    api.currentTaskType('root-1').subscribe();
+  it('reads a field activity and a selected Task Type visit from the two workflow GETs, same origin', () => {
+    api.activityDetails('root-1').subscribe();
+    api.taskTypeView('root-1', { visitId: 'exec-2' }).subscribe();
+    api.taskTypeView('root-1', { workItemId: 'task-9' }).subscribe();
 
     expect(http.expectOne('/api/workflow/activities/root-1').request.method).toBe('GET');
-    expect(http.expectOne('/api/workflow/activities/root-1/current-task-type').request.method).toBe(
+    const byVisit = http.expectOne(
+      (r) =>
+        r.url === '/api/workflow/activities/root-1/current-task-type' && r.params.has('visitId'),
+    ).request;
+    expect([
+      byVisit.method,
+      byVisit.params.get('visitId'),
+      byVisit.params.has('workItemId'),
+    ]).toEqual(['GET', 'exec-2', false]);
+    const byTask = http.expectOne(
+      (r) =>
+        r.url === '/api/workflow/activities/root-1/current-task-type' && r.params.has('workItemId'),
+    ).request;
+    expect([byTask.method, byTask.params.get('workItemId'), byTask.params.has('visitId')]).toEqual([
       'GET',
-    );
+      'task-9',
+      false,
+    ]);
   });
 
   it('no longer offers the retired detail, graph, audience or per-visit More Info calls', () => {
-    for (const retired of ['instance', 'graph', 'assignees', 'taskTypeMoreInfo'])
+    for (const retired of [
+      'instance',
+      'graph',
+      'assignees',
+      'taskTypeMoreInfo',
+      'activityOverview',
+      'currentTaskType',
+      'taskTypeVisit',
+      'workItemTaskTypeVisit',
+    ])
       expect(retired in api).toBe(false);
     // The grid popups keep their More Info reads.
     api.instanceMoreInfo('root-1').subscribe();

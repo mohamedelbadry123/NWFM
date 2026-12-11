@@ -30,6 +30,8 @@ import { InstanceDetailComponent } from './instance-detail.component';
           [embedded]="true"
           [openForm]="openForm()"
           [workItemId]="workItemId()"
+          [taskTypeExecutionId]="taskTypeExecutionId()"
+          [taskTypeOfWorkItem]="taskTypeOfWorkItem()"
           (changed)="changed.emit()"
         />
       }
@@ -46,6 +48,10 @@ export class InstanceDetailDialogComponent {
   readonly openForm = input<'fill' | 'preview' | null>(null);
   /** The grid row's task: the form opened is this task's, whatever else is current. */
   readonly workItemId = input<string | null>(null);
+  /** Open one Task Type visit on its own, by its execution. */
+  readonly taskTypeExecutionId = input<string | null>(null);
+  /** Open the Task Type visit owning `workItemId` on its own (the request itself when it owns the task). */
+  readonly taskTypeOfWorkItem = input(false);
   /** Something was recorded inside the dialog. */
   readonly changed = output<void>();
 }

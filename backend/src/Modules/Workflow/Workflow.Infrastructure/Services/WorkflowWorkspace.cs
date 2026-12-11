@@ -283,7 +283,7 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
     /// </summary>
     internal static async Task<WorkspaceTask> DescribeTaskAsync(WorkflowDbContext db, IWorkItemDtoAssembler assembler, IWorkflowGroupDirectory groups,
         IWorkflowRoleAssignments? roleAssignments, WorkflowInstance instance, OrgScopeSet scope, BusinessActivityConfiguration config, bool running,
-        WorkItem item, Guid effective, CancellationToken ct)
+        WorkItem item, Guid effective, CancellationToken ct, bool formPreviews = false)
     {
         var activityId = item.ActivityInstanceId;
         var member = item.AssignmentGroupId == Guid.Empty
@@ -293,7 +293,9 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
         var canAct = running && member && covered && (item.Status == WorkItemStatus.Pending || item.Status == WorkItemStatus.Claimed && item.ClaimedByUserId == effective);
         var completionBlocked = await db.IntegrationJobs.AnyAsync(j => j.ActivityInstanceId == activityId && j.ExecutionKind != "Callable" && j.IsActivityEvent && j.Required && j.Status != "Completed", ct)
             || await db.MappingInvocations.AnyAsync(i => i.OriginActivityId == activityId && i.ExecutionKind == "RequiredEvent" && !i.Applied, ct);
-        return new(await assembler.ToDtoAsync(item, true, ct), canAct, canAct ? null : !running ? "Workflow or parent is paused or finished." : !member ? "Assigned to other roles or a group."
+        // Form previews are asked for by the Operations detail reads only; the workspace keeps its own read as it was.
+        var dto = formPreviews ? await assembler.ToDtoAsync(item, true, includeFormPreviews: true, ct) : await assembler.ToDtoAsync(item, true, ct);
+        return new(dto, canAct, canAct ? null : !running ? "Workflow or parent is paused or finished." : !member ? "Assigned to other roles or a group."
             : !covered ? "This activity's department or activity type is outside your organization coverage." : "Task is completed or claimed by another user.", completionBlocked);
     }
 

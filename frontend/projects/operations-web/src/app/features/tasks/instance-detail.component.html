@@ -10,7 +10,7 @@
       (onClick)="refresh()"
     />
   </div>
-} @else if (!overview() || !activity()) {
+} @else if (!activity()) {
   <div class="flex justify-center p-10">
     <p-progress-spinner
       strokeWidth="4"
@@ -62,6 +62,15 @@
             (onClick)="cancelVisible.set(true)"
           />
         }
+        <p-button
+          [label]="t('Open workflow', 'فتح سير العمل')"
+          icon="pi pi-sitemap"
+          severity="secondary"
+          [outlined]="true"
+          size="small"
+          data-testid="open-workflow"
+          (onClick)="mapVisible.set(true)"
+        />
         @if (embedded()) {
           <p-button
             [label]="t('Open full page', 'فتح في صفحة كاملة')"
@@ -82,6 +91,42 @@
         />
       </div>
     </div>
+
+    @if (notice()) {
+      <p-message severity="info" styleClass="w-full" [text]="notice()" data-testid="notice" />
+    }
+
+    @if (selectedType(); as type) {
+      <!-- One visit on its own: say which, and what is current now, so a past visit never reads as current. -->
+      <div
+        class="flex flex-wrap items-center gap-2 rounded-xl border border-sky-300/60 bg-sky-50 px-4 py-2.5 text-sm dark:border-sky-800 dark:bg-sky-900/30"
+        data-testid="selected-visit-banner"
+      >
+        <i class="pi pi-briefcase text-sky-700 dark:text-sky-200"></i>
+        <span>{{ t('Showing one task type visit', 'عرض زيارة نوع مهمة واحدة') }}:</span>
+        <strong dir="auto">{{ visitName(type.visit) }}</strong>
+        <span data-testid="selected-visit-state">{{
+          type.visit.isCurrent ? t('Current', 'الحالي') : label(type.visit.status)
+        }}</span>
+        <span class="text-[var(--p-text-muted-color)]">·</span>
+        <span class="text-[var(--p-text-muted-color)]"
+          >{{ t('In progress now', 'قيد التنفيذ الآن') }}:</span
+        >
+        <span data-testid="standalone-current">{{
+          currentVisitNames() || t('No task type', 'لا يوجد نوع مهمة')
+        }}</span>
+        <p-button
+          class="ms-auto"
+          [label]="t('Show whole request', 'عرض الطلب كاملاً')"
+          icon="pi pi-list"
+          severity="secondary"
+          [text]="true"
+          size="small"
+          data-testid="show-activity"
+          (onClick)="openActivity()"
+        />
+      </div>
+    }
 
     @if (main.notes) {
       <div
@@ -146,11 +191,15 @@
         <div class="ops-fact">
           <span>{{ t('Task type', 'نوع المهمة') }}</span>
           <span data-testid="current-task-types">
-            {{ activeVisitNames() || '-' }}
+            {{ currentVisitNames() || '-' }}
           </span>
         </div>
         <div class="ops-fact">
-          <span>{{ t('Step', 'الخطوة') }}</span>
+          <span>{{
+            mode() === 'taskType'
+              ? t('Open steps here', 'الخطوات المفتوحة هنا')
+              : t('Step', 'الخطوة')
+          }}</span>
           <span>{{ currentStepsText() || '-' }}</span>
         </div>
         <div class="ops-fact">
@@ -205,7 +254,7 @@
           <span>{{ main.dueAt ? (main.dueAt | date: 'yyyy-MM-dd HH:mm') : '-' }}</span>
         </div>
         <div class="ops-fact">
-          <span>{{ t('Current step due', 'استحقاق الخطوة الحالية') }}</span>
+          <span>{{ t('Next step due', 'استحقاق الخطوة التالية') }}</span>
           <span [class.text-red-600]="overdue()">
             {{ nextDue() ? (nextDue() | date: 'yyyy-MM-dd HH:mm') : '-' }}
           </span>
@@ -217,497 +266,622 @@
       </section>
     </div>
 
-    <!-- The Task Types visited so far: who and in what status, nothing of their steps or forms. -->
-    <section class="flex flex-col gap-2" data-testid="visited-task-types">
-      <h3 class="text-sm font-semibold">{{ t('Task types visited', 'أنواع المهام التي تمت') }}</h3>
-      @for (visit of visits(); track visit.executionId) {
+    @if (selectedType(); as type) {
+      <!-- The selected visit alone, in the same shape as inside the activity. -->
+      <section class="flex flex-col gap-2" data-testid="selected-task-type">
         <article
-          class="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--app-border)] p-3 text-sm"
-          [class.ops-current]="visit.isCurrent"
-          [attr.data-visit]="visit.executionId"
+          class="rounded-xl border border-[var(--app-border)] p-3"
+          [class.ops-current]="type.visit.isCurrent"
+          [attr.data-visit]="type.visit.executionId"
         >
-          <i class="pi pi-briefcase text-[var(--p-primary-color)]"></i>
-          <span class="font-semibold" dir="auto">{{ visitName(visit) }}</span>
-          <p-tag [value]="label(visit.status)" [severity]="severity(visit.status)" />
-          @if (visit.isCurrent) {
-            <span class="app-badge app-badge--brand">{{ t('Current', 'الحالي') }}</span>
-          }
-          <span class="text-[var(--p-text-muted-color)]">{{ t('Status', 'الحالة') }}:</span>
-          <span class="font-medium" data-testid="task-type-status">{{
-            statusName(visit.businessStatus) || t('Not configured', 'غير محددة')
-          }}</span>
-          <span class="ms-auto text-xs text-[var(--p-text-muted-color)]">
-            {{ visit.startedAt | date: 'yyyy-MM-dd HH:mm' }}
-            @if (visit.endedAt) {
-              → {{ visit.endedAt | date: 'yyyy-MM-dd HH:mm' }}
-            }
-          </span>
+          <ng-container
+            [ngTemplateOutlet]="visitHeader"
+            [ngTemplateOutletContext]="{ $implicit: type }"
+          />
+          <ng-container
+            [ngTemplateOutlet]="visitBody"
+            [ngTemplateOutletContext]="{ $implicit: type }"
+          />
         </article>
-      } @empty {
-        <p
-          class="rounded-xl border border-dashed border-[var(--app-border)] p-4 text-center text-sm text-[var(--p-text-muted-color)]"
-        >
-          {{ t('No task type has started yet.', 'لم يبدأ أي نوع مهمة بعد.') }}
-        </p>
-      }
-    </section>
-
-    <!-- The main workflow: where the activity is now and the paths that may follow. -->
-    <section class="flex flex-col gap-2">
-      <h3 class="text-sm font-semibold">{{ t('Workflow progress', 'تقدم سير العمل') }}</h3>
-      @defer (on viewport) {
-        <ops-live-graph [map]="overview()!.map" />
-      } @placeholder {
-        <div class="h-40"></div>
-      }
-    </section>
-
-    <!-- The current Task Type: its steps in this visit, their forms and actions. -->
-    <section class="flex flex-col gap-2" data-testid="current-task-type">
-      <h3 class="text-sm font-semibold">{{ t('Current task type', 'نوع المهمة الحالي') }}</h3>
-      @switch (currentState()) {
-        @case ('Multiple') {
-          <p-message severity="info" styleClass="w-full" data-testid="current-multiple">
-            <span>
-              {{
-                t(
-                  'Several task types are in progress at the same time: ',
-                  'عدة أنواع مهام قيد التنفيذ في الوقت نفسه: '
-                )
-              }}<strong>{{ activeVisitNames() }}</strong
-              >.
-              {{
-                t(
-                  'Steps and forms are shown here only while one task type is in progress.',
-                  'تُعرض الخطوات والنماذج هنا فقط عندما يكون نوع مهمة واحد قيد التنفيذ.'
-                )
-              }}
-            </span>
-          </p-message>
-        }
-        @case ('None') {
-          <p
-            class="rounded-xl border border-dashed border-[var(--app-border)] p-4 text-center text-sm text-[var(--p-text-muted-color)]"
-            data-testid="current-none"
-          >
-            {{ t('No task type is in progress.', 'لا يوجد نوع مهمة قيد التنفيذ.') }}
-          </p>
-        }
-        @default {
-          @if (currentType(); as type) {
-            <article class="ops-current rounded-xl border border-[var(--app-border)] p-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <i class="pi pi-briefcase text-[var(--p-primary-color)]"></i>
-                <span class="font-semibold" dir="auto" data-testid="current-task-type-name">{{
-                  visitName(type.visit)
-                }}</span>
-                <p-tag
-                  [value]="label(type.visit.status)"
-                  [severity]="severity(type.visit.status)"
-                />
-                @if (statusName(type.visit.businessStatus); as typeStatus) {
-                  <span class="app-badge app-badge--brand"
-                    ><i class="pi pi-flag text-[0.65rem]"></i> {{ typeStatus }}</span
-                  >
-                }
-                <span class="ms-auto text-xs text-[var(--p-text-muted-color)]">
-                  {{ type.visit.startedAt | date: 'yyyy-MM-dd HH:mm' }}
-                  @if (type.dueAt) {
-                    · {{ t('Due', 'الاستحقاق') }}
-                    <span [class.text-red-600]="isOverdue(type.dueAt)">{{
-                      type.dueAt | date: 'yyyy-MM-dd HH:mm'
-                    }}</span>
-                  }
-                </span>
-              </div>
-              <div class="mt-2">
-                <p-button
-                  [label]="t('More Info', 'معلومات إضافية')"
-                  [icon]="moreInfoOpen() ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
-                  iconPos="right"
-                  severity="secondary"
-                  [text]="true"
-                  size="small"
-                  [ariaExpanded]="moreInfoOpen()"
-                  (onClick)="moreInfoOpen.set(!moreInfoOpen())"
-                />
-              </div>
-              @if (moreInfoOpen()) {
-                <div
-                  class="mt-1 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-alt)] p-3"
-                  data-testid="more-info"
-                >
-                  <ops-more-info-panel [info]="type.moreInfo" />
-                </div>
-              }
-            </article>
-          }
-        }
-      }
-    </section>
-
-    <!-- The work waiting on a person: the current Task Type's open steps and the request's own. -->
-    @if (openTasks().length || currentState() === 'Single') {
-      <section class="flex flex-col gap-2" data-testid="open-tasks">
-        <h3 class="text-sm font-semibold">{{ t('Open tasks', 'المهام المفتوحة') }}</h3>
-        @for (open of openTasks(); track open.item.task.id) {
-          @let task = open.item.task;
+      </section>
+    } @else {
+      <!-- Every Task Type visit: completed, repeated and parallel ones, each expandable to its own work. -->
+      <section class="flex flex-col gap-2" data-testid="visited-task-types">
+        <h3 class="text-sm font-semibold">{{ t('Task types', 'أنواع المهام') }}</h3>
+        @for (type of taskTypes(); track type.visit.executionId) {
+          @let open = isExpanded(type.visit.executionId);
           <article
             class="rounded-xl border border-[var(--app-border)] p-3"
-            [attr.data-task]="task.id"
+            [class.ops-current]="type.visit.isCurrent"
+            [attr.data-visit]="type.visit.executionId"
           >
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-semibold">{{ open.step.name }}</span>
-              <p-tag [value]="label(task.status)" [severity]="severity(task.status)" />
-              @if (statusName(open.step.businessStatus); as stepStatus) {
-                <span class="app-badge app-badge--brand"
-                  ><i class="pi pi-flag text-[0.65rem]"></i> {{ stepStatus }}</span
-                >
-              }
-              @if (isOverdue(task.dueAt)) {
-                <p-tag [value]="t('Overdue', 'متأخرة')" severity="danger" />
-              }
-              @if (open.item.assignedTeamName) {
-                <span class="app-badge app-badge--brand"
-                  ><i class="pi pi-users text-[0.65rem]"></i> {{ t('Team', 'الفريق') }}:
-                  {{ open.item.assignedTeamName }}</span
-                >
-              }
-              @if (open.step.nested) {
-                <span class="app-badge app-badge--rule">{{ open.step.executionName }}</span>
-              }
-              @if (open.step.instanceId === main.id) {
-                <span class="app-badge app-badge--rule">{{ t('Request step', 'خطوة الطلب') }}</span>
-              }
-              <div class="ms-auto flex flex-wrap items-center gap-2">
-                @if (task.selectedForm) {
-                  @if (open.item.canAct) {
-                    <p-button
-                      [label]="t('Fill form', 'تعبئة النموذج')"
-                      icon="pi pi-pencil"
-                      size="small"
-                      (onClick)="openFill(open)"
-                    />
-                  }
-                  <p-button
-                    [label]="t('Preview form', 'معاينة النموذج')"
-                    icon="pi pi-eye"
-                    severity="secondary"
-                    [outlined]="true"
-                    size="small"
-                    (onClick)="openPreviewActive(open)"
-                  />
-                }
-                @if (canAssign()) {
-                  @if (open.item.assignedTeamId) {
-                    <p-button
-                      [label]="t('Return to pool', 'إعادة إلى المجموعة')"
-                      icon="pi pi-replay"
-                      severity="secondary"
-                      [text]="true"
-                      size="small"
-                      [loading]="busyTask() === task.id"
-                      (onClick)="clearTeam(task.id)"
-                    />
-                  } @else {
-                    <p-button
-                      [label]="t('Assign to team', 'إسناد إلى فريق')"
-                      icon="pi pi-users"
-                      severity="secondary"
-                      [outlined]="true"
-                      size="small"
-                      (onClick)="openAssign(open)"
-                    />
-                  }
-                }
-              </div>
-            </div>
-
-            <div class="mt-2 grid grid-cols-1 gap-x-6 text-sm sm:grid-cols-3">
-              <div class="flex flex-col gap-0.5 py-1.5">
-                <span class="text-[var(--p-text-muted-color)]">{{
-                  t('Assigned to', 'مسندة إلى')
-                }}</span>
-                <span class="font-medium">{{
-                  open.item.assignedTeamName ||
-                    open.item.assignedTo ||
-                    task.assignmentGroupName ||
-                    '-'
-                }}</span>
-              </div>
-              <div class="flex flex-col gap-0.5 py-1.5">
-                <span class="text-[var(--p-text-muted-color)]">{{ t('Held by', 'لدى') }}</span>
-                <span class="font-medium">{{
-                  open.item.claimedByName ||
-                    (task.claimedByUserId
-                      ? t('Another user', 'مستخدم آخر')
-                      : t('Nobody yet', 'لا أحد بعد'))
-                }}</span>
-              </div>
-              <div class="flex flex-col gap-0.5 py-1.5">
-                <span class="text-[var(--p-text-muted-color)]">{{ t('Due', 'الاستحقاق') }}</span>
-                <span class="font-medium" [class.text-red-600]="isOverdue(task.dueAt)">{{
-                  task.dueAt ? (task.dueAt | date: 'yyyy-MM-dd HH:mm') : '-'
-                }}</span>
-              </div>
-            </div>
-
-            @if (instructions(task); as text) {
-              <div
-                class="mt-3 flex items-start gap-2 rounded-xl border-s-[3px] p-3 text-sm"
-                style="background: var(--acc-brand-bg); border-color: var(--p-primary-color)"
-              >
-                <i class="pi pi-info-circle mt-0.5 text-[var(--p-primary-color)]"></i>
-                <div class="flex flex-col gap-1">
-                  <span
-                    class="text-xs font-semibold uppercase tracking-wide text-[var(--p-text-muted-color)]"
-                  >
-                    {{ t('Instructions', 'التعليمات') }}
-                  </span>
-                  <span class="whitespace-pre-line font-medium">{{ text }}</span>
-                </div>
-              </div>
-            }
-
-            @if (open.item.completionBlocked) {
-              <p-message
-                severity="warn"
-                styleClass="mt-3 w-full"
-                [text]="
-                  t(
-                    'Required integrations of this step are still running; completion may be refused until they finish.',
-                    'لا تزال تكاملات مطلوبة لهذه الخطوة قيد التنفيذ؛ قد يُرفض الإنجاز حتى تنتهي.'
-                  )
-                "
+              <p-button
+                [icon]="open ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"
+                severity="secondary"
+                [text]="true"
+                [rounded]="true"
+                size="small"
+                [ariaLabel]="open ? t('Collapse', 'طي') : t('Expand', 'توسيع')"
+                [ariaExpanded]="open"
+                data-testid="toggle-visit"
+                (onClick)="toggleVisit(type.visit.executionId)"
               />
-            }
-
-            @if (submittedFormsOf(task).length) {
-              <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                <span class="text-[var(--p-text-muted-color)]"
-                  >{{ t('Already submitted on this step', 'أُرسل سابقاً في هذه الخطوة') }}:</span
-                >
-                @for (form of submittedFormsOf(task); track form.key) {
-                  <p-button
-                    [label]="
-                      formTitle(form.schemaJson) + ' · ' + (form.submittedAt | date: 'MM-dd HH:mm')
-                    "
-                    icon="pi pi-eye"
-                    severity="secondary"
-                    [text]="true"
-                    size="small"
-                    (onClick)="openPreview(task, open.step.name, form)"
-                  />
-                }
+              <div class="min-w-0 flex-1">
+                <ng-container
+                  [ngTemplateOutlet]="visitHeader"
+                  [ngTemplateOutletContext]="{ $implicit: type }"
+                />
               </div>
-            }
-
-            @if (open.item.canAct && !task.selectedForm) {
-              @let draft = draftFor(task.id);
-              <div class="mt-3 flex flex-col gap-3 border-t border-[var(--app-border)] pt-3">
-                @if (task.formFields?.length) {
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    @for (field of task.formFields!; track field.key) {
-                      @let fieldId = 'f-' + task.id + '-' + field.key;
-                      <div
-                        class="flex flex-col gap-1.5"
-                        [class.sm:col-span-2]="field.type === 'textarea'"
-                      >
-                        <label [for]="fieldId" class="text-sm font-medium">
-                          {{ locale.name(field.labelEn, field.labelAr) }}
-                          @if (field.required) {
-                            <span class="text-red-500">*</span>
-                          }
-                        </label>
-                        @switch (field.type) {
-                          @case ('textarea') {
-                            <textarea
-                              pTextarea
-                              [id]="fieldId"
-                              rows="3"
-                              class="w-full"
-                              [ngModel]="draft.values[field.key]"
-                              (ngModelChange)="draft.values[field.key] = $event"
-                            ></textarea>
-                          }
-                          @case ('select') {
-                            <p-select
-                              [inputId]="fieldId"
-                              [options]="choiceOptions(field)"
-                              optionLabel="label"
-                              optionValue="value"
-                              [showClear]="true"
-                              placeholder="—"
-                              appendTo="body"
-                              styleClass="w-full"
-                              [ngModel]="draft.values[field.key]"
-                              (ngModelChange)="draft.values[field.key] = $event ?? undefined"
-                            />
-                          }
-                          @case ('checkbox') {
-                            <p-checkbox
-                              [inputId]="fieldId"
-                              [binary]="true"
-                              [ngModel]="draft.values[field.key] === true"
-                              (ngModelChange)="draft.values[field.key] = $event"
-                            />
-                          }
-                          @case ('boolean') {
-                            <p-checkbox
-                              [inputId]="fieldId"
-                              [binary]="true"
-                              [ngModel]="draft.values[field.key] === true"
-                              (ngModelChange)="draft.values[field.key] = $event"
-                            />
-                          }
-                          @default {
-                            <input
-                              pInputText
-                              [id]="fieldId"
-                              class="w-full"
-                              [type]="inputType(field)"
-                              [ngModel]="draft.values[field.key]"
-                              (ngModelChange)="
-                                draft.values[field.key] =
-                                  field.type === 'number' ? toNumber($event) : $event
-                              "
-                            />
-                          }
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-                <div class="flex flex-col gap-1.5">
-                  <label [for]="'c-' + task.id" class="text-sm font-medium">{{
-                    t('Comment', 'تعليق')
-                  }}</label>
-                  <textarea
-                    pTextarea
-                    [id]="'c-' + task.id"
-                    rows="2"
-                    maxlength="4000"
-                    class="w-full"
-                    [(ngModel)]="draft.comment"
-                    [placeholder]="
-                      t(
-                        'Required when rejecting or when the outcome asks for it',
-                        'مطلوب عند الرفض أو عندما تتطلبه النتيجة'
-                      )
-                    "
-                  ></textarea>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  @for (outcome of outcomes(task.availableOutcomes); track outcome.outcomeKey) {
-                    <p-button
-                      [label]="locale.name(outcome.name, outcome.nameAr)"
-                      [icon]="isNegative(outcome) ? 'pi pi-times' : 'pi pi-check'"
-                      [severity]="isNegative(outcome) ? 'danger' : 'primary'"
-                      [loading]="busyTask() === task.id"
-                      [disabled]="!!busyTask()"
-                      (onClick)="act(task, outcome)"
-                    />
-                  }
-                  <p-button
-                    [label]="t('Add comment only', 'إضافة تعليق فقط')"
-                    icon="pi pi-comment"
-                    severity="secondary"
-                    [outlined]="true"
-                    [disabled]="!!busyTask() || !draft.comment.trim()"
-                    (onClick)="comment(task.id)"
-                  />
-                </div>
-              </div>
-            } @else if (!open.item.canAct && open.item.disabledReason) {
-              <p class="mt-2 text-sm text-[var(--p-text-muted-color)]">
-                <i class="pi pi-lock me-1 text-xs"></i>{{ open.item.disabledReason }}
-              </p>
+              <p-button
+                [label]="t('Open task type', 'فتح نوع المهمة')"
+                icon="pi pi-external-link"
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                data-testid="open-visit"
+                (onClick)="openVisit(type.visit.executionId)"
+              />
+            </div>
+            @if (open) {
+              <ng-container
+                [ngTemplateOutlet]="visitBody"
+                [ngTemplateOutletContext]="{ $implicit: type }"
+              />
             }
           </article>
         } @empty {
           <p
             class="rounded-xl border border-dashed border-[var(--app-border)] p-4 text-center text-sm text-[var(--p-text-muted-color)]"
           >
-            {{
-              t('No task is waiting for a person right now.', 'لا توجد مهمة بانتظار شخص حالياً.')
-            }}
+            {{ t('No task type has started yet.', 'لم يبدأ أي نوع مهمة بعد.') }}
           </p>
         }
       </section>
-    }
 
-    <!-- What this visit's earlier steps recorded, oldest first. -->
-    @if (completedSteps().length) {
-      <section class="flex flex-col gap-2" data-testid="completed-steps">
-        <h3 class="text-sm font-semibold">{{ t('Completed steps', 'الخطوات المكتملة') }}</h3>
-        @for (done of completedSteps(); track done.item.task.id) {
-          @let task = done.item.task;
-          <article class="rounded-xl border border-[var(--app-border)] p-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <i class="pi pi-check-circle text-green-600"></i>
-              <span class="font-semibold">{{ done.step.name }}</span>
-              @if (task.actionTaken) {
-                <p-tag [value]="outcomeName(task)" [severity]="outcomeSeverity(task.actionTaken)" />
-              }
-              @if (done.step.nested) {
-                <span class="app-badge app-badge--rule">{{ done.step.executionName }}</span>
-              }
-              <span class="ms-auto text-xs text-[var(--p-text-muted-color)]">
-                {{ task.completedAt | date: 'yyyy-MM-dd HH:mm' }}
-                @if (done.item.completedByName; as who) {
-                  — {{ who }}
-                }
-              </span>
-            </div>
-            @if (task.commentText) {
-              <p class="mt-1 text-sm italic text-[var(--p-text-muted-color)]">
-                “{{ task.commentText }}”
-              </p>
-            }
-            @for (form of submittedFormsOf(task); track form.key) {
-              <div
-                class="mt-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-alt)] p-2.5"
-              >
-                <div class="mb-1.5 flex flex-wrap items-center gap-2 text-sm">
-                  <span class="font-medium">{{ formTitle(form.schemaJson) }}</span>
-                  <span class="app-badge app-badge--code">v{{ form.versionNo }}</span>
-                  @if (form.routedTo) {
-                    <span class="app-badge app-badge--rule"
-                      ><i class="pi pi-directions text-[0.65rem]"></i> {{ form.routedTo }}</span
-                    >
-                  }
-                  <span class="ms-auto">
-                    <p-button
-                      [label]="t('Preview', 'معاينة')"
-                      icon="pi pi-eye"
-                      severity="secondary"
-                      [text]="true"
-                      size="small"
-                      (onClick)="openPreview(task, done.step.name, form)"
-                    />
-                  </span>
-                </div>
-                <div class="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-                  @for (entry of answerEntries(form); track entry.key) {
-                    <div
-                      class="flex items-baseline justify-between gap-3 border-b border-dashed border-[var(--app-border)] py-1"
-                    >
-                      <span class="shrink-0 text-[var(--p-text-muted-color)]">{{
-                        entry.label
-                      }}</span>
-                      <span class="text-end font-medium">{{ entry.value }}</span>
-                    </div>
-                  }
-                </div>
-              </div>
-            }
-          </article>
-        }
-      </section>
+      @if (activitySteps().length) {
+        <!-- Steps the request itself owns (designs without Task Types): they belong to no visit. -->
+        <section class="flex flex-col gap-2" data-testid="request-steps">
+          <h3 class="text-sm font-semibold">{{ t('Request steps', 'خطوات الطلب') }}</h3>
+          @for (step of topSteps(activitySteps()); track step.stepExecutionId) {
+            <ng-container
+              [ngTemplateOutlet]="stepNode"
+              [ngTemplateOutletContext]="{ $implicit: step, all: activitySteps() }"
+            />
+          }
+        </section>
+      }
     }
   </div>
 }
 
+<!-- A visit's identity line: name, run status, whether it is current now, its business status and dates. -->
+<ng-template #visitHeader let-type>
+  <div class="flex flex-wrap items-center gap-2 text-sm">
+    <i class="pi pi-briefcase text-[var(--p-primary-color)]"></i>
+    <span class="font-semibold" dir="auto" data-testid="visit-name">{{
+      visitName(type.visit)
+    }}</span>
+    <p-tag [value]="label(type.visit.status)" [severity]="severity(type.visit.status)" />
+    @if (type.visit.isCurrent) {
+      <span class="app-badge app-badge--brand" data-testid="visit-current">{{
+        t('Current', 'الحالي')
+      }}</span>
+    }
+    <span class="text-[var(--p-text-muted-color)]">{{ t('Status', 'الحالة') }}:</span>
+    <span class="font-medium" data-testid="task-type-status">{{
+      statusName(type.visit.businessStatus) || t('Not configured', 'غير محددة')
+    }}</span>
+    <span class="ms-auto text-xs text-[var(--p-text-muted-color)]">
+      {{ type.visit.startedAt | date: 'yyyy-MM-dd HH:mm' }}
+      @if (type.visit.endedAt) {
+        → {{ type.visit.endedAt | date: 'yyyy-MM-dd HH:mm' }}
+      }
+      @if (type.dueAt) {
+        · {{ t('Due', 'الاستحقاق') }}
+        <span [class.text-red-600]="type.visit.isCurrent && isOverdue(type.dueAt)">{{
+          type.dueAt | date: 'yyyy-MM-dd HH:mm'
+        }}</span>
+      }
+    </span>
+  </div>
+</ng-template>
+
+<!-- A visit's work: its Task Type, its More Info and its steps with their tasks and forms. -->
+<ng-template #visitBody let-type>
+  <div class="mt-3 flex flex-col gap-3" data-testid="visit-body">
+    <div
+      class="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-alt)] p-3 text-sm"
+      data-testid="visit-info"
+    >
+      <h4 class="ops-section-title">
+        <i class="pi pi-info-circle text-[var(--p-primary-color)]"></i>
+        {{ t('General information', 'معلومات عامة') }}
+      </h4>
+      @if (typeInfo(type); as info) {
+        <div class="ops-fact">
+          <span>{{ t('Task type', 'نوع المهمة') }}</span>
+          <span>
+            {{ info.name }}
+            <span class="app-badge app-badge--code ms-1" dir="ltr">{{ type.taskType.code }}</span>
+            @if (!type.taskType.isActive) {
+              <span class="app-badge ms-1">{{ t('Retired', 'موقوف') }}</span>
+            }
+          </span>
+        </div>
+        @if (info.description) {
+          <div class="ops-fact">
+            <span>{{ t('Description', 'الوصف') }}</span>
+            <span class="whitespace-pre-line">{{ info.description }}</span>
+          </div>
+        }
+      }
+      <div class="ops-fact">
+        <span>{{ t('Visit', 'الزيارة') }}</span>
+        <span>{{ type.visit.visit }}</span>
+      </div>
+      <div class="ops-fact ops-fact-last">
+        <span>{{ t('Phase', 'المرحلة') }}</span>
+        <span>{{ type.visit.phase || '-' }}</span>
+      </div>
+    </div>
+
+    <div>
+      <p-button
+        [label]="t('More Info', 'معلومات إضافية')"
+        [icon]="moreInfoOpen(type.visit.executionId) ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+        iconPos="right"
+        severity="secondary"
+        [text]="true"
+        size="small"
+        [ariaExpanded]="moreInfoOpen(type.visit.executionId)"
+        (onClick)="toggleMoreInfo(type.visit.executionId)"
+      />
+      @if (moreInfoOpen(type.visit.executionId)) {
+        <div
+          class="mt-1 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-alt)] p-3"
+          data-testid="more-info"
+        >
+          <ops-more-info-panel [info]="type.moreInfo" />
+        </div>
+      }
+    </div>
+
+    <div class="flex flex-col gap-2" data-testid="visit-steps">
+      <h4 class="ops-section-title">
+        <i class="pi pi-list-check text-[var(--p-primary-color)]"></i>
+        {{ t('Steps', 'الخطوات') }}
+      </h4>
+      @for (step of topSteps(type.steps); track step.stepExecutionId) {
+        <ng-container
+          [ngTemplateOutlet]="stepNode"
+          [ngTemplateOutletContext]="{ $implicit: step, all: type.steps }"
+        />
+      } @empty {
+        <p
+          class="rounded-xl border border-dashed border-[var(--app-border)] p-3 text-center text-sm text-[var(--p-text-muted-color)]"
+        >
+          {{
+            t(
+              'No step of this visit is visible to you yet.',
+              'لا توجد خطوة ظاهرة لك في هذه الزيارة بعد.'
+            )
+          }}
+        </p>
+      }
+    </div>
+  </div>
+</ng-template>
+
+<!-- A step with its tasks, then the steps of the run it called, nested under it. -->
+<ng-template #stepNode let-step let-all="all">
+  <div class="flex flex-col gap-2" [attr.data-step]="step.stepExecutionId">
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      <i
+        [class]="
+          step.type === 'CallActivity'
+            ? 'pi pi-sitemap text-[var(--p-text-muted-color)]'
+            : 'pi pi-check-square text-[var(--p-primary-color)]'
+        "
+      ></i>
+      <span class="font-semibold">{{ step.name }}</span>
+      <p-tag [value]="label(step.status)" [severity]="severity(step.status)" />
+      @if (statusName(step.businessStatus); as stepStatus) {
+        <span class="app-badge app-badge--brand"
+          ><i class="pi pi-flag text-[0.65rem]"></i> {{ stepStatus }}</span
+        >
+      }
+      @if (step.instanceId === activity()?.id) {
+        <span class="app-badge app-badge--rule">{{ t('Request step', 'خطوة الطلب') }}</span>
+      } @else {
+        <span class="app-badge app-badge--rule" data-testid="step-owner">{{
+          step.executionName
+        }}</span>
+      }
+      <span class="ms-auto text-xs text-[var(--p-text-muted-color)]">
+        {{ step.startedAt | date: 'yyyy-MM-dd HH:mm' }}
+        @if (step.completedAt) {
+          → {{ step.completedAt | date: 'yyyy-MM-dd HH:mm' }}
+        }
+      </span>
+    </div>
+    @for (item of step.tasks; track item.task.id) {
+      <ng-container
+        [ngTemplateOutlet]="taskCard"
+        [ngTemplateOutletContext]="{ $implicit: item, step: step }"
+      />
+    }
+    @if (childSteps(all, step); as children) {
+      @if (children.length) {
+        <div class="ops-nested flex flex-col gap-2" data-testid="nested-steps">
+          @for (child of children; track child.stepExecutionId) {
+            <ng-container
+              [ngTemplateOutlet]="stepNode"
+              [ngTemplateOutletContext]="{ $implicit: child, all: all }"
+            />
+          }
+        </div>
+      }
+    }
+  </div>
+</ng-template>
+
+<!-- One task: who holds it, its forms (submitted and still unfilled) and what the caller may do. -->
+<ng-template #taskCard let-item let-step="step">
+  @let task = item.task;
+  @let stepTask = { item: item, step: step };
+  <article class="rounded-xl border border-[var(--app-border)] p-3" [attr.data-task]="task.id">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-semibold">{{ step.name }}</span>
+      <p-tag [value]="label(task.status)" [severity]="severity(task.status)" />
+      @if (task.actionTaken) {
+        <p-tag [value]="outcomeName(task)" [severity]="outcomeSeverity(task.actionTaken)" />
+      }
+      @if (isOpen(task) && isOverdue(task.dueAt)) {
+        <p-tag [value]="t('Overdue', 'متأخرة')" severity="danger" />
+      }
+      @if (item.assignedTeamName) {
+        <span class="app-badge app-badge--brand"
+          ><i class="pi pi-users text-[0.65rem]"></i> {{ t('Team', 'الفريق') }}:
+          {{ item.assignedTeamName }}</span
+        >
+      }
+      <div class="ms-auto flex flex-wrap items-center gap-2">
+        @if (isOpen(task) && task.selectedForm) {
+          @if (item.canAct) {
+            <p-button
+              [label]="t('Fill form', 'تعبئة النموذج')"
+              icon="pi pi-pencil"
+              size="small"
+              data-testid="fill-form"
+              (onClick)="openFill(stepTask)"
+            />
+          }
+          <p-button
+            [label]="t('Preview form', 'معاينة النموذج')"
+            icon="pi pi-eye"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            (onClick)="openPreviewActive(stepTask)"
+          />
+        }
+        @if (isOpen(task) && canAssign()) {
+          @if (item.assignedTeamId) {
+            <p-button
+              [label]="t('Return to pool', 'إعادة إلى المجموعة')"
+              icon="pi pi-replay"
+              severity="secondary"
+              [text]="true"
+              size="small"
+              [loading]="busyTask() === task.id"
+              (onClick)="clearTeam(task.id)"
+            />
+          } @else {
+            <p-button
+              [label]="t('Assign to team', 'إسناد إلى فريق')"
+              icon="pi pi-users"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              (onClick)="openAssign(stepTask)"
+            />
+          }
+        }
+      </div>
+    </div>
+
+    <div class="mt-2 grid grid-cols-1 gap-x-6 text-sm sm:grid-cols-3">
+      <div class="flex flex-col gap-0.5 py-1.5">
+        <span class="text-[var(--p-text-muted-color)]">{{ t('Assigned to', 'مسندة إلى') }}</span>
+        <span class="font-medium">{{
+          item.assignedTeamName || item.assignedTo || task.assignmentGroupName || '-'
+        }}</span>
+      </div>
+      <div class="flex flex-col gap-0.5 py-1.5">
+        @if (isOpen(task)) {
+          <span class="text-[var(--p-text-muted-color)]">{{ t('Held by', 'لدى') }}</span>
+          <span class="font-medium">{{
+            item.claimedByName ||
+              (task.claimedByUserId
+                ? t('Another user', 'مستخدم آخر')
+                : t('Nobody yet', 'لا أحد بعد'))
+          }}</span>
+        } @else {
+          <span class="text-[var(--p-text-muted-color)]">{{ t('Completed by', 'أنجزها') }}</span>
+          <span class="font-medium">{{ item.completedByName || '-' }}</span>
+        }
+      </div>
+      <div class="flex flex-col gap-0.5 py-1.5">
+        @if (isOpen(task)) {
+          <span class="text-[var(--p-text-muted-color)]">{{ t('Due', 'الاستحقاق') }}</span>
+          <span class="font-medium" [class.text-red-600]="isOverdue(task.dueAt)">{{
+            task.dueAt ? (task.dueAt | date: 'yyyy-MM-dd HH:mm') : '-'
+          }}</span>
+        } @else {
+          <span class="text-[var(--p-text-muted-color)]">{{ t('Completed', 'اكتملت') }}</span>
+          <span class="font-medium">{{
+            task.completedAt ? (task.completedAt | date: 'yyyy-MM-dd HH:mm') : '-'
+          }}</span>
+        }
+      </div>
+    </div>
+
+    @if (task.commentText) {
+      <p class="mt-1 text-sm italic text-[var(--p-text-muted-color)]">“{{ task.commentText }}”</p>
+    }
+
+    @if (isOpen(task) && instructions(task); as text) {
+      <div
+        class="mt-3 flex items-start gap-2 rounded-xl border-s-[3px] p-3 text-sm"
+        style="background: var(--acc-brand-bg); border-color: var(--p-primary-color)"
+      >
+        <i class="pi pi-info-circle mt-0.5 text-[var(--p-primary-color)]"></i>
+        <div class="flex flex-col gap-1">
+          <span
+            class="text-xs font-semibold uppercase tracking-wide text-[var(--p-text-muted-color)]"
+          >
+            {{ t('Instructions', 'التعليمات') }}
+          </span>
+          <span class="whitespace-pre-line font-medium">{{ text }}</span>
+        </div>
+      </div>
+    }
+
+    @if (isOpen(task) && item.completionBlocked) {
+      <p-message
+        severity="warn"
+        styleClass="mt-3 w-full"
+        [text]="
+          t(
+            'Required integrations of this step are still running; completion may be refused until they finish.',
+            'لا تزال تكاملات مطلوبة لهذه الخطوة قيد التنفيذ؛ قد يُرفض الإنجاز حتى تنتهي.'
+          )
+        "
+      />
+    }
+
+    <!-- The step's forms: what was submitted, with its answers, and what is still unfilled. -->
+    @for (form of submittedFormsOf(task); track form.key) {
+      <div
+        class="mt-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-alt)] p-2.5"
+        data-testid="form-submitted"
+      >
+        <div class="mb-1.5 flex flex-wrap items-center gap-2 text-sm">
+          <p-tag [value]="t('Submitted', 'مُرسل')" severity="success" />
+          <span class="font-medium">{{ formTitle(form.schemaJson) }}</span>
+          <span class="app-badge app-badge--code">v{{ form.versionNo }}</span>
+          @if (form.submittedAt) {
+            <span class="text-xs text-[var(--p-text-muted-color)]">{{
+              form.submittedAt | date: 'yyyy-MM-dd HH:mm'
+            }}</span>
+          }
+          @if (form.routedTo) {
+            <span class="app-badge app-badge--rule"
+              ><i class="pi pi-directions text-[0.65rem]"></i> {{ form.routedTo }}</span
+            >
+          }
+          <span class="ms-auto">
+            <p-button
+              [label]="t('Preview', 'معاينة')"
+              icon="pi pi-eye"
+              severity="secondary"
+              [text]="true"
+              size="small"
+              data-testid="preview-submitted"
+              (onClick)="openPreview(task, step.name, form)"
+            />
+          </span>
+        </div>
+        <div class="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          @for (entry of answerEntries(form); track entry.key) {
+            <div
+              class="flex items-baseline justify-between gap-3 border-b border-dashed border-[var(--app-border)] py-1"
+            >
+              <span class="shrink-0 text-[var(--p-text-muted-color)]">{{ entry.label }}</span>
+              <span class="text-end font-medium">{{ entry.value }}</span>
+            </div>
+          }
+        </div>
+      </div>
+    }
+    @for (form of pendingFormsOf(task); track form.key) {
+      <div
+        class="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[var(--app-border)] p-2.5 text-sm"
+        data-testid="form-unsubmitted"
+        [attr.data-active]="form.active"
+      >
+        <p-tag [value]="t('Not submitted', 'غير مُرسل')" severity="warn" />
+        <span class="font-medium">{{ formTitle(form.schemaJson, form.name) }}</span>
+        <span class="app-badge app-badge--code">v{{ form.versionNo }}</span>
+        @if (form.active) {
+          <span class="text-xs text-[var(--p-text-muted-color)]">{{
+            item.canAct
+              ? t('Ready for you to fill', 'جاهز لتعبئتك')
+              : t('Waiting to be filled', 'بانتظار التعبئة')
+          }}</span>
+        } @else {
+          <!-- Not the active form: a blank, read-only preview of the version it is bound to; never filled here. -->
+          <span class="ms-auto">
+            @if (form.schemaJson) {
+              <p-button
+                [label]="t('Preview', 'معاينة')"
+                icon="pi pi-eye"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                data-testid="preview-unsubmitted"
+                (onClick)="openPreviewPending(task, step.name, form)"
+              />
+            } @else {
+              <span
+                class="text-xs text-[var(--p-text-muted-color)]"
+                data-testid="preview-unavailable"
+                >{{ t('Preview unavailable', 'المعاينة غير متاحة') }}</span
+              >
+            }
+          </span>
+        }
+      </div>
+    }
+
+    @if (isOpen(task) && item.canAct && !task.selectedForm) {
+      @let draft = draftFor(task.id);
+      <div class="mt-3 flex flex-col gap-3 border-t border-[var(--app-border)] pt-3">
+        @if (task.formFields?.length) {
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            @for (field of task.formFields!; track field.key) {
+              @let fieldId = 'f-' + task.id + '-' + field.key;
+              <div class="flex flex-col gap-1.5" [class.sm:col-span-2]="field.type === 'textarea'">
+                <label [for]="fieldId" class="text-sm font-medium">
+                  {{ locale.name(field.labelEn, field.labelAr) }}
+                  @if (field.required) {
+                    <span class="text-red-500">*</span>
+                  }
+                </label>
+                @switch (field.type) {
+                  @case ('textarea') {
+                    <textarea
+                      pTextarea
+                      [id]="fieldId"
+                      rows="3"
+                      class="w-full"
+                      [ngModel]="draft.values[field.key]"
+                      (ngModelChange)="draft.values[field.key] = $event"
+                    ></textarea>
+                  }
+                  @case ('select') {
+                    <p-select
+                      [inputId]="fieldId"
+                      [options]="choiceOptions(field)"
+                      optionLabel="label"
+                      optionValue="value"
+                      [showClear]="true"
+                      placeholder="—"
+                      appendTo="body"
+                      styleClass="w-full"
+                      [ngModel]="draft.values[field.key]"
+                      (ngModelChange)="draft.values[field.key] = $event ?? undefined"
+                    />
+                  }
+                  @case ('checkbox') {
+                    <p-checkbox
+                      [inputId]="fieldId"
+                      [binary]="true"
+                      [ngModel]="draft.values[field.key] === true"
+                      (ngModelChange)="draft.values[field.key] = $event"
+                    />
+                  }
+                  @case ('boolean') {
+                    <p-checkbox
+                      [inputId]="fieldId"
+                      [binary]="true"
+                      [ngModel]="draft.values[field.key] === true"
+                      (ngModelChange)="draft.values[field.key] = $event"
+                    />
+                  }
+                  @default {
+                    <input
+                      pInputText
+                      [id]="fieldId"
+                      class="w-full"
+                      [type]="inputType(field)"
+                      [ngModel]="draft.values[field.key]"
+                      (ngModelChange)="
+                        draft.values[field.key] =
+                          field.type === 'number' ? toNumber($event) : $event
+                      "
+                    />
+                  }
+                }
+              </div>
+            }
+          </div>
+        }
+        <div class="flex flex-col gap-1.5">
+          <label [for]="'c-' + task.id" class="text-sm font-medium">{{
+            t('Comment', 'تعليق')
+          }}</label>
+          <textarea
+            pTextarea
+            [id]="'c-' + task.id"
+            rows="2"
+            maxlength="4000"
+            class="w-full"
+            [(ngModel)]="draft.comment"
+            [placeholder]="
+              t(
+                'Required when rejecting or when the outcome asks for it',
+                'مطلوب عند الرفض أو عندما تتطلبه النتيجة'
+              )
+            "
+          ></textarea>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          @for (outcome of outcomes(task.availableOutcomes); track outcome.outcomeKey) {
+            <p-button
+              [label]="locale.name(outcome.name, outcome.nameAr)"
+              [icon]="isNegative(outcome) ? 'pi pi-times' : 'pi pi-check'"
+              [severity]="isNegative(outcome) ? 'danger' : 'primary'"
+              [loading]="busyTask() === task.id"
+              [disabled]="!!busyTask()"
+              (onClick)="act(task, outcome)"
+            />
+          }
+          <p-button
+            [label]="t('Add comment only', 'إضافة تعليق فقط')"
+            icon="pi pi-comment"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="!!busyTask() || !draft.comment.trim()"
+            (onClick)="comment(task.id)"
+          />
+        </div>
+      </div>
+    } @else if (isOpen(task) && !item.canAct && item.disabledReason) {
+      <p class="mt-2 text-sm text-[var(--p-text-muted-color)]">
+        <i class="pi pi-lock me-1 text-xs"></i>{{ item.disabledReason }}
+      </p>
+    }
+  </article>
+</ng-template>
+
+<p-dialog
+  [visible]="mapVisible()"
+  (visibleChange)="mapVisible.set($event)"
+  [header]="t('Workflow', 'سير العمل')"
+  [modal]="true"
+  [maximizable]="true"
+  [draggable]="true"
+  [resizable]="false"
+  appendTo="body"
+  [style]="{ width: '1100px' }"
+  [breakpoints]="{ '1100px': '95vw' }"
+>
+  @if (mapVisible() && map(); as workflow) {
+    <ops-live-graph [map]="workflow" [selection]="mapSelection()" />
+  }
+</p-dialog>
 <ops-step-form-dialog
   [(visible)]="formVisible"
   [view]="formView()"

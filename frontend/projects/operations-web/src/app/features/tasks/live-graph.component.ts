@@ -33,10 +33,24 @@ const GATEWAYS = new Set([
   'JoinGateway',
 ]);
 
-/** The CSS classes of a map node: its own state, then whether it lies ahead of a current position. */
-export function mapNodeClass(node: ActivityMapNode): string {
+/**
+ * A Task Type visit opened on its own, focused on the map apart from the current positions. Its own status is shown,
+ * so an earlier visit of a node that is current again (rework) is never presented as the current one.
+ */
+export interface MapSelection {
+  nodeKey: string;
+  label: string;
+  status: string;
+  isCurrent: boolean;
+}
+
+/**
+ * The CSS classes of a map node: its own state, whether it lies ahead of a current position, and whether it is the
+ * selected visit's node.
+ */
+export function mapNodeClass(node: ActivityMapNode, selected = false): string {
   const future = node.future ? ` live-node--${node.future.toLowerCase()}` : '';
-  return `live-node live-node--${node.state.toLowerCase()}${future}`;
+  return `live-node live-node--${node.state.toLowerCase()}${future}${selected ? ' live-node--selected' : ''}`;
 }
 
 /** The CSS classes of a connection: walked, leading into the current work, or a path ahead (dashed when decided). */
@@ -85,6 +99,27 @@ export function mapEdgeClass(
         } @else {
           <span></span>
         }
+        @if (selection(); as picked) {
+          <div
+            class="flex items-center gap-3 rounded-xl border border-sky-300/60 bg-sky-50 px-4 py-2.5 dark:border-sky-800 dark:bg-sky-900/30"
+            data-testid="map-selected"
+          >
+            <span class="live-legend live-legend--selected"></span>
+            <div class="min-w-0">
+              <p
+                class="text-[11px] font-semibold uppercase tracking-widest text-sky-700 dark:text-sky-200"
+              >
+                {{ t('Selected task type', 'نوع المهمة المحدد') }}
+              </p>
+              <p class="truncate text-sm font-semibold">
+                {{ picked.label }} ·
+                <span data-testid="map-selected-state">{{
+                  picked.isCurrent ? t('Current', 'حالية') : picked.status
+                }}</span>
+              </p>
+            </div>
+          </div>
+        }
         <ul class="flex flex-wrap gap-3 text-xs font-medium text-[var(--p-text-muted-color)]">
           <li class="flex items-center gap-1.5">
             <span class="live-legend live-legend--completed"></span>{{ t('Completed', 'مكتملة') }}
@@ -92,6 +127,11 @@ export function mapEdgeClass(
           <li class="flex items-center gap-1.5">
             <span class="live-legend live-legend--active"></span>{{ t('Current', 'حالية') }}
           </li>
+          @if (selection()) {
+            <li class="flex items-center gap-1.5">
+              <span class="live-legend live-legend--selected"></span>{{ t('Selected', 'المحدد') }}
+            </li>
+          }
           <li class="flex items-center gap-1.5">
             <span class="live-legend live-legend--possible"></span>{{ t('May follow', 'قد تليها') }}
           </li>
@@ -212,8 +252,10 @@ export class LiveGraphComponent {
   private readonly locale = inject(LocaleService);
   private readonly canvasRef = viewChild<ElementRef<HTMLElement>>('canvas');
 
-  /** The overview's main workflow map. */
+  /** The activity's main workflow map, with its genuine current positions. */
   readonly map = input.required<ActivityMap>();
+  /** A Task Type visit opened on its own, focused on the map; its node keeps its real state. */
+  readonly selection = input<MapSelection | null>(null);
 
   protected readonly zoom = signal(1);
   protected readonly panX = signal(0);
@@ -307,7 +349,7 @@ export class LiveGraphComponent {
   }
 
   protected nodeClass(node: ActivityMapNode): string {
-    return mapNodeClass(node);
+    return mapNodeClass(node, this.selection()?.nodeKey === node.nodeKey);
   }
 
   protected diamondPoints(n: GraphLayoutNode): string {

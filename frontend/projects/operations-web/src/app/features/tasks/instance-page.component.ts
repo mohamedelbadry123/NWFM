@@ -17,7 +17,10 @@ import { InstanceDetailComponent } from './instance-detail.component';
         >{{ locale.t('Back to field activities', 'العودة إلى الأنشطة الميدانية') }}</a
       >
       <div class="card p-4 sm:p-5">
-        <ops-instance-detail [instanceId]="instanceId()" />
+        <ops-instance-detail
+          [instanceId]="instanceId()"
+          [taskTypeExecutionId]="executionId() ?? null"
+        />
       </div>
     </div>
   `,
@@ -27,4 +30,6 @@ export class InstancePageComponent {
 
   /** Bound from the `instances/:instanceId` route. */
   readonly instanceId = input.required<string>();
+  /** Bound from `instances/:instanceId/task-types/:executionId`: that Task Type visit on its own. */
+  readonly executionId = input<string | undefined>(undefined);
 }
