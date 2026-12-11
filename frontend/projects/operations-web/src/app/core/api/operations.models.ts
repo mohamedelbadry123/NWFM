@@ -1,4 +1,7 @@
-/** Contracts of the operations host (`/api/operations/...`). Enums arrive as strings. */
+/**
+ * Contracts of the operations host: its own `/api/operations/...` routes and the workflow API's field activity reads
+ * (`/api/workflow/activities/...`) it serves in process. Enums arrive as strings.
+ */
 
 export interface OrgLocation {
   clusterCode: string | null;
@@ -504,35 +507,138 @@ export interface WorkspaceLocationPart {
   nameAr: string | null;
 }
 
-export interface InstanceDetail {
+/**
+ * A field activity (root request) as both activity reads describe it
+ * (`GET /api/workflow/activities/{id}` and `.../current-task-type`).
+ */
+export interface ActivityHeader {
   id: string;
+  definitionId: string;
+  workflowName: string;
+  workflowNameAr: string | null;
+  status: string;
+  businessStatus?: BusinessStatus | null;
+  reference: string | null;
+  priority: InstancePriority;
+  departmentCode: string | null;
+  departmentNameEn: string | null;
+  departmentNameAr: string | null;
+  dueAt: string | null;
+  notes: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  address: string | null;
   location: WorkspaceLocationPart[];
-  tree: WorkspaceExecution[];
-  history: WorkspaceHistory[];
+  startedAt: string;
+  startedByName: string | null;
+  completedAt: string | null;
+  /** Active, and the caller may manage requests: edit and cancel are offered. */
+  editable: boolean;
 }
 
-export type LiveGraphRuntimeStatus = 'Completed' | 'Active' | 'Failed' | 'Pending';
+/** How many Task Types are in progress: the server never picks one of several. */
+export type ActivityCurrentState = 'None' | 'Single' | 'Multiple';
 
-export interface LiveGraphNode {
+/** One visit of a Task Type: identity and status only. `visit` counts visits of the same node (rework). */
+export interface ActivityTaskTypeVisit {
+  executionId: string;
+  taskTypeId: string | null;
+  nodeKey: string;
+  name: string;
+  visit: number;
+  status: string;
+  phase: string | null;
+  businessStatus?: BusinessStatus | null;
+  startedAt: string;
+  endedAt: string | null;
+  isCurrent: boolean;
+}
+
+/** A node's state from its own executions; `Stopped` is work a cancellation or failure interrupted. */
+export type ActivityMapState = 'Completed' | 'Active' | 'Failed' | 'Stopped' | 'Pending';
+
+export interface ActivityMapNode {
   nodeKey: string;
   activityType: string;
   name: string;
   x: number;
   y: number;
-  runtimeStatus: LiveGraphRuntimeStatus;
+  state: ActivityMapState;
+  /** Ahead of a current position: certainly (`Next`) or depending on a decision (`Possible`). */
+  future: 'Next' | 'Possible' | null;
 }
 
-export interface LiveGraphEdge {
+export interface ActivityMapEdge {
   fromNodeKey: string;
   toNodeKey: string;
   isDefault: boolean;
+  /** A decision picks this connection; the condition itself is not sent. */
+  conditional: boolean;
+  /** On a path ahead of a current position. */
+  future: boolean;
 }
 
-export interface LiveGraph {
-  currentNodeKey: string;
-  instanceStatus: string;
-  nodes: LiveGraphNode[];
-  edges: LiveGraphEdge[];
+/** The main workflow as designed, with every current position (parallel Task Types included). */
+export interface ActivityMap {
+  currentNodeKeys: string[];
+  nodes: ActivityMapNode[];
+  edges: ActivityMapEdge[];
+}
+
+export interface ActivityOverview {
+  activity: ActivityHeader;
+  currentState: ActivityCurrentState;
+  /** Every Task Type visited so far, current ones included, in start order. */
+  taskTypes: ActivityTaskTypeVisit[];
+  map: ActivityMap;
+}
+
+/** A task of a step: its work item and form, whether the caller may act (and why not) and who holds it. */
+export interface ActivityStepTask {
+  task: WorkItem;
+  canAct: boolean;
+  disabledReason: string | null;
+  completionBlocked: boolean;
+  assignedTo: string | null;
+  assignedTeamId: string | null;
+  assignedTeamName: string | null;
+  claimedByName: string | null;
+  completedByName: string | null;
+}
+
+/** A step execution; `nested` marks a step of a sub-workflow called inside its owner. */
+export interface ActivityStep {
+  stepExecutionId: string;
+  instanceId: string;
+  executionName: string;
+  nested: boolean;
+  nodeKey: string;
+  name: string;
+  type: string;
+  status: string;
+  phase: string | null;
+  businessStatus?: BusinessStatus | null;
+  startedAt: string;
+  completedAt: string | null;
+  dueAt: string | null;
+  tasks: ActivityStepTask[];
+}
+
+/** The sole current Task Type: this visit's steps (never an earlier visit's) and its More Info. */
+export interface ActivityCurrentTaskTypeDetail {
+  visit: ActivityTaskTypeVisit;
+  dueAt: string | null;
+  moreInfo: TaskTypeMoreInfo | null;
+  steps: ActivityStep[];
+}
+
+export interface ActivityCurrentTaskType {
+  activity: ActivityHeader;
+  currentState: ActivityCurrentState;
+  /** Set only when exactly one Task Type is current. */
+  currentTaskType: ActivityCurrentTaskTypeDetail | null;
+  /** Open steps the request itself owns (designs without Task Types). */
+  activitySteps: ActivityStep[];
 }
 
 /** The `{ code, message }` body every failed operations call returns. */

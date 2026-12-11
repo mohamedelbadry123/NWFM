@@ -248,17 +248,7 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
                 var items = await db.WorkItems.Where(w => w.ActivityInstanceId == activity.Id).ToListAsync(ct);
                 var tasks = new List<WorkspaceTask>();
                 foreach (var item in items)
-                {
-                    var member = item.AssignmentGroupId == Guid.Empty
-                        ? roleAssignments is not null && await roleAssignments.CanAccessAsync(item, effective, ct)
-                        : await groups.IsMemberAsync(instance.OrganizationId, item.AssignmentGroupId, effective, ct);
-                    var covered = WorkflowScopeFilter.Allows(instance, scope, config.DepartmentCode, config.FieldActivityCode);
-                    var canAct = running && member && covered && (item.Status == WorkItemStatus.Pending || item.Status == WorkItemStatus.Claimed && item.ClaimedByUserId == effective);
-                    var completionBlocked = await db.IntegrationJobs.AnyAsync(j => j.ActivityInstanceId == activity.Id && j.ExecutionKind != "Callable" && j.IsActivityEvent && j.Required && j.Status != "Completed", ct)
-                        || await db.MappingInvocations.AnyAsync(i => i.OriginActivityId == activity.Id && i.ExecutionKind == "RequiredEvent" && !i.Applied, ct);
-                    tasks.Add(new(await assembler.ToDtoAsync(item, true, ct), canAct, canAct ? null : !running ? "Workflow or parent is paused or finished." : !member ? "Assigned to other roles or a group."
-                        : !covered ? "This activity's department or activity type is outside your organization coverage." : "Task is completed or claimed by another user.", completionBlocked));
-                }
+                    tasks.Add(await DescribeTaskAsync(db, assembler, groups, roleAssignments, instance, scope, config, running, item, effective, ct));
                 activityDtos.Add(new(activity.Id, activity.ActivityNodeKey, activity.Name, activity.ActivityType.ToString(), activity.Status.ToString(), activity.Phase,
                     activity.StartedAt, activity.CompletedAt, activity.DueAt, config.DepartmentCode, config.FieldActivityCode, tasks,
                     config.AssignmentRoleIds is { Count: > 0 } assignedRoles ? $"{assignedRoles.Count} account roles" : definition.AssignmentRules.FirstOrDefault(r => r.IsActive)?.ReferenceId is Guid assigned ? groupNames.GetValueOrDefault(assigned) : null,
@@ -286,8 +276,33 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
         return Result.Success(new WorkspaceDetail(root.Id, root.IsDemo, await LocationPartsAsync(root.Location, ct), tree, history, operations, demoActors));
     }
 
+    /// <summary>
+    /// One task as an actor sees it: its form and outcomes, whether they may act on it now and, if not, why. The actor must
+    /// belong to its group or roles, the run and its parents must be running, and coverage must reach the activity's
+    /// department and activity type. The workspace detail and the field activity reads share this rule.
+    /// </summary>
+    internal static async Task<WorkspaceTask> DescribeTaskAsync(WorkflowDbContext db, IWorkItemDtoAssembler assembler, IWorkflowGroupDirectory groups,
+        IWorkflowRoleAssignments? roleAssignments, WorkflowInstance instance, OrgScopeSet scope, BusinessActivityConfiguration config, bool running,
+        WorkItem item, Guid effective, CancellationToken ct)
+    {
+        var activityId = item.ActivityInstanceId;
+        var member = item.AssignmentGroupId == Guid.Empty
+            ? roleAssignments is not null && await roleAssignments.CanAccessAsync(item, effective, ct)
+            : await groups.IsMemberAsync(instance.OrganizationId, item.AssignmentGroupId, effective, ct);
+        var covered = WorkflowScopeFilter.Allows(instance, scope, config.DepartmentCode, config.FieldActivityCode);
+        var canAct = running && member && covered && (item.Status == WorkItemStatus.Pending || item.Status == WorkItemStatus.Claimed && item.ClaimedByUserId == effective);
+        var completionBlocked = await db.IntegrationJobs.AnyAsync(j => j.ActivityInstanceId == activityId && j.ExecutionKind != "Callable" && j.IsActivityEvent && j.Required && j.Status != "Completed", ct)
+            || await db.MappingInvocations.AnyAsync(i => i.OriginActivityId == activityId && i.ExecutionKind == "RequiredEvent" && !i.Applied, ct);
+        return new(await assembler.ToDtoAsync(item, true, ct), canAct, canAct ? null : !running ? "Workflow or parent is paused or finished." : !member ? "Assigned to other roles or a group."
+            : !covered ? "This activity's department or activity type is outside your organization coverage." : "Task is completed or claimed by another user.", completionBlocked);
+    }
+
     /// <summary>The instance's location level by level, named as a person reads it.</summary>
-    private async Task<IReadOnlyList<WorkspaceLocationPart>> LocationPartsAsync(OrgLocation location, CancellationToken ct)
+    private Task<IReadOnlyList<WorkspaceLocationPart>> LocationPartsAsync(OrgLocation location, CancellationToken ct) =>
+        LocationPartsAsync(directory, location, ct);
+
+    /// <inheritdoc cref="LocationPartsAsync(OrgLocation, CancellationToken)"/>
+    internal static async Task<IReadOnlyList<WorkspaceLocationPart>> LocationPartsAsync(IOrgDirectory directory, OrgLocation location, CancellationToken ct)
     {
         var parts = new List<WorkspaceLocationPart>();
         var place = location.Normalized();

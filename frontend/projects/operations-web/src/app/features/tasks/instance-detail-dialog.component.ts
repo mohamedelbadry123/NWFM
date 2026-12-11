@@ -29,6 +29,7 @@ import { InstanceDetailComponent } from './instance-detail.component';
           [reference]="reference()"
           [embedded]="true"
           [openForm]="openForm()"
+          [workItemId]="workItemId()"
           (changed)="changed.emit()"
         />
       }
@@ -43,6 +44,8 @@ export class InstanceDetailDialogComponent {
   readonly reference = input<string | null>(null);
   /** Open the current step's form straight away (the grid's "Fill form" / "Preview form"). */
   readonly openForm = input<'fill' | 'preview' | null>(null);
+  /** The grid row's task: the form opened is this task's, whatever else is current. */
+  readonly workItemId = input<string | null>(null);
   /** Something was recorded inside the dialog. */
   readonly changed = output<void>();
 }

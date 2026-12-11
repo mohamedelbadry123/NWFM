@@ -11,33 +11,29 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { PrimeTemplate } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { Checkbox } from 'primeng/checkbox';
 import { InputText } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { ProgressSpinner } from 'primeng/progressspinner';
 import { Select } from 'primeng/select';
-import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'primeng/tabs';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
-import { Timeline } from 'primeng/timeline';
 import { forkJoin } from 'rxjs';
 import { GeoMapComponent } from '@nwfm/shared/components/geo-map/geo-map.component';
 import type { GeoPoint } from '@nwfm/shared/components/geo-map/google-maps.types';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
 import {
+  ActivityCurrentTaskType,
+  ActivityOverview,
+  ActivityStep,
+  ActivityStepTask,
+  ActivityTaskTypeVisit,
   BusinessStatus,
   FormVisit,
-  InstanceDetail,
-  OperationsMainData,
-  OperationsTaskAudience,
   TaskField,
   TaskOutcome,
   WorkItem,
-  WorkspaceActivity,
-  WorkspaceExecution,
-  WorkspaceTask,
 } from '@ops/core/api/operations.models';
 import { AuthStore } from '@ops/core/auth/auth.store';
 import { PERMISSIONS, mayDo } from '@ops/core/auth/permissions';
@@ -48,34 +44,28 @@ import { CancelInstanceDialogComponent } from './cancel-instance-dialog.componen
 import { EditInstanceDialogComponent } from './edit-instance-dialog.component';
 import { PRIORITIES } from './instance-fields.component';
 import { LiveGraphComponent } from './live-graph.component';
+import { MoreInfoPanelComponent } from './more-info-panel.component';
 import {
   StepFormDialogComponent,
   StepFormResult,
   StepFormView,
 } from './step-form-dialog.component';
 import { resolveStepMapping } from './step-mapping';
-import { TaskTypesComponent } from './task-types.component';
-import { taskTypeVisits } from './task-types';
 import {
   TagSeverity,
   answerText,
   businessStatusName,
   newRequestId,
-  orderedExecutions,
   schemaFields,
   statusSeverity,
   statusView,
   submitOutcome,
-  TIMELINE_TONE_CLASS,
-  TimelineEntry,
-  timelineEntries,
 } from './task-display';
 
-/** A task with the step and execution it belongs to. */
-interface StepTask {
-  item: WorkspaceTask;
-  activity: WorkspaceActivity;
-  execution: WorkspaceExecution;
+/** A task with the step it belongs to. */
+export interface StepTask {
+  item: ActivityStepTask;
+  step: ActivityStep;
 }
 
 /** One submitted form of a step, ready to summarize and preview. */
@@ -98,9 +88,25 @@ interface TaskDraft {
 }
 
 /**
- * A request's details, laid out like the management app's task details: an identity banner, fact
- * cards, the open steps with their actions, the completed steps with what was submitted, and tabs
- * for the timeline, the live graph and every step.
+ * The steps the page works on: the sole current Task Type's steps in this visit, then the open steps the request
+ * itself owns. With several Task Types current there is no Task Type panel, so only the request's own steps remain.
+ */
+export function workedSteps(current: ActivityCurrentTaskType | null): ActivityStep[] {
+  return [...(current?.currentTaskType?.steps ?? []), ...(current?.activitySteps ?? [])];
+}
+
+/** The tasks waiting on a person among those steps, oldest step first. */
+export function openStepTasks(steps: readonly ActivityStep[]): StepTask[] {
+  return steps.flatMap((step) =>
+    step.tasks
+      .filter((item) => item.task.status === 'Pending' || item.task.status === 'Claimed')
+      .map((item) => ({ item, step })),
+  );
+}
+
+/**
+ * A field activity's details from the workflow API's two activity reads: the overview (identity, status, location,
+ * the Task Types visited so far and the main workflow map) and the current Task Type (its steps, forms and actions).
  */
 @Component({
   selector: 'ops-instance-detail',
@@ -108,28 +114,21 @@ interface TaskDraft {
   imports: [
     DatePipe,
     FormsModule,
-    PrimeTemplate,
     ButtonModule,
     Checkbox,
     InputText,
     MessageModule,
     ProgressSpinner,
     Select,
-    Tabs,
-    TabList,
-    Tab,
-    TabPanels,
-    TabPanel,
     Tag,
     Textarea,
-    Timeline,
     GeoMapComponent,
     LiveGraphComponent,
+    MoreInfoPanelComponent,
     StepFormDialogComponent,
     EditInstanceDialogComponent,
     CancelInstanceDialogComponent,
     AssignTeamDialogComponent,
-    TaskTypesComponent,
   ],
   templateUrl: './instance-detail.component.html',
   styles: `
@@ -166,6 +165,9 @@ interface TaskDraft {
     .ops-fact-last {
       border-bottom: 0;
     }
+    .ops-current {
+      border-inline-start: 3px solid var(--p-primary-color);
+    }
   `,
 })
 export class InstanceDetailComponent {
@@ -175,25 +177,26 @@ export class InstanceDetailComponent {
   private readonly router = inject(Router);
   private readonly store = inject(AuthStore);
 
+  /** The field activity: always the root request's ID. */
   readonly instanceId = input.required<string>();
-  /** The reference the grid showed, when known, until the main data arrives. */
+  /** The reference the grid showed, when known, until the activity arrives. */
   readonly reference = input<string | null>(null);
   /** Inside the tasks dialog: offers the full-page view. */
   readonly embedded = input(false);
   /** Open the current step's form as soon as the request loads (from the grid's row menu). */
   readonly openForm = input<'fill' | 'preview' | null>(null);
+  /** The task the grid row named: its form is the one opened, never another current task's. */
+  readonly workItemId = input<string | null>(null);
   /** Something was recorded: an outcome, a comment, a team, an edit or a cancellation. */
   readonly changed = output<void>();
 
-  protected readonly detail = signal<InstanceDetail | null>(null);
-  protected readonly mainData = signal<OperationsMainData | null>(null);
-  protected readonly audiences = signal<OperationsTaskAudience[]>([]);
+  protected readonly overview = signal<ActivityOverview | null>(null);
+  protected readonly current = signal<ActivityCurrentTaskType | null>(null);
   protected readonly error = signal('');
-  protected readonly graphExecutionId = signal<string | null>(null);
   protected readonly busyTask = signal<string | null>(null);
-  protected allHistory = false;
+  protected readonly moreInfoOpen = signal(true);
   private readonly drafts = new Map<string, TaskDraft>();
-  private pendingOpen: 'fill' | 'preview' | null = null;
+  private pendingOpen: { mode: 'fill' | 'preview'; workItemId: string | null } | null = null;
   /** After a submit that opened the step's next form, reopen the popup on it. */
   private followVisit: { workItemId: string; previousVisit: string | null } | null = null;
 
@@ -206,81 +209,61 @@ export class InstanceDetailComponent {
 
   protected readonly canAssign = computed(() => mayDo(this.store, PERMISSIONS.assignTasks));
 
-  protected readonly executions = computed(() => orderedExecutions(this.detail()?.tree ?? []));
-
-  /** The Task Types of the request, as the instance response describes them. */
-  protected readonly taskTypes = computed(() => taskTypeVisits(this.executions()));
-  /** The field activity (root request) the Task Types belong to; their live More Info is read through it. */
-  protected readonly rootInstanceId = computed(() => {
-    const root = this.detail()?.tree?.[0];
-    return root && !root.parentInstanceId ? root.id : null;
-  });
-
-  private readonly allTasks = computed<StepTask[]>(() =>
-    this.executions().flatMap(({ execution }) =>
-      execution.activities.flatMap((activity) =>
-        activity.tasks.map((item) => ({ item, activity, execution })),
-      ),
-    ),
+  /** The most recent header: the current-work read is the later of the two. */
+  protected readonly activity = computed(
+    () => this.current()?.activity ?? this.overview()?.activity ?? null,
+  );
+  protected readonly currentState = computed(
+    () => this.current()?.currentState ?? this.overview()?.currentState ?? 'None',
+  );
+  protected readonly currentType = computed(() => this.current()?.currentTaskType ?? null);
+  protected readonly visits = computed(() => this.overview()?.taskTypes ?? []);
+  protected readonly activeVisits = computed(() => this.visits().filter((v) => v.isCurrent));
+  protected readonly activeVisitNames = computed(() =>
+    this.activeVisits()
+      .map((v) => this.visitName(v))
+      .join(', '),
   );
 
-  protected readonly openTasks = computed(() =>
-    this.allTasks().filter(
-      (t) => t.item.task.status === 'Pending' || t.item.task.status === 'Claimed',
-    ),
-  );
+  private readonly steps = computed(() => workedSteps(this.current()));
+  protected readonly openTasks = computed(() => openStepTasks(this.steps()));
 
+  /** Steps of this visit (and the request's own) that recorded a completed task, oldest first. */
   protected readonly completedSteps = computed(() =>
-    this.allTasks()
-      .filter((t) => t.item.task.status === 'Completed')
+    this.steps()
+      .flatMap((step) =>
+        step.tasks
+          .filter((item) => item.task.status === 'Completed')
+          .map((item) => ({ item, step })),
+      )
       .sort((a, b) => (a.item.task.completedAt ?? '').localeCompare(b.item.task.completedAt ?? '')),
   );
 
-  protected readonly currentSteps = computed(() => {
-    const fromTasks = this.openTasks().map((o) => o.activity.name);
-    const names = fromTasks.length
-      ? fromTasks
-      : this.executions().flatMap(({ execution }) =>
-          execution.activities.filter((a) => a.status === 'Active').map((a) => a.name),
-        );
-    return [...new Set(names)].join(', ');
-  });
+  protected readonly currentStepsText = computed(() =>
+    [...new Set(this.openTasks().map((o) => o.step.name))].join(', '),
+  );
 
   protected readonly currentHolders = computed(() =>
     [
       ...new Set(
-        this.audiences()
-          .map((a) => a.claimedByName || a.assignedTeamName || a.assignedGroup)
+        this.openTasks()
+          .map((o) => o.item.claimedByName || o.item.assignedTeamName || o.item.assignedTo)
           .filter((n): n is string => !!n),
       ),
     ].join(', '),
   );
 
-  protected readonly started = computed(
-    () => this.detail()?.history.find((h) => h.type === 'InstanceStarted') ?? null,
-  );
-
-  protected readonly finished = computed(
-    () =>
-      this.detail()?.history.find(
-        (h) =>
-          h.type === 'InstanceCompleted' ||
-          h.type === 'InstanceCancelled' ||
-          h.type === 'InstanceFailed',
-      ) ?? null,
-  );
-
   protected readonly referenceText = computed(
     () =>
-      this.mainData()?.reference ||
+      this.activity()?.reference ||
       this.reference() ||
-      '#' + (this.detail()?.id ?? this.instanceId()).slice(0, 8),
+      '#' + (this.activity()?.id ?? this.instanceId()).slice(0, 8),
   );
 
   protected readonly point = computed<GeoPoint | null>(() => {
-    const main = this.mainData();
-    return main?.latitude != null && main.longitude != null
-      ? { lat: main.latitude, lng: main.longitude, address: main.address }
+    const activity = this.activity();
+    return activity?.latitude != null && activity.longitude != null
+      ? { lat: activity.latitude, lng: activity.longitude, address: activity.address }
       : null;
   });
 
@@ -299,27 +282,15 @@ export class InstanceDetailComponent {
 
   protected readonly waitingForMe = computed(() => this.openTasks().some((o) => o.item.canAct));
 
-  protected readonly executionOptions = computed(() =>
-    this.executions().map((entry) => ({
-      label:
-        '— '.repeat(entry.depth) +
-        entry.execution.name +
-        ' (' +
-        this.label(entry.execution.status) +
-        ')',
-      value: entry.execution.id,
-    })),
-  );
-
   constructor() {
     effect(() => {
       const id = this.instanceId();
       untracked(() => {
-        this.detail.set(null);
-        this.mainData.set(null);
-        this.graphExecutionId.set(null);
+        this.overview.set(null);
+        this.current.set(null);
         this.drafts.clear();
-        this.pendingOpen = this.openForm();
+        const mode = this.openForm();
+        this.pendingOpen = mode ? { mode, workItemId: this.workItemId() } : null;
         this.load(id);
       });
     });
@@ -342,6 +313,12 @@ export class InstanceDetailComponent {
     return businessStatusName(status, this.locale.locale());
   }
 
+  protected visitName(visit: ActivityTaskTypeVisit): string {
+    return visit.visit > 1
+      ? `${visit.name} · ${this.t('visit', 'زيارة')} ${visit.visit}`
+      : visit.name;
+  }
+
   protected priorityLabel(priority: string): string {
     const known = PRIORITIES.find((p) => p.value === priority);
     return known ? this.t(known.en, known.ar) : priority;
@@ -358,18 +335,6 @@ export class InstanceDetailComponent {
   protected outcomeName(task: WorkItem): string {
     const outcome = (task.availableOutcomes ?? []).find((o) => o.outcomeKey === task.actionTaken);
     return outcome ? this.locale.name(outcome.name, outcome.nameAr) : (task.actionTaken ?? '');
-  }
-
-  /** Who completed a step: the actor of the completion recorded closest to it. */
-  protected completedBy(task: WorkItem, activity: WorkspaceActivity): string | null {
-    if (!task.completedAt) return null;
-    const at = Date.parse(task.completedAt);
-    const match = (this.detail()?.history ?? [])
-      .filter((e) => e.type === 'WorkItemCompleted' && e.nodeKey === activity.nodeKey)
-      .sort(
-        (a, b) => Math.abs(Date.parse(a.occurredAt) - at) - Math.abs(Date.parse(b.occurredAt) - at),
-      )[0];
-    return match?.actorName ?? null;
   }
 
   protected refresh(): void {
@@ -401,45 +366,9 @@ export class InstanceDetailComponent {
       : (field.options ?? []).map((o) => ({ label: o, value: o }));
   }
 
-  /** The timeline, newest first; the key view folds the engine events one action writes into one line. */
-  protected history(): TimelineEntry[] {
-    const detail = this.detail();
-    if (!detail) return [];
-    return timelineEntries(
-      detail.history,
-      detail.id,
-      this.executions().map((e) => e.execution),
-      this.locale.locale(),
-      this.allHistory,
-    );
-  }
-
-  protected markerClass(entry: TimelineEntry): string {
-    return TIMELINE_TONE_CLASS[entry.tone];
-  }
-
+  /** A step's name, for a form routed to another step of the same work. */
   protected stepName(nodeKey: string): string {
-    for (const { execution } of this.executions()) {
-      const activity = execution.activities.find((a) => a.nodeKey === nodeKey);
-      if (activity) return activity.name;
-    }
-    return nodeKey;
-  }
-
-  protected audienceFor(workItemId: string): OperationsTaskAudience | undefined {
-    return this.audiences().find((a) => a.workItemId === workItemId);
-  }
-
-  protected sourceLabel(source: string): string {
-    const labels: Record<string, [string, string]> = {
-      Group: ['group', 'مجموعة'],
-      Role: ['role', 'دور'],
-      User: ['user', 'مستخدم'],
-      Department: ['department', 'إدارة'],
-      Team: ['team', 'فريق'],
-    };
-    const known = labels[source];
-    return known ? this.t(known[0], known[1]) : source;
+    return this.steps().find((s) => s.nodeKey === nodeKey)?.name ?? nodeKey;
   }
 
   protected instructions(task: {
@@ -523,16 +452,6 @@ export class InstanceDetailComponent {
     return [];
   }
 
-  protected lastSubmittedForm(
-    activity: WorkspaceActivity,
-  ): { task: WorkItem; form: SubmittedForm } | null {
-    for (const item of [...activity.tasks].reverse()) {
-      const forms = this.submittedFormsOf(item.task);
-      if (forms.length) return { task: item.task, form: forms[forms.length - 1]! };
-    }
-    return null;
-  }
-
   /** Label/value pairs of an answer set, in the form's own order; unknown keys last. */
   protected answerEntries(form: SubmittedForm): { key: string; label: string; value: string }[] {
     const lang = this.locale.locale();
@@ -560,7 +479,7 @@ export class InstanceDetailComponent {
     this.formView.set({
       mode: 'fill',
       workItemId: task.id,
-      stepName: open.activity.name,
+      stepName: open.step.name,
       formId: selected.formId,
       versionNo: selected.versionNo,
       schemaJson: selected.schemaJson,
@@ -590,7 +509,7 @@ export class InstanceDetailComponent {
     this.formView.set({
       mode: 'preview',
       workItemId: task.id,
-      stepName: open.activity.name,
+      stepName: open.step.name,
       formId: selected.formId,
       versionNo: selected.versionNo,
       schemaJson: selected.schemaJson,
@@ -630,7 +549,7 @@ export class InstanceDetailComponent {
   }
 
   protected openAssign(open: StepTask): void {
-    this.assignTarget.set({ id: open.item.task.id, name: open.activity.name });
+    this.assignTarget.set({ id: open.item.task.id, name: open.step.name });
     this.assignVisible.set(true);
   }
 
@@ -764,18 +683,14 @@ export class InstanceDetailComponent {
 
   private load(id: string): void {
     forkJoin({
-      detail: this.api.instance(id),
-      audiences: this.api.assignees(id),
-      main: this.api.mainData(id),
+      overview: this.api.activityOverview(id),
+      current: this.api.currentTaskType(id),
     }).subscribe({
-      next: ({ detail, audiences, main }) => {
+      next: ({ overview, current }) => {
         if (id !== this.instanceId()) return;
         this.error.set('');
-        this.detail.set(detail);
-        this.audiences.set(audiences);
-        this.mainData.set(main);
-        if (!this.graphExecutionId())
-          this.graphExecutionId.set(this.currentExecutionId(detail) ?? detail.id);
+        this.overview.set(overview);
+        this.current.set(current);
         this.afterLoad();
       },
       error: (e) => {
@@ -784,8 +699,8 @@ export class InstanceDetailComponent {
           apiErrorMessage(
             e,
             this.t(
-              'This instance could not be loaded, or it is outside your coverage.',
-              'تعذر تحميل هذه النسخة، أو أنها خارج نطاقك.',
+              'This request could not be loaded, or it is outside your coverage.',
+              'تعذر تحميل هذا الطلب، أو أنه خارج نطاقك.',
             ),
           ),
         );
@@ -798,34 +713,75 @@ export class InstanceDetailComponent {
     const follow = this.followVisit;
     this.followVisit = null;
     if (follow) {
-      const open = this.openTasks().find((o) => o.item.task.id === follow.workItemId);
-      const visit = open?.item.task.selectedForm?.visitId ?? null;
-      if (open && open.item.canAct && visit && visit !== follow.previousVisit) {
-        this.toast.success(
-          this.t('The next form of this step is ready.', 'النموذج التالي لهذه الخطوة جاهز.'),
-        );
-        this.openFill(open);
-      }
+      this.withTask(follow.workItemId, (found) => {
+        const open = found && isOpenTask(found) ? found : null;
+        const visit = open?.item.task.selectedForm?.visitId ?? null;
+        if (open && open.item.canAct && visit && visit !== follow.previousVisit) {
+          this.toast.success(
+            this.t('The next form of this step is ready.', 'النموذج التالي لهذه الخطوة جاهز.'),
+          );
+          this.openFill(open);
+        }
+      });
       return;
     }
     const wanted = this.pendingOpen;
     this.pendingOpen = null;
     if (!wanted) return;
+    if (wanted.workItemId) {
+      this.withTask(wanted.workItemId, (found) => {
+        if (found) this.openRequested(found, wanted.mode);
+      });
+      return;
+    }
     const withForm = this.openTasks().filter((o) => o.item.task.selectedForm);
     const target = withForm.find((o) => o.item.canAct) ?? withForm[0];
     if (!target) return;
-    if (wanted === 'fill' && target.item.canAct) this.openFill(target);
+    if (wanted.mode === 'fill' && target.item.canAct) this.openFill(target);
     else this.openPreviewActive(target);
   }
 
-  /** The deepest execution with an open task, so the graph opens where the work is. */
-  private currentExecutionId(detail: InstanceDetail): string | null {
-    const ordered = orderedExecutions(detail.tree);
-    const withWork = ordered.filter(({ execution }) =>
-      execution.activities.some((a) =>
-        a.tasks.some((t) => t.task.status === 'Pending' || t.task.status === 'Claimed'),
-      ),
-    );
-    return withWork.sort((a, b) => b.depth - a.depth)[0]?.execution.id ?? null;
+  /**
+   * The named task with its step: from the sole current Task Type or the request's own steps when loaded there,
+   * otherwise (parallel Task Types, an earlier visit) by its own read, which never fills the Task Type panel.
+   */
+  private withTask(workItemId: string, then: (found: StepTask | null) => void): void {
+    const loaded = this.steps()
+      .flatMap((step) => step.tasks.map((item) => ({ item, step })))
+      .find((o) => o.item.task.id === workItemId);
+    if (loaded) {
+      then(loaded);
+      return;
+    }
+    const id = this.instanceId();
+    this.api.taskForm(workItemId).subscribe({
+      next: (step) => {
+        if (id !== this.instanceId()) return;
+        const item = step.tasks.find((t) => t.task.id === workItemId);
+        then(item ? { item, step } : null);
+      },
+      error: (e) => {
+        if (id !== this.instanceId()) return;
+        this.toast.error(
+          apiErrorMessage(e, this.t('This task could not be loaded.', 'تعذر تحميل هذه المهمة.')),
+        );
+      },
+    });
   }
+
+  /** The grid's Fill form / Preview form on exactly that task: its active form, else its last submitted one. */
+  private openRequested(target: StepTask, mode: 'fill' | 'preview'): void {
+    const task = target.item.task;
+    if (isOpenTask(target) && task.selectedForm) {
+      if (mode === 'fill' && target.item.canAct) this.openFill(target);
+      else this.openPreviewActive(target);
+      return;
+    }
+    const submitted = this.submittedFormsOf(task).slice(-1)[0];
+    if (submitted) this.openPreview(task, target.step.name, submitted);
+  }
+}
+
+function isOpenTask(target: StepTask): boolean {
+  return target.item.task.status === 'Pending' || target.item.task.status === 'Claimed';
 }

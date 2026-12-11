@@ -171,6 +171,7 @@ export class TaskListPageComponent implements OnInit {
   protected readonly detailId = signal<string | null>(null);
   protected readonly detailReference = signal<string | null>(null);
   protected readonly detailOpenForm = signal<'fill' | 'preview' | null>(null);
+  protected readonly detailWorkItemId = signal<string | null>(null);
   protected readonly trackVisible = signal(false);
   protected readonly trackId = signal<string | null>(null);
   protected readonly trackReference = signal<string | null>(null);
@@ -480,6 +481,7 @@ export class TaskListPageComponent implements OnInit {
     this.detailId.set(task.rootInstanceId);
     this.detailReference.set(task.reference);
     this.detailOpenForm.set(openForm ?? (canFillTask(task) ? 'fill' : null));
+    this.detailWorkItemId.set(task.workItemId);
     this.detailVisible.set(true);
   }
 

@@ -2,10 +2,11 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
+  ActivityCurrentTaskType,
+  ActivityOverview,
+  ActivityStep,
   ApiError,
-  InstanceDetail,
   InstanceFilter,
-  LiveGraph,
   MainDataFields,
   OperationsEligibleTeam,
   BulkTaskItem,
@@ -13,7 +14,6 @@ import {
   OperationsMainData,
   OperationsInstanceRow,
   OperationsSummary,
-  OperationsTaskAudience,
   OperationsTaskRow,
   OperationsWorkflow,
   OrgLocation,
@@ -27,6 +27,8 @@ import {
 export class OperationsApiService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api/operations';
+  /** The workflow API's field activity reads, served in process by the operations host. */
+  private readonly activities = '/api/workflow/activities';
 
   dashboard(): Observable<OperationsSummary> {
     return this.http.get<OperationsSummary>(`${this.base}/dashboard`);
@@ -185,8 +187,27 @@ export class OperationsApiService {
     return this.http.post<BulkTaskResult[]>(`${this.base}/tasks/team/bulk-clear`, { items });
   }
 
-  instance(id: string): Observable<InstanceDetail> {
-    return this.http.get<InstanceDetail>(`${this.base}/instances/${id}`);
+  /**
+   * The field activity overview: header, the Task Types visited so far (identity and status only) and the main
+   * workflow map with every current position. Only a root request ID is accepted.
+   */
+  activityOverview(rootInstanceId: string): Observable<ActivityOverview> {
+    return this.http.get<ActivityOverview>(`${this.activities}/${rootInstanceId}`);
+  }
+
+  /** The same header and the sole current Task Type with its steps, forms and actions (null with none or several). */
+  currentTaskType(rootInstanceId: string): Observable<ActivityCurrentTaskType> {
+    return this.http.get<ActivityCurrentTaskType>(
+      `${this.activities}/${rootInstanceId}/current-task-type`,
+    );
+  }
+
+  /**
+   * One task's own step and form, by its work item ID (the grid's Fill form / Preview form). Not an activity read:
+   * it carries no header and never fills the Task Type panel. Whether the caller may fill it comes with the task.
+   */
+  taskForm(workItemId: string): Observable<ActivityStep> {
+    return this.http.get<ActivityStep>(`${this.base}/tasks/${workItemId}/form`);
   }
 
   /**
@@ -200,21 +221,6 @@ export class OperationsApiService {
   /** The More Info of every Task Type the field activity (root request) has started, oldest first. */
   instanceMoreInfo(instanceId: string): Observable<TaskTypeMoreInfo[]> {
     return this.http.get<TaskTypeMoreInfo[]>(`${this.base}/instances/${instanceId}/more-info`);
-  }
-
-  /** The More Info of one Task Type visit (its main activity execution id) of the field activity. */
-  taskTypeMoreInfo(instanceId: string, executionId: string): Observable<TaskTypeMoreInfo> {
-    return this.http.get<TaskTypeMoreInfo>(
-      `${this.base}/instances/${instanceId}/task-types/${executionId}/more-info`,
-    );
-  }
-
-  assignees(id: string): Observable<OperationsTaskAudience[]> {
-    return this.http.get<OperationsTaskAudience[]>(`${this.base}/instances/${id}/assignees`);
-  }
-
-  graph(id: string): Observable<LiveGraph> {
-    return this.http.get<LiveGraph>(`${this.base}/instances/${id}/graph`);
   }
 
   act(

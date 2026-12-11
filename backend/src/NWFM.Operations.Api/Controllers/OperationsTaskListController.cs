@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NWFM.Operations.Api.Hosting;
 using NWFM.Shared.Abstractions;
+using NWFM.Shared.Constants;
 using Workflow.Application.Workspace;
 
 namespace NWFM.Operations.Api.Controllers;
@@ -56,6 +57,24 @@ public sealed class OperationsTaskListController(IWorkflowOperationsBoard board)
     {
         var result = await moreInfo.ReadTaskTypeForWorkItemAsync(tenant.OrganizationId, workItemId, ActorId, ct);
         return result.IsSuccess ? Ok(result.Value) : MoreInfoFailure(result.Error);
+    }
+
+    /// <summary>
+    /// The task's own step and form, for the grid's Fill form and Preview form: the row names the task, so parallel
+    /// Task Types or several forms never pick another one. Whether the caller may fill it follows the same rules as the
+    /// field activity reads (claim permission, holder, team); unknown or out-of-coverage tasks read as not found.
+    /// </summary>
+    [HttpGet("{workItemId:guid}/form")]
+    [ProducesResponseType(typeof(ActivityStepDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Form(Guid workItemId, [FromServices] IWorkflowActivityDetails details,
+        [FromServices] IAuthorizationService authorization, CancellationToken ct)
+    {
+        var access = new ActivityDetailAccess(
+            (await authorization.AuthorizeAsync(User, NwfmPolicies.ClaimTasks)).Succeeded,
+            (await authorization.AuthorizeAsync(User, NwfmPolicies.ManageInstances)).Succeeded);
+        var result = await details.TaskAsync(workItemId, ActorId, access, ct);
+        return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
     }
 }
 

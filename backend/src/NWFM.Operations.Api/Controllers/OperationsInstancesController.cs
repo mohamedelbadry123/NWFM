@@ -1,58 +1,25 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NWFM.Operations.Api.Hosting;
 using NWFM.Shared.Abstractions;
 using NWFM.Shared.Constants;
-using Workflow.Application.DTOs;
-using Workflow.Application.Queries.GetWorkflowLiveGraph;
 using Workflow.Application.Workspace;
 
 namespace NWFM.Operations.Api.Controllers;
 
 public sealed record OperationsCancelRequest(Guid RequestId, string Reason);
 
+/// <summary>
+/// The Field activities grid, its counts and popups, and the commands on a request. A request's details are read from
+/// the workflow API's field activity reads (<c>GET api/workflow/activities/{id}</c> and <c>.../current-task-type</c>),
+/// which this host serves in process.
+/// </summary>
 [ApiController]
 [Route("api/operations/instances")]
 [Authorize(Policy = OperationsPolicies.Operators)]
-public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, IWorkflowOperationsBoard board, ISender sender,
-    ICurrentTenant tenant, IAuthorizationService authorization) : OperationsControllerBase
+public sealed class OperationsInstancesController(IWorkflowOperationsBoard board, ICurrentTenant tenant, IAuthorizationService authorization)
+    : OperationsControllerBase
 {
-    /// <summary>
-    /// The instance tree with every activity, its tasks, deadlines, permitted actions and history.
-    /// Each Task Type (main activity) carries its business status, its current steps and its More Info
-    /// panel, all shaped by the published workflow, so the client renders them as they come.
-    /// Accounts without ClaimTasks may follow work but are told why they cannot act.
-    /// </summary>
-    [HttpGet("{instanceId:guid}")]
-    [ProducesResponseType(typeof(WorkspaceDetail), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Get(Guid instanceId, [FromServices] IWorkItemMoreInfo moreInfo, CancellationToken ct)
-    {
-        var result = await workspace.GetAsync(instanceId, ActorId, administrator: false, demoActorId: null, ct);
-        if (result.IsFailure) return Failure(result.Error);
-        var detail = result.Value with { DemoActors = [] };
-        if (!(await authorization.AuthorizeAsync(User, NwfmPolicies.ClaimTasks)).Succeeded)
-            detail = detail with
-            {
-                Tree = detail.Tree.Select(run => run with
-                {
-                    Activities = run.Activities.Select(activity => activity with
-                    {
-                        Tasks = activity.Tasks.Select(task => task with { CanAct = false, DisabledReason = "Your account can follow this instance but cannot perform task actions." }).ToList()
-                    }).ToList()
-                }).ToList()
-            };
-        // As the workflow workspace does: only a root whose Task Types have started has More Info to read.
-        IReadOnlyList<TaskTypeMoreInfoDto> panels = [];
-        if (detail.Tree.FirstOrDefault() is { ParentInstanceId: null } root
-            && root.Activities.Any(activity => activity.Type == "MainActivity" && activity.Status != "Pending"))
-        {
-            var visits = await moreInfo.ReadInstanceTaskTypesAsync(tenant.OrganizationId, instanceId, ActorId, ct);
-            if (visits.IsSuccess) panels = visits.Value;
-        }
-        return Ok(detail.WithTaskTypeDetails(panels));
-    }
-
     /// <summary>
     /// The More Info of every Task Type the field activity has started, oldest first, read live for the caller.
     /// The workflow reader checks ViewInstances and coverage; an unknown, out-of-coverage or sub-workflow
@@ -64,17 +31,6 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
     public async Task<IActionResult> MoreInfo(Guid instanceId, [FromServices] IWorkItemMoreInfo moreInfo, CancellationToken ct)
     {
         var result = await moreInfo.ReadInstanceTaskTypesAsync(tenant.OrganizationId, instanceId, ActorId, ct);
-        return result.IsSuccess ? Ok(result.Value) : MoreInfoFailure(result.Error);
-    }
-
-    /// <summary>The More Info of one Task Type visit (a main activity execution) of the field activity, read live.</summary>
-    [HttpGet("{instanceId:guid}/task-types/{executionId:guid}/more-info")]
-    [ProducesResponseType(typeof(TaskTypeMoreInfoDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> TaskTypeMoreInfo(Guid instanceId, Guid executionId, [FromServices] IWorkItemMoreInfo moreInfo,
-        CancellationToken ct)
-    {
-        var result = await moreInfo.ReadTaskTypeAsync(tenant.OrganizationId, instanceId, executionId, ActorId, ct);
         return result.IsSuccess ? Ok(result.Value) : MoreInfoFailure(result.Error);
     }
 
@@ -107,15 +63,6 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
         return result.IsSuccess ? NoContent() : Failure(result.Error);
     }
 
-    /// <summary>Who holds each open task and who else is eligible to take it.</summary>
-    [HttpGet("{instanceId:guid}/assignees")]
-    [ProducesResponseType(typeof(IReadOnlyList<OperationsTaskAudience>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Assignees(Guid instanceId, CancellationToken ct)
-    {
-        var result = await board.AudienceAsync(instanceId, ct);
-        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
-    }
-
     /// <summary>The Field activities grid: requests across every main workflow in coverage, newest first.</summary>
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<OperationsInstanceRow>), StatusCodes.Status200OK)]
@@ -140,18 +87,5 @@ public sealed class OperationsInstancesController(IWorkflowWorkspace workspace, 
     {
         var result = await board.FieldActivityTasksAsync(instanceId, ActorId, ct);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
-    }
-
-    /// <summary>
-    /// The designer-shaped graph of one execution (the root or a child) with each node's runtime status.
-    /// Coverage is checked first: the graph query itself is only tenant-scoped.
-    /// </summary>
-    [HttpGet("{instanceId:guid}/graph")]
-    [ProducesResponseType(typeof(WorkflowLiveGraphDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Graph(Guid instanceId, CancellationToken ct)
-    {
-        if (!await board.CanViewAsync(instanceId, ct)) return NotFound();
-        var result = await sender.Send(new GetWorkflowLiveGraphQuery(instanceId, tenant.OrganizationId, SuperAdmin: false), ct);
-        return result.IsSuccess ? Ok(result.Value) : result.Error.Code.Contains("NotFound") ? NotFound() : BadRequest(result.Error);
     }
 }

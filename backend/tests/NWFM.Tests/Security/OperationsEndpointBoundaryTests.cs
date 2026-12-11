@@ -24,13 +24,57 @@ public sealed class OperationsEndpointBoundaryTests
     ];
 
     [Fact]
-    public void OnlyOperationsControllersAndSignInAreExposed()
+    public void OnlyOperationsControllersSignInAndTheFieldActivityReadsAreExposed()
     {
         Assert.Equal(
             new[] { "AppContextController", "AuthController", "OperationsDashboardController", "OperationsFormFilesController",
                 "OperationsInstancesController", "OperationsLookupsController", "OperationsSavedViewsController", "OperationsTaskListController",
-                "OperationsTasksController", "OperationsWorkflowsController" },
+                "OperationsTasksController", "OperationsWorkflowsController", "WorkflowActivityDetailsController" },
             ExposedControllers().Select(c => c.Name).Order());
+    }
+
+    [Fact]
+    public void TheWorkflowApiContributesItsFieldActivityReadsAndNothingElse()
+    {
+        var workflowApi = typeof(global::Workflow.Api.Controllers.WorkflowActivityDetailsController).Assembly;
+        Assert.Contains(workflowApi, OperationsControllerFeatureProvider.SharedAssemblies);
+        // Management surfaces in the same assembly (workspace detail, More Info, runtime, definitions...) stay unreachable here.
+        Assert.Equal([typeof(global::Workflow.Api.Controllers.WorkflowActivityDetailsController)],
+            ExposedControllers().Where(c => c.Assembly == workflowApi));
+        Assert.True(workflowApi.GetTypes().Count(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract) > 10);
+    }
+
+    [Fact]
+    public void TheFieldActivityReadsAreTwoGetsUnderTheWorkflowPrefix_ForOperators()
+    {
+        var reads = typeof(global::Workflow.Api.Controllers.WorkflowActivityDetailsController);
+        Assert.Equal("api/workflow/activities", reads.GetCustomAttribute<RouteAttribute>()!.Template);
+        // The same boundary the operations host applies to its own reads: following instances or working their tasks.
+        Assert.Equal(OperationsPolicies.Operators, reads.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
+        Assert.Equal(NWFM.Shared.Constants.NwfmPolicies.ActivityDetailReaders, OperationsPolicies.Operators);
+        var actions = reads.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Where(m => !m.IsSpecialName).ToDictionary(m => m.Name, m => m.GetCustomAttributes<HttpMethodAttribute>(true).Single());
+        Assert.Equal(["CurrentTaskType", "Overview"], actions.Keys.Order());
+        Assert.All(actions.Values, a => Assert.Equal(["GET"], a.HttpMethods));
+        Assert.Equal("{instanceId:guid}", actions["Overview"].Template);
+        Assert.Equal("{instanceId:guid}/current-task-type", actions["CurrentTaskType"].Template);
+    }
+
+    [Fact]
+    public void TheRetiredDetailRoutesAreGone_AndTheGridPopupAndCommandRoutesRemain()
+    {
+        var instances = ExposedControllers().Single(c => c.Name == "OperationsInstancesController");
+        var routes = instances.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Where(m => !m.IsSpecialName)
+            .SelectMany(m => m.GetCustomAttributes<HttpMethodAttribute>(true).Select(a => $"{a.HttpMethods.Single()} {a.Template ?? "(list)"}"))
+            .Order().ToArray();
+        Assert.Equal(new[]
+        {
+            "GET (list)", "GET {instanceId:guid}/main-data", "GET {instanceId:guid}/more-info", "GET {instanceId:guid}/tasks",
+            "POST counts", "POST {instanceId:guid}/cancel", "PUT {instanceId:guid}",
+        }.Order(), routes);
+        foreach (var retired in new[] { "Get", "Graph", "Assignees", "TaskTypeMoreInfo" })
+            Assert.Null(instances.GetMethod(retired));
     }
 
     [Fact]
@@ -46,6 +90,8 @@ public sealed class OperationsEndpointBoundaryTests
         Assert.Equal(OperationsPolicies.Operators, instances.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
         Assert.Equal("counts", instances.GetMethod("Counts")!.GetCustomAttribute<HttpPostAttribute>()!.Template);
         Assert.Equal("counts", list.GetMethod("Counts")!.GetCustomAttribute<HttpPostAttribute>()!.Template);
+        // A grid row's form is read by its task, on the task list, not by the field activity reads.
+        Assert.Equal("{workItemId:guid}/form", list.GetMethod("Form")!.GetCustomAttribute<HttpGetAttribute>()!.Template);
     }
 
     [Fact]
@@ -124,9 +170,11 @@ public sealed class OperationsEndpointBoundaryTests
 
     private static Type[] ExposedControllers()
     {
+        // The parts Program.cs adds: the host itself plus the assemblies of the shared controllers.
         var parts = new ApplicationPartManager();
         parts.ApplicationParts.Add(new AssemblyPart(typeof(OperationsHosting).Assembly));
-        parts.ApplicationParts.Add(new AssemblyPart(typeof(Auth.Api.Controllers.AuthController).Assembly));
+        foreach (var assembly in OperationsControllerFeatureProvider.SharedAssemblies)
+            parts.ApplicationParts.Add(new AssemblyPart(assembly));
         parts.FeatureProviders.Add(new OperationsControllerFeatureProvider());
         var feature = new ControllerFeature();
         parts.PopulateFeature(feature);

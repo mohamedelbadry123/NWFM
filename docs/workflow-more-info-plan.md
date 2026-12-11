@@ -13,7 +13,7 @@ Use `GET /api/workflow/instances/{instanceId}/task-types/more-info` to read all 
 
 Active executions read current sources. When a Task Type completes, the runtime saves its final field states and values alongside the execution, so a later step or workflow completion does not erase them. The API returns these values with state `Historical`. For executions completed before history was introduced, the API uses source records available at completion and marks unrecoverable sources `Unavailable`. In particular, a related-workflow selection needs the original capture to be read historically.
 
-The instance workspace shows **More Info** for each visited Task Type. A child task shows the same values in **Task Type More Info**. Both endpoints apply tenant and execution scope. Field reads recheck the viewer's access to each source, including stored values. `Missing`, `Restricted` and `Unavailable` fields have no readable value.
+The instance workspace shows **More Info** for each visited Task Type. A child task shows the same values in **Task Type More Info**. In the operations application, a request's page reads the More Info of its sole current Task Type through `GET /api/workflow/activities/{rootInstanceId}/current-task-type`; the server determines the execution, so the client never sends one. With no current Task Type, or several, that read has no Task Type and no More Info. The field-activity and task grids keep their More Info popups. Both endpoints apply tenant and execution scope. Field reads recheck the viewer's access to each source, including stored values. `Missing`, `Restricted` and `Unavailable` fields have no readable value.
 
 ## Acceptance example
 
