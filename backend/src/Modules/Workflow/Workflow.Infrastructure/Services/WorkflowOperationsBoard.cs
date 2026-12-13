@@ -20,7 +20,7 @@ namespace Workflow.Infrastructure.Services;
 /// the same persisted runtime the workspace drives, narrowed by the same coverage rule.
 /// </summary>
 internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICurrentTenant tenant, IOrgScopeProvider scopes,
-    IWorkflowWorkspace workspace, IWorkflowAssignmentGroupRepository groupRepository, IOrgDirectory directory, ISender sender,
+    IWorkflowWorkspace workspace, IOrgDirectory directory, ISender sender,
     IWorkflowRoleAssignments? roleAssignments = null, IWorkflowRoleDirectory? roleDirectory = null) : IWorkflowOperationsBoard
 {
     /// <summary>The engine's own nesting limit; deeper trees are rejected at publication.</summary>
@@ -52,9 +52,8 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
         var open = await (from w in db.WorkItems.AsNoTracking()
                           join i in visible on w.WorkflowInstanceId equals i.Id
                           where w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed
-                          select new { w.Id, w.AssignmentGroupId, w.AssignedTeamId, w.Status, w.ClaimedByUserId, w.DueAt }).ToListAsync(ct);
+                          select new { w.Id, w.AssignedTeamId, w.Status, w.ClaimedByUserId, w.DueAt }).ToListAsync(ct);
         var myTeam = await MyTeamAsync(actor, ct);
-        var myGroups = (await groupRepository.GetGroupIdsForUserAsync(actor, tenant.OrganizationId, ct)).ToHashSet();
         var byRole = roleAssignments is null ? [] :
             (await roleAssignments.AvailableAsync(tenant.OrganizationId, actor, false, ct)).Select(w => w.Id).ToHashSet();
         var now = DateTime.UtcNow;
@@ -70,7 +69,7 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
             open.Count,
             open.Count(w => w.Status == WorkItemStatus.Pending && (w.AssignedTeamId is Guid team
                 ? team == myTeam
-                : myGroups.Contains(w.AssignmentGroupId) || byRole.Contains(w.Id))),
+                : byRole.Contains(w.Id))),
             open.Count(w => w.Status == WorkItemStatus.Claimed && w.ClaimedByUserId == actor),
             open.Count(w => w.DueAt < now),
             workflows);
@@ -195,17 +194,7 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
                            select new { Item = w, a.Name }).ToListAsync(ct);
         if (items.Count == 0) return Result.Success<IReadOnlyList<OperationsTaskAudience>>([]);
 
-        var groupIds = items.Select(i => i.Item.AssignmentGroupId).Where(g => g != Guid.Empty).Distinct().ToList();
-        var groupNames = await db.AssignmentGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
         var now = DateTime.UtcNow;
-        // The same active-membership rule the claim check applies, listed instead of tested.
-        var members = await (from gm in db.GroupMembers.AsNoTracking()
-                             join p in db.Participants on gm.ParticipantId equals p.Id
-                             join g in db.AssignmentGroups on gm.AssignmentGroupId equals g.Id
-                             where groupIds.Contains(gm.AssignmentGroupId) && p.IsActive && g.IsActive
-                                && (gm.ValidFrom == null || gm.ValidFrom <= now) && (gm.ValidTo == null || gm.ValidTo >= now)
-                             orderby p.DisplayName
-                             select new { gm.AssignmentGroupId, p.UserId, p.DisplayName }).ToListAsync(ct);
         var itemIds = items.Select(i => i.Item.Id).ToList();
         var candidates = await db.WorkItemCandidates.AsNoTracking().Where(c => itemIds.Contains(c.WorkItemId))
             .Select(c => new { c.WorkItemId, c.CandidateType, c.ReferenceId, c.ReferenceKey, c.DisplayName }).ToListAsync(ct);
@@ -221,14 +210,11 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
             var item = row.Item;
             var people = item.AssignedTeamId is Guid heldBy
                 ? teamMembers.GetValueOrDefault(heldBy, []).Select(m => new OperationsCandidate(m.UserId, m.Name, "Team")).ToList()
-                : item.AssignmentGroupId != Guid.Empty
-                ? members.Where(m => m.AssignmentGroupId == item.AssignmentGroupId)
-                    .Select(m => new OperationsCandidate(m.UserId, m.DisplayName, "Group")).ToList()
                 : candidates.Where(c => c.WorkItemId == item.Id)
                     .Select(c => new OperationsCandidate(c.CandidateType == WorkItemCandidateType.User ? c.ReferenceId : null,
                         c.DisplayName ?? c.ReferenceKey ?? c.CandidateType.ToString(), c.CandidateType.ToString())).ToList();
             return new OperationsTaskAudience(item.Id, item.WorkflowInstanceId, row.Name, item.Status.ToString(),
-                AssignedTo(item, groupNames, roleNames), item.ClaimedByUserId,
+                AssignedTo(item, roleNames), item.ClaimedByUserId,
                 item.ClaimedByUserId is Guid claimer ? claimers.GetValueOrDefault(claimer) : null, people,
                 item.AssignedTeamId, item.AssignedTeamId is Guid t ? teams.GetValueOrDefault(t) : null);
         }).ToList());
@@ -294,10 +280,7 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
         var teams = await TeamNamesAsync(items.Select(i => i.Item.AssignedTeamId), ct);
         var myTeam = await MyTeamAsync(actor, ct);
 
-        var groupIds = items.Select(i => i.Item.AssignmentGroupId).Where(g => g != Guid.Empty).Distinct().ToList();
-        var groupNames = await db.AssignmentGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
         var roleNames = roleAssignments is null ? new Dictionary<Guid, string>() : await roleAssignments.NamesAsync(items.Select(i => i.Item.Id).ToList(), ct);
-        var myGroups = (await groupRepository.GetGroupIdsForUserAsync(actor, tenant.OrganizationId, ct)).ToHashSet();
         var people = await NamesAsync(items.SelectMany(i => new[] { i.Item.ClaimedByUserId, i.Item.CompletedByUserId }).OfType<Guid>(), ct);
         var now = DateTime.UtcNow;
 
@@ -309,11 +292,9 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
             // Only an open task can be taken, so eligibility (which may cost a role lookup) is worked out for those alone.
             var eligible = open && (item.AssignedTeamId is Guid team
                 ? team == myTeam
-                : item.AssignmentGroupId != Guid.Empty
-                    ? myGroups.Contains(item.AssignmentGroupId)
-                    : roleAssignments is not null && await roleAssignments.CanAccessAsync(item, actor, ct));
+                : roleAssignments is not null && await roleAssignments.CanAccessAsync(item, actor, ct));
             var step = new OperationsCurrentStep(item.Id, item.WorkflowInstanceId, row.Name, row.Phase, item.Status.ToString(),
-                AssignedTo(item, groupNames, roleNames), item.ClaimedByUserId,
+                AssignedTo(item, roleNames), item.ClaimedByUserId,
                 item.ClaimedByUserId is Guid claimer ? people.GetValueOrDefault(claimer) : null,
                 item.DueAt, open && item.DueAt < now, item.ClaimedByUserId == actor, eligible,
                 item.AssignedTeamId, item.AssignedTeamId is Guid held ? teams.GetValueOrDefault(held) : null,
@@ -324,8 +305,8 @@ internal sealed partial class WorkflowOperationsBoard(WorkflowDbContext db, ICur
         return steps;
     }
 
-    private static string? AssignedTo(WorkItem item, IReadOnlyDictionary<Guid, string> groups, IReadOnlyDictionary<Guid, string> roles) =>
-        item.AssignmentGroupId != Guid.Empty ? groups.GetValueOrDefault(item.AssignmentGroupId) : roles.GetValueOrDefault(item.Id);
+    private static string? AssignedTo(WorkItem item, IReadOnlyDictionary<Guid, string> roles) =>
+        roles.GetValueOrDefault(item.Id);
 
     private static bool HasForm(string? configurationJson)
     {

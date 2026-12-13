@@ -40,14 +40,6 @@ export interface PaginatedWorkflowMessages {
   pageSize?: number;
 }
 
-export interface WorkflowWorkloadGroupDto {
-  groupId?: string;
-  name?: string;
-  pendingCount?: number;
-  overdueCount?: number;
-  claimedCount?: number;
-}
-
 export interface WorkflowWorkloadTotalsDto {
   open?: number;
   overdue?: number;
@@ -55,7 +47,6 @@ export interface WorkflowWorkloadTotalsDto {
 }
 
 export interface WorkflowWorkloadDto {
-  groups?: WorkflowWorkloadGroupDto[];
   totals?: WorkflowWorkloadTotalsDto;
 }
 
@@ -79,10 +70,6 @@ export interface WorkflowRequestView {
   currentActivityInstanceId?: string | null;
   currentActivityNameEn?: string | null;
   currentActivityNameAr?: string | null;
-  originalAssignedGroupId?: string | null;
-  originalAssignedGroupName?: string | null;
-  currentAssignedGroupId?: string | null;
-  currentAssignedGroupName?: string | null;
   currentTaskSlaMinutes?: number | null;
   currentTaskDueAtUtc?: string | null;
   remainingSlaMinutes?: number | null;
@@ -107,7 +94,6 @@ export interface WorkflowRequestListParams {
   status?: string | null;
   service?: string | null;
   currentStep?: string | null;
-  originalGroupId?: string | null;
   fromUtc?: string | null;
   toUtc?: string | null;
   slaStatus?: string | null;
@@ -143,7 +129,6 @@ export interface WorkflowWorkItemExtras {
   currentStepNameAr?: string | null;
   slaDurationMinutes?: number | null;
   remainingSlaMinutes?: number | null;
-  originalGroupName?: string | null;
   availableOutcomes?: WorkflowActivityOutcomeView[] | null;
 }
 
@@ -152,8 +137,7 @@ export interface CompleteWorkItemPayload {
   formValues?: Record<string, unknown>;
   actionTaken: string;
   comment?: string | null;
-  redirectAssignmentGroupId?: string | null;
-  redirectDepartmentId?: string | null;
+  redirectRoleIds?: string[] | null;
 }
 
 export type WorkflowLiveGraphRuntimeStatus = 'Pending' | 'Active' | 'Completed' | 'Failed';

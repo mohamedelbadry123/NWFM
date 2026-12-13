@@ -5,14 +5,12 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import type { WorkflowWorkloadDto, WorkflowWorkloadGroupDto } from '@core/models/workflow-ops.models';
+import type { WorkflowWorkloadDto } from '@core/models/workflow-ops.models';
 import { WorkflowWorkloadService } from '../workflow-workload.service';
-import { PrvEmptyStateComponent } from '@shared/components';
 import { WorkflowPageHeaderComponent } from '../ui/workflow-page-header.component';
 import { WorkflowKpiCardComponent } from '../ui/workflow-kpi-card.component';
-import { WorkflowTableShellComponent } from '../ui/workflow-table-shell.component';
 
 @Component({
   selector: 'app-workflow-workload',
@@ -20,11 +18,8 @@ import { WorkflowTableShellComponent } from '../ui/workflow-table-shell.componen
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
-    RouterLink,
-    PrvEmptyStateComponent,
     WorkflowPageHeaderComponent,
     WorkflowKpiCardComponent,
-    WorkflowTableShellComponent,
   ],
   templateUrl: './workflow-workload.component.html',
 })
@@ -62,9 +57,5 @@ export class WorkflowWorkloadComponent implements OnInit {
         this.isLoading.set(false);
       },
     });
-  }
-
-  protected groups(): WorkflowWorkloadGroupDto[] {
-    return this.data()?.groups ?? [];
   }
 }

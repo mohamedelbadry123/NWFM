@@ -4,14 +4,14 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 
-IF DB_NAME()<>N'NWFM' OR NOT EXISTS (
+IF DB_NAME()<>N'NWFM_MeterAndCorrectiveDemo' OR NOT EXISTS (
     SELECT 1 FROM Tenancy.DeploymentBoundary
     WHERE SingletonId=1 AND TenantId=CONVERT(uniqueidentifier,N'$(NWFM_TENANT_ID)'))
     THROW 51300, 'Initialize the intended local tenant database before provisioning requests.', 1;
 
 IF SUSER_ID(N'nwfm_request') IS NULL
     CREATE LOGIN [nwfm_request] WITH PASSWORD=N'$(NWFM_RUNTIME_PASSWORD)',
-        CHECK_POLICY=ON, DEFAULT_DATABASE=[NWFM];
+        CHECK_POLICY=ON, DEFAULT_DATABASE=[NWFM_MeterAndCorrectiveDemo];
 ELSE IF NOT EXISTS (
     SELECT 1 FROM sys.sql_logins
     WHERE name=N'nwfm_request' AND PWDCOMPARE(N'$(NWFM_RUNTIME_PASSWORD)',password_hash)=1)

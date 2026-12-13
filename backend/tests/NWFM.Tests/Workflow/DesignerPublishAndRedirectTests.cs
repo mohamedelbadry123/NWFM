@@ -17,7 +17,7 @@ using global::Workflow.Infrastructure.Services;
 public sealed class DesignerPublishAndRedirectTests
 {
     private static readonly Guid OrgA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-    private static readonly Guid GroupA = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid RoleA = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid UserA = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     private readonly Mock<IWorkflowFeatureGate> _gate = new();
@@ -34,7 +34,7 @@ public sealed class DesignerPublishAndRedirectTests
         <Workflow xmlns="https://privora.io/workflow/v1">
           <Activities>
             <Activity nodeKey="start" type="Start" name="Start" />
-            <Activity nodeKey="review" type="UserTask" name="Privacy Review" assignmentGroupId="11111111-1111-1111-1111-111111111111" />
+            <Activity nodeKey="review" type="UserTask" name="Privacy Review" configurationJson="{&quot;assignmentRoleIds&quot;:[&quot;11111111-1111-1111-1111-111111111111&quot;]}" />
             <Activity nodeKey="gw" type="ExclusiveGateway" name="Decision" />
             <Activity nodeKey="end" type="End" name="End" />
           </Activities>
@@ -75,7 +75,7 @@ public sealed class DesignerPublishAndRedirectTests
     [Fact]
     public async Task Complete_RedirectWithoutTarget_Fails()
     {
-        var item = WorkItem.Create(OrgA, Guid.NewGuid(), Guid.NewGuid(), GroupA, DateTime.UtcNow);
+        var item = WorkItem.Create(OrgA, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
         item.Claim(UserA, DateTime.UtcNow);
 
         var workItems = new Mock<IWorkItemRepository>();
@@ -92,38 +92,38 @@ public sealed class DesignerPublishAndRedirectTests
     }
 
     [Fact]
-    public async Task Complete_RedirectWithGroup_ReassignsToTargetGroup()
+    public async Task Complete_RedirectWithRoles_ReassignsToTargetRoles()
     {
-        var item = WorkItem.Create(OrgA, Guid.NewGuid(), Guid.NewGuid(), GroupA, DateTime.UtcNow);
+        var item = WorkItem.Create(OrgA, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
         item.Claim(UserA, DateTime.UtcNow);
 
-        var targetGroup = WorkflowAssignmentGroup.Create(
-            OrgA, "LEGAL_REVIEW", "Legal", AssignmentStrategy.Manual, DateTime.UtcNow);
+        var targetRole = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
         var workItems = new Mock<IWorkItemRepository>();
         workItems.Setup(r => r.GetByIdAsync(item.Id, It.IsAny<CancellationToken>())).ReturnsAsync(item);
         workItems.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
-        var groups = new Mock<IWorkflowAssignmentGroupRepository>();
-        groups.Setup(r => r.GetByIdAsync(targetGroup.Id, OrgA, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(targetGroup);
+        var roles = new Mock<IWorkflowRoleAssignments>();
+        roles.Setup(r => r.CanAccessAsync(item, UserA, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        roles.Setup(r => r.CreateCandidatesAsync(OrgA, item.Id, It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<WorkItemCandidate>());
 
         var assembler = new Mock<IWorkItemDtoAssembler>();
         assembler.Setup(a => a.ToDtoAsync(item, true, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new WorkItemDto(
-                item.Id, item.WorkflowInstanceId, item.ActivityInstanceId, OrgA, targetGroup.Id,
-                targetGroup.Name, null, null, null, null, null, WorkItemStatus.Pending,
+                item.Id, item.WorkflowInstanceId, item.ActivityInstanceId, OrgA,
+                "Legal", null, null, null, null, null, WorkItemStatus.Pending,
                 null, null, DateTime.UtcNow, DateTime.UtcNow));
 
-        var handler = CreateCompleteHandler(workItems.Object, item, groups.Object, assembler.Object);
+        var handler = CreateCompleteHandler(workItems.Object, item, roles.Object, assembler.Object);
 
         var result = await handler.Handle(
-            new CompleteWorkItemCommand(item.Id, UserA, OrgA, "REDIRECT", RedirectAssignmentGroupId: targetGroup.Id),
+            new CompleteWorkItemCommand(item.Id, UserA, OrgA, "REDIRECT", RedirectRoleIds: [targetRole]),
             default);
 
         result.IsSuccess.Should().BeTrue();
         item.Status.Should().Be(WorkItemStatus.Pending);
-        item.AssignmentGroupId.Should().Be(targetGroup.Id);
+        roles.Verify(r => r.CreateCandidatesAsync(OrgA, item.Id, It.Is<IReadOnlyList<Guid>>(ids => ids.Contains(targetRole)), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
         item.ClaimedByUserId.Should().BeNull();
     }
 
@@ -139,7 +139,7 @@ public sealed class DesignerPublishAndRedirectTests
     private CompleteWorkItemCommandHandler CreateCompleteHandler(
         IWorkItemRepository workItems,
         WorkItem item,
-        IWorkflowAssignmentGroupRepository? groups = null,
+        IWorkflowRoleAssignments? roles = null,
         IWorkItemDtoAssembler? assembler = null)
     {
         var events = new Mock<IWorkflowEventAppender>();
@@ -147,11 +147,6 @@ public sealed class DesignerPublishAndRedirectTests
                 It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<WorkflowEventType>(), It.IsAny<DateTime>(),
                 It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-
-        var candidates = new Mock<IWorkflowCandidateFactory>();
-        candidates.Setup(c => c.CreateCandidatesAsync(
-                OrgA, item.Id, It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<WorkItemCandidate>());
 
         var candidateRepo = new Mock<IWorkItemCandidateRepository>();
         candidateRepo.Setup(r => r.AddRangeAsync(It.IsAny<IEnumerable<WorkItemCandidate>>(), It.IsAny<CancellationToken>()))
@@ -166,9 +161,6 @@ public sealed class DesignerPublishAndRedirectTests
             Mock.Of<IWorkflowInstanceRepository>(),
             Mock.Of<IWorkflowVersionRepository>(),
             Mock.Of<IActivityInstanceRepository>(),
-            groups ?? Mock.Of<IWorkflowAssignmentGroupRepository>(),
-            Mock.Of<IWorkflowDepartmentRepository>(),
-            candidates.Object,
-            candidateRepo.Object);
+            candidateRepo.Object, roles: roles ?? Mock.Of<IWorkflowRoleAssignments>(r => r.CanAccessAsync(It.IsAny<WorkItem>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult(true)));
     }
 }

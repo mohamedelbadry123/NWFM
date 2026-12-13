@@ -107,7 +107,6 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         form.SetSchema(global::NWFM.Tests.Modules.FormEngine.FormEngineTestData.SimpleSchema(), null, null, "test", now);
         forms.Add(form); await forms.SaveChangesAsync(); (await publisher.PublishAsync(form.Id, "test", default)).IsSuccess.Should().BeTrue();
         await using (var db = Context()) await db.Database.MigrateAsync();
-        _candidateFactory.Setup(c => c.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
         foreach (var multi in new[] { false, true })
             foreach (var transfer in new[] { "Delegate", "Release", "Reassign" })
             {
@@ -131,7 +130,6 @@ public sealed partial class WorkflowRuntimeEnginePathTests
                     db.AddRange(definition, version, start, step, end, binding,
                         WorkflowTransition.Create(version.Id, start.Id, step.Id, "enter", 1, now), WorkflowTransition.Create(version.Id, step.Id, end.Id, "exit", 1, now));
                     await db.SaveChangesAsync();
-                    _assignmentResolver.Setup(a => a.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(group));
                     var started = await BuildEngine(db).StartAsync(_orgId, binding.Id, "receipt", Guid.NewGuid().ToString(), now, pinnedWorkflowVersionId: version.Id);
                     started.IsSuccess.Should().BeTrue(started.IsFailure ? started.Error.Message : ""); rootId = started.Value.Id;
                     db.AddRange(WorkflowParticipant.Create(_orgId, actorA, "A", actorA + "@example.test", now), WorkflowParticipant.Create(_orgId, actorB, "B", actorB + "@example.test", now));
@@ -153,18 +151,16 @@ public sealed partial class WorkflowRuntimeEnginePathTests
                     var f = Forms(db, transfer == "Delegate" ? admin : actor);
                     using var demo = transfer == "Delegate" ? attribution.BeginAuthorizedDemo(itemId, admin, actor, "Participant") : null;
                     var gate = new Mock<IWorkflowFeatureGate>(); gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
-                    var groups = new Mock<IWorkflowAssignmentGroupRepository>(); groups.Setup(g => g.IsUserMemberOfGroupAsync(group, actor, _orgId, default)).ReturnsAsync(true);
                     var handler = new CompleteWorkItemCommandHandler(gate.Object, new WorkItemRepository(db), BuildEngine(db), new WorkflowEventAppender(new WorkflowEventRepository(db)),
-                        Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(db), new WorkflowVersionRepository(db), new ActivityInstanceRepository(db), Mock.Of<IWorkflowAssignmentGroupRepository>(),
-                        Mock.Of<IWorkflowDepartmentRepository>(), Mock.Of<IWorkflowCandidateFactory>(), Mock.Of<IWorkItemCandidateRepository>(), f.Gateway);
+                        Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(db), new WorkflowVersionRepository(db), new ActivityInstanceRepository(db), Mock.Of<IWorkItemCandidateRepository>(), f.Gateway, TestRoles.AllowAll());
                     var command = new CompleteWorkItemCommand(itemId, actor, _orgId, "APPROVE", FormValues: new() { ["meter_reading"] = JsonSerializer.SerializeToElement(answer) }, FormVisitId: visit);
                     var pipeline = new WorkflowRuntimeCommandLock<CompleteWorkItemCommand, Result<global::Workflow.Application.DTOs.WorkItemDto>>(db);
                     var result = await pipeline.Handle(command, async () =>
                     {
                         if ((await db.WorkItems.SingleAsync(w => w.Id == itemId)).Status == WorkItemStatus.Pending)
                         {
-                            var claim = new ClaimWorkItemCommandHandler(gate.Object, new WorkItemRepository(db), groups.Object, new WorkflowParticipantRepository(db),
-                                new WorkflowEventAppender(new WorkflowEventRepository(db)), Mock.Of<IWorkItemDtoAssembler>(), Mock.Of<IWorkflowRequestProjector>());
+                            var claim = new ClaimWorkItemCommandHandler(gate.Object, new WorkItemRepository(db), new WorkflowParticipantRepository(db),
+                                new WorkflowEventAppender(new WorkflowEventRepository(db)), Mock.Of<IWorkItemDtoAssembler>(), Mock.Of<IWorkflowRequestProjector>(), TestRoles.AllowAll());
                             (await claim.Handle(new(itemId, actor, _orgId), default)).IsSuccess.Should().BeTrue();
                         }
                         return await handler.Handle(command, default);
@@ -205,7 +201,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
                         item.Claim(actorA, now);
                     }
                     if (transfer == "Delegate") item.Delegate(actorB, now.AddSeconds(1));
-                    else { if (transfer == "Release") item.Release(now.AddSeconds(1)); else item.Reassign(group, now.AddSeconds(1)); item.Claim(actorB, now.AddSeconds(2)); }
+                    else { if (transfer == "Release") item.Release(now.AddSeconds(1)); else item.Reassign(now.AddSeconds(1)); item.Claim(actorB, now.AddSeconds(2)); }
                     await db.SaveChangesAsync(); keyB = item.FormReceiptKey(itemId, actorB); keyB.Should().NotBe(keyA);
                     var malicious = new FormSubmissionRequest { FormDefinitionId = form.Id, VersionNo = 1, ContextType = "WorkItem", ContextId = contextId, ClientSubmissionId = keyB, Answers = new Dictionary<string, object?> { ["meter_reading"] = 999 } };
                     (await Forms(db, actorA).Service.SubmitAsync(malicious, default)).IsFailure.Should().BeTrue();

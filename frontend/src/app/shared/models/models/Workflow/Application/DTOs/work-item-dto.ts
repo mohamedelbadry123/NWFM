@@ -12,8 +12,7 @@ export interface WorkItemDto {
   actionTaken?: string | null;
   activeFormStepId?: string | null;
   activityInstanceId?: string;
-  assignmentGroupId?: string;
-  assignmentGroupName?: string | null;
+  assignedToName?: string | null;
   availableOutcomes?: Array<WorkflowApplicationDtOsActivityOutcomeDefinitionDto> | null;
   claimedAt?: string | null;
   claimedByUserId?: string | null;
@@ -38,7 +37,6 @@ export interface WorkItemDto {
   instructionsEn?: string | null;
   mappingSnapshot?: WorkflowApplicationMappingStepMappingSnapshot;
   organizationId?: string;
-  originalGroupName?: string | null;
   remainingSlaMinutes?: number | null;
   requestDate?: string | null;
   requestNumber?: string | null;

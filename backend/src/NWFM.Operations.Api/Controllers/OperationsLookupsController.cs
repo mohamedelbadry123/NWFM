@@ -4,6 +4,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NWFM.Operations.Api.Hosting;
+using Workflow.Application.Workspace;
 
 namespace NWFM.Operations.Api.Controllers;
 
@@ -55,6 +56,13 @@ public sealed class OperationsLookupsController(ISender sender) : OperationsCont
     [HttpGet("step-statuses")]
     public Task<IActionResult> StepStatuses([FromQuery] OperationsLookupQuery query, CancellationToken ct) =>
         List(WorkflowStatusLookup.Step, query, ct);
+
+    /// <summary>
+    /// Every engine status (instance, activity, task, map and Task Type visit) with its labels, colour and open/closed
+    /// flags, so the application shows statuses from the API rather than from its own tables.
+    /// </summary>
+    [HttpGet("engine-statuses")]
+    public IActionResult EngineStatuses() => Ok(EngineStatusCatalog.All);
 
     private async Task<IActionResult> List(string type, OperationsLookupQuery query, CancellationToken ct) =>
         Ok(await sender.Send(new GetLookupsQuery

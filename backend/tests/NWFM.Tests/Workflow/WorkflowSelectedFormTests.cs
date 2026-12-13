@@ -65,7 +65,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         version.SetWorkspace(null);
         var instance = WorkflowInstance.Start(_orgId, seeded.Binding.Id, version.Id, "fill", "case", "activity", now);
         var activity = ActivityInstance.Start(_orgId, instance.Id, "activity", ActivityType.UserTask, "Activity", now);
-        var item = WorkItem.Create(_orgId, instance.Id, activity.Id, Guid.NewGuid(), now); item.Claim(actor, now);
+        var item = WorkItem.Create(_orgId, instance.Id, activity.Id, now); item.Claim(actor, now);
         _db.WorkflowInstances.Add(instance); _db.ActivityInstances.Add(activity); _db.WorkItems.Add(item); await _db.SaveChangesAsync();
         var forms = new Mock<IFormGateway>();
         forms.Setup(f => f.SubmitAsync(It.IsAny<FormSubmitRequest>(), default)).ReturnsAsync(invalid
@@ -77,8 +77,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var engine = new Mock<IWorkflowRuntimeEngine>(); engine.Setup(e => e.AdvanceAsync(instance.Id, item.Id, It.IsAny<DateTime>(), default)).ReturnsAsync(Result.Success());
         var handler = new CompleteWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), engine.Object,
             Mock.Of<IWorkflowEventAppender>(), Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(_db), repo,
-            new ActivityInstanceRepository(_db), Mock.Of<IWorkflowAssignmentGroupRepository>(), Mock.Of<IWorkflowDepartmentRepository>(),
-            Mock.Of<IWorkflowCandidateFactory>(), Mock.Of<IWorkItemCandidateRepository>(), forms.Object);
+            new ActivityInstanceRepository(_db), Mock.Of<IWorkItemCandidateRepository>(), forms.Object, TestRoles.AllowAll());
         var result = await handler.Handle(new CompleteWorkItemCommand(item.Id, actor, _orgId, action, FormValues: new() { ["answer"] = JsonSerializer.SerializeToElement("new") }), default);
         if (action == "REJECT") forms.Verify(f => f.SubmitAsync(It.IsAny<FormSubmitRequest>(), default), Times.Never);
         else forms.Verify(f => f.SubmitAsync(It.Is<FormSubmitRequest>(r => r.FormId == formId && r.VersionNo == 2 && r.ClientSubmissionId == item.FormReceiptKey(item.Id, actor) && r.ContextType == "WorkItem" && r.ContextId == item.Id.ToString()), default), Times.Once);

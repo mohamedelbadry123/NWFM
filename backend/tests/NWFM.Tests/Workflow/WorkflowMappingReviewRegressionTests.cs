@@ -128,7 +128,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         }
         var selectedChild = ChildInstance(selected, "child", 7); ChildInstance(alien, "alien-child", 99);
         var formActivity = ActivityInstance.Start(_orgId, selectedChild.Id, "step", ActivityType.UserTask, "Step", now);
-        var item = WorkItem.Create(_orgId, selectedChild.Id, formActivity.Id, Guid.NewGuid(), now);
+        var item = WorkItem.Create(_orgId, selectedChild.Id, formActivity.Id, now);
         item.SetFormProgress(JsonSerializer.Serialize(new ActivityFormProgress { ActiveStepId = "form-step", VisitId = visitId, ExitNodeKey = "done", Visits = [new() { VisitId = visitId, StepId = "form-step", FormId = formId, VersionNo = 2, SubmissionId = submissionId }] }));
         s.Forms.Setup(f => f.GetByClientIdAsync(formId, visitId, "WorkItem", item.Id + ":" + visitId, default)).ReturnsAsync(new FormSubmissionRecord(submissionId, formId, 2, actor.ToString(), "Actor", now, new Dictionary<string, object?> { ["answer.key"] = 13 }));
         var invocation = WorkflowMappingInvocation.Create(_orgId, ownRoot.Id, origin.Id, null, actor, ownRoot.Id, seed.Version.Id, "activity", "Graph", seed.Node.ConfigurationJson!, "consumer", now);

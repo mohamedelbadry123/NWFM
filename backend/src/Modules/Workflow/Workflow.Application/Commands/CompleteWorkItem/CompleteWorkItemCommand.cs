@@ -10,7 +10,6 @@ public sealed record CompleteWorkItemCommand(
     Guid OrganizationId,
     string ActionTaken,
     string? Comment = null,
-    Guid? RedirectAssignmentGroupId = null,
-    Guid? RedirectDepartmentId = null,
+    IReadOnlyList<Guid>? RedirectRoleIds = null,
     Dictionary<string, System.Text.Json.JsonElement>? FormValues = null,
     Guid? FormVisitId = null) : IRequest<Result<WorkItemDto>>;

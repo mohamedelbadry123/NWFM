@@ -33,7 +33,7 @@ const FRAGMENT_ALIASES: Record<string, string> = {
   'shadow-active': 'modes-shadow-active',
   'monitor': 'monitor-ops',
   'user-tasks': 'configure-user-task',
-  'assignment': 'assignment-groups',
+  'assignment': 'assignment-keys-note',
   'glossary': '__tab_glossary__',
   'keyboard': '__tab_keyboard__',
 };

@@ -106,7 +106,7 @@ internal sealed partial class WorkflowOperationsBoard
             var execution = step.InstanceId == root.Id ? null : definitions.GetValueOrDefault(step.InstanceId)?.Name;
             return new OperationsTaskRow(step.WorkItemId, step.InstanceId, root.Id, main?.DefinitionId ?? Guid.Empty, main?.Name ?? string.Empty,
                 execution, root.CorrelationId, root.Status.ToString(), root.Priority, root.DepartmentCode, root.Location,
-                step.StepName, step.Phase, step.Status, step.AssignedGroup, step.ClaimedByUserId, step.ClaimedByName,
+                step.StepName, step.Phase, step.Status, step.AssignedTo, step.ClaimedByUserId, step.ClaimedByName,
                 step.AssignedTeamId, step.AssignedTeamName, step.DueAt, step.Overdue, step.ClaimedByMe, step.Eligible, step.HasForm,
                 facts.CreatedAt, facts.CompletedAt, facts.CompletedByName, facts.ActionTaken,
                 types.GetValueOrDefault(root.PinnedWorkflowVersionId), step.BusinessStatus, root.BusinessStatus);

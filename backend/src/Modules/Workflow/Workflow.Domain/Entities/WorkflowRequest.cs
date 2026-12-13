@@ -27,8 +27,6 @@ public sealed class WorkflowRequest : Entity, ITenantAware
     public Guid? CurrentActivityInstanceId { get; private set; }
     public string? CurrentActivityNameEn { get; private set; }
     public string? CurrentActivityNameAr { get; private set; }
-    public Guid? OriginalAssignedGroupId { get; private set; }
-    public Guid? CurrentAssignedGroupId { get; private set; }
     public int? CurrentTaskSlaMinutes { get; private set; }
     public DateTime? CurrentTaskDueAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
@@ -82,7 +80,6 @@ public sealed class WorkflowRequest : Entity, ITenantAware
         Guid? activityInstanceId,
         string? activityNameEn,
         string? activityNameAr,
-        Guid? assignedGroupId,
         int? slaMinutes,
         DateTime? dueAtUtc,
         Guid? claimedByUserId,
@@ -91,9 +88,6 @@ public sealed class WorkflowRequest : Entity, ITenantAware
         CurrentActivityInstanceId = activityInstanceId;
         CurrentActivityNameEn = activityNameEn;
         CurrentActivityNameAr = activityNameAr;
-        CurrentAssignedGroupId = assignedGroupId;
-        if (OriginalAssignedGroupId is null && assignedGroupId is not null)
-            OriginalAssignedGroupId = assignedGroupId;
         CurrentTaskSlaMinutes = slaMinutes;
         CurrentTaskDueAtUtc = dueAtUtc;
         CurrentClaimedByUserId = claimedByUserId;
@@ -135,11 +129,8 @@ public sealed class WorkflowRequest : Entity, ITenantAware
         SetUpdated(updatedAt);
     }
 
-    public void SyncAssignment(Guid assignmentGroupId, Guid? claimedByUserId, DateTime updatedAt)
+    public void SyncAssignment(Guid? claimedByUserId, DateTime updatedAt)
     {
-        CurrentAssignedGroupId = assignmentGroupId;
-        if (OriginalAssignedGroupId is null)
-            OriginalAssignedGroupId = assignmentGroupId;
         CurrentClaimedByUserId = claimedByUserId;
         SetUpdated(updatedAt);
     }

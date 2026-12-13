@@ -103,7 +103,6 @@ internal sealed class WorkflowXmlCompiler : IWorkflowXmlCompiler
                                 NameAr = reader.GetAttribute("nameAr"),
                                 ActionKey = reader.GetAttribute("actionKey"),
                                 AssignmentKey = reader.GetAttribute("assignmentKey"),
-                                AssignmentGroupId = reader.GetAttribute("assignmentGroupId"),
                                 AssignmentPurpose = reader.GetAttribute("assignmentPurpose"),
                                 ConfigurationJson = reader.GetAttribute("configurationJson"),
                                 PositionX = TryParseDouble(reader.GetAttribute("positionX")),
@@ -120,12 +119,11 @@ internal sealed class WorkflowXmlCompiler : IWorkflowXmlCompiler
                                     NameAr = node.NameAr,
                                     ActionKey = node.ActionKey,
                                     AssignmentKey = node.AssignmentKey,
-                                    AssignmentGroupId = node.AssignmentGroupId,
                                     AssignmentPurpose = node.AssignmentPurpose,
                                     ConfigurationJson = node.ConfigurationJson,
                                     PositionX = node.PositionX,
                                     PositionY = node.PositionY,
-                                    AssignmentRules = SynthesizeRules(node, []),
+                                    AssignmentRules = Array.Empty<AssignmentRuleXmlNode>(),
                                     Outcomes = Array.Empty<OutcomeXmlNode>(),
                                     Actions = Array.Empty<ActionXmlNode>(),
                                 });
@@ -146,8 +144,7 @@ internal sealed class WorkflowXmlCompiler : IWorkflowXmlCompiler
                                 AssigneeTypeName = reader.GetAttribute("assigneeType") ?? string.Empty,
                                 AssignmentPurpose = reader.GetAttribute("assignmentPurpose"),
                                 AssignmentKey = reader.GetAttribute("assignmentKey"),
-                                ReferenceId = reader.GetAttribute("referenceId")
-                                    ?? reader.GetAttribute("assignmentGroupId"),
+                                ReferenceId = reader.GetAttribute("referenceId"),
                                 Expression = reader.GetAttribute("expression"),
                                 Priority = int.TryParse(reader.GetAttribute("priority"), out var rp) ? rp : 0,
                                 IsFallback = string.Equals(reader.GetAttribute("isFallback"), "true",
@@ -252,12 +249,11 @@ internal sealed class WorkflowXmlCompiler : IWorkflowXmlCompiler
                             NameAr = currentActivity.NameAr,
                             ActionKey = currentActivity.ActionKey,
                             AssignmentKey = currentActivity.AssignmentKey,
-                            AssignmentGroupId = currentActivity.AssignmentGroupId,
                             AssignmentPurpose = currentActivity.AssignmentPurpose,
                             ConfigurationJson = currentActivity.ConfigurationJson,
                             PositionX = currentActivity.PositionX,
                             PositionY = currentActivity.PositionY,
-                            AssignmentRules = SynthesizeRules(currentActivity, currentRules),
+                            AssignmentRules = currentRules.AsReadOnly(),
                             Outcomes = currentOutcomes.AsReadOnly(),
                             Actions = currentActions.AsReadOnly(),
                         };
@@ -290,35 +286,6 @@ internal sealed class WorkflowXmlCompiler : IWorkflowXmlCompiler
         }
     }
 
-    /// <summary>
-    /// Designer stores assignmentGroupId (org group) and/or assignmentKey on the Activity.
-    /// Runtime projection requires AssignmentRule children — synthesize a rule when either
-    /// attribute is present and no explicit rules were parsed.
-    /// </summary>
-    private static IReadOnlyList<AssignmentRuleXmlNode> SynthesizeRules(
-        ActivityXmlNode node, List<AssignmentRuleXmlNode> parsed)
-    {
-        if (parsed.Count > 0)
-            return parsed.AsReadOnly();
-
-        if (string.IsNullOrWhiteSpace(node.AssignmentKey)
-            && string.IsNullOrWhiteSpace(node.AssignmentGroupId))
-            return Array.Empty<AssignmentRuleXmlNode>();
-
-        return
-        [
-            new AssignmentRuleXmlNode
-            {
-                AssigneeTypeName = nameof(AssigneeType.AssignmentGroup),
-                AssignmentPurpose = node.AssignmentPurpose,
-                AssignmentKey = node.AssignmentKey,
-                ReferenceId = node.AssignmentGroupId,
-                Priority = 0,
-                IsFallback = false,
-            }
-        ];
-    }
-
     private static double? TryParseDouble(string? value)
         => double.TryParse(value, System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
@@ -331,7 +298,7 @@ internal sealed class WorkflowXmlCompiler : IWorkflowXmlCompiler
         var sb = new StringBuilder();
         foreach (var a in activities.OrderBy(x => x.NodeKey))
         {
-            sb.Append($"A:{a.NodeKey}:{a.ActivityTypeName}:{a.Name}:{a.AssignmentKey}:{a.AssignmentGroupId};");
+            sb.Append($"A:{a.NodeKey}:{a.ActivityTypeName}:{a.Name}:{a.AssignmentKey};");
             foreach (var r in a.AssignmentRules)
                 sb.Append($"R:{r.AssignmentPurpose}:{r.AssignmentKey}:{r.ReferenceId};");
             foreach (var o in a.Outcomes.OrderBy(x => x.SortOrder))

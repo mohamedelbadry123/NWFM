@@ -9,7 +9,6 @@ function node(
     nameAr: '',
     actionKey: '',
     assignmentKey: '',
-    assignmentGroupId: '',
     assignmentPurpose: '',
     configurationJson: '',
     x: 0,
@@ -21,8 +20,6 @@ function node(
 }
 
 describe('org-owned workflow cycle (designer XML)', () => {
-  const groupId = '11111111-1111-1111-1111-111111111111';
-
   function cycleCanvas(): CanvasState {
     return {
       nodes: [
@@ -32,7 +29,6 @@ describe('org-owned workflow cycle (designer XML)', () => {
           nodeKey: 'review',
           type: 'UserTask',
           name: 'Privacy Review',
-          assignmentGroupId: groupId,
           assignmentKey: 'PRIVACY_REVIEW',
         }),
         node({ id: 'n3', nodeKey: 'end', type: 'End', name: 'End' }),
@@ -69,15 +65,12 @@ describe('org-owned workflow cycle (designer XML)', () => {
     };
   }
 
-  it('emits the organization group id on the User Task', () => {
+  it('emits the assignment key on the User Task without a group rule', () => {
     const xml = buildNWFMXml(cycleCanvas());
 
-    expect(xml).toContain(`assignmentGroupId="${groupId}"`);
     expect(xml).toContain('assignmentKey="PRIVACY_REVIEW"');
-    expect(xml).toContain('assigneeType="AssignmentGroup"');
-    expect(xml).toContain(
-      `<AssignmentRule assigneeType="AssignmentGroup" assignmentGroupId="${groupId}" assignmentKey="PRIVACY_REVIEW" />`,
-    );
+    expect(xml).not.toContain('AssignmentGroup');
+    expect(xml).not.toContain('<AssignmentRule');
   });
 
   it('writes node coordinates so reload can restore the canvas', () => {
@@ -88,7 +81,7 @@ describe('org-owned workflow cycle (designer XML)', () => {
     expect(xml).toContain('positionY="260"');
   });
 
-  it('does not emit an assignment rule when no group is selected', () => {
+  it('does not emit an assignment rule for a task without an assignment key', () => {
     const state = cycleCanvas();
     state.nodes[1] = node({
       id: 'n2',
@@ -99,7 +92,6 @@ describe('org-owned workflow cycle (designer XML)', () => {
 
     const xml = buildNWFMXml(state);
 
-    expect(xml).not.toContain('assignmentGroupId=');
     expect(xml).not.toContain('<AssignmentRule');
   });
 });

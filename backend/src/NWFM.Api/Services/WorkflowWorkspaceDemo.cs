@@ -115,8 +115,7 @@ public static class WorkflowWorkspaceDemo
             DepartmentCode = activityType.ParentCode,
             FieldActivityCode = activityType.Code
         };
-        var groups = new List<WorkflowAssignmentGroup>();
-        var actors = new List<Guid>();
+        var roles = await DemoRoles.StepRolesAsync(auth);
         for (var i = 0; i < 3; i++)
         {
             var user = Guid.Parse($"30000000-0000-0000-0000-00000000000{i + 1}");
@@ -127,16 +126,6 @@ public static class WorkflowWorkspaceDemo
                 participant.MarkDemo(); db.Participants.Add(participant);
             }
             if (!participant.IsDemo) throw new InvalidOperationException("A reserved demo user identifier is already used by a business participant.");
-            var code = "DEMO-WORKSPACE-" + i;
-            var group = await db.AssignmentGroups.FirstOrDefaultAsync(g => g.Code == code);
-            if (group is null)
-            {
-                group = WorkflowAssignmentGroup.Create(tenant, code, new[] { "Demo — Review team", "Demo — Isolation team", "Demo — Closure team" }[i], AssignmentStrategy.RoundRobin, now);
-                db.AssignmentGroups.Add(group);
-            }
-            if (!await db.GroupMembers.AnyAsync(m => m.AssignmentGroupId == group.Id && m.ParticipantId == participant.Id))
-                db.GroupMembers.Add(WorkflowGroupMember.Create(group.Id, participant.Id, true, true, now));
-            groups.Add(group); actors.Add(user);
         }
         await db.SaveChangesAsync();
         async Task<ConnectionDto> Connection(ConnectionInput input)
@@ -154,13 +143,13 @@ public static class WorkflowWorkspaceDemo
             throw new InvalidOperationException("Set WorkflowDemo:CallbackKey to a local demo credential of at least 32 characters.");
         var webhook = await Connection(new("Demo — Callback", "Webhook", "demo.callback", "ApiKey", new() { ["apiKey"] = callbackKey }));
         XNamespace ns = "https://privora.io/workflow/v1";
-        XElement Node(string key, string type, string name, object? config = null, Guid? group = null) => new(ns + "Activity",
+        XElement Node(string key, string type, string name, object? config = null, bool step = false) => new(ns + "Activity",
             new XAttribute("nodeKey", key), new XAttribute("type", type), new XAttribute("name", name),
             new XAttribute("positionX", key == "start" ? 60 : key == "end" ? 1150 : 260), new XAttribute("positionY", 150),
-            config is null ? null : new XAttribute("configurationJson", JsonSerializer.Serialize(config, IntegrationJson.Options)),
-            group is null ? null : new XAttribute("assignmentGroupId", group), group is null ? null : new XElement(ns + "Outcomes",
+            config is null ? null : new XAttribute("configurationJson", step ? DemoRoles.Configure(JsonSerializer.Serialize(config, IntegrationJson.Options), roles) : JsonSerializer.Serialize(config, IntegrationJson.Options)),
+            step ? new XElement(ns + "Outcomes",
                 new XElement(ns + "Outcome", new XAttribute("key", "APPROVE"), new XAttribute("name", "Approve"), new XAttribute("isDefault", "true")),
-                new XElement(ns + "Outcome", new XAttribute("key", "REJECT"), new XAttribute("name", "Reject"), new XAttribute("requiresComment", "true"))));
+                new XElement(ns + "Outcome", new XAttribute("key", "REJECT"), new XAttribute("name", "Reject"), new XAttribute("requiresComment", "true"))) : null);
         XElement Edge(string from, string to) => new(ns + "Transition", new XAttribute("key", from + "-" + to), new XAttribute("from", from), new XAttribute("to", to));
         async Task<(WorkflowDefinition Definition, WorkflowVersion Version)> Publish(string key, string name, WorkflowWorkspaceDefinition settings, List<XElement> nodes)
         {
@@ -192,7 +181,7 @@ public static class WorkflowWorkspaceDemo
         var fa = new[] { "DEMO-REVIEW", "ISOLATION", "DEMO-CLOSURE" };
         var children = new List<(WorkflowDefinition Definition, WorkflowVersion Version)>();
         for (var i = 0; i < 3; i++)
-            children.Add(await Publish("DEMO-CHILD-" + i, "Demo — " + names[i] + " steps", childSettings, [Node("review", "UserTask", names[i] + " checklist", new { taskTypeId = demoForm.TaskTypeId, formDefinitionId = demoForm.FormId, formVersionNo = demoForm.VersionNo, departmentCode = department.Code, fieldActivityCode = fa[i], slaDurationHours = 8, rejectTargetNodeKey = "review" }, groups[i].Id)]));
+            children.Add(await Publish("DEMO-CHILD-" + i, "Demo — " + names[i] + " steps", childSettings, [Node("review", "UserTask", names[i] + " checklist", new { taskTypeId = demoForm.TaskTypeId, formDefinitionId = demoForm.FormId, formVersionNo = demoForm.VersionNo, departmentCode = department.Code, fieldActivityCode = fa[i], slaDurationHours = 8, rejectTargetNodeKey = "review" }, step: true)]));
         object Event(string id, string trigger, string kind, bool required, object config) => new { id, name = "Demo — " + id, trigger, kind, required, configuration = config };
         async Task<(WorkflowDefinition Definition, WorkflowVersion Version)> Main(string suffix, double hours = 24, bool failure = false, bool callback = false)
         {
@@ -209,7 +198,7 @@ public static class WorkflowWorkspaceDemo
                 }
                 activityEvents.Add(Event("reminder", "OnSlaReminder", "Email", false, new { connectionId = smtp.Id, channels = "Email", to = "supervisor@example.test", subject = "Demo SLA reminder", body = names[i] + " is approaching its deadline.", failurePolicy = "Retry" }));
                 activityEvents.Add(Event("sla", "OnSlaBreach", "Email", false, new { connectionId = smtp.Id, channels = "Email", to = "supervisor@example.test", subject = "Demo SLA overdue", body = names[i] + " is overdue.", failurePolicy = "Retry" }));
-                nodes.Add(Node("stage-" + i, "MainActivity", names[i], new { taskTypeId = demoForm.TaskTypeId, formDefinitionId = demoForm.FormId, formVersionNo = demoForm.VersionNo, departmentCode = department.Code, fieldActivityCode = suffix == "OVERDUE" ? "DEMO-OVERDUE" : fa[i], slaDurationHours = hours, definitionKey = children[i].Definition.DefinitionKey, versionId = children[i].Version.Id, rejectTargetNodeKey = "stage-" + Math.Max(0, i - 1), events = activityEvents }, groups[i].Id));
+                nodes.Add(Node("stage-" + i, "MainActivity", names[i], new { taskTypeId = demoForm.TaskTypeId, formDefinitionId = demoForm.FormId, formVersionNo = demoForm.VersionNo, departmentCode = department.Code, fieldActivityCode = suffix == "OVERDUE" ? "DEMO-OVERDUE" : fa[i], slaDurationHours = hours, definitionKey = children[i].Definition.DefinitionKey, versionId = children[i].Version.Id, rejectTargetNodeKey = "stage-" + Math.Max(0, i - 1), events = activityEvents }, step: true));
             }
             var audit = Node("delivery", "ServiceTask", "Send completion record", new { connectionId = http.Id, protocol = "Rest", method = "POST", path = "/rest", body = "{}", required = true });
             audit.SetAttributeValue("actionKey", "http.request");
@@ -232,8 +221,7 @@ public static class WorkflowWorkspaceDemo
                 var detail = await workspace.GetAsync(started.Value, admin, true, null, default);
                 var task = detail.Value.Tree.SelectMany(t => t.Activities).SelectMany(a => a.Tasks).Select(t => t.Task).FirstOrDefault(t => t.Status is WorkItemStatus.Pending or WorkItemStatus.Claimed);
                 if (task is null) break;
-                var effective = actors[groups.FindIndex(g => g.Id == task.AssignmentGroupId)];
-                var acted = await workspace.ActAsync(task.Id, new(Guid.NewGuid(), scenario.Item4 && step == scenario.Item3 - 1 ? "REJECT" : "APPROVE", "Seeded demo scenario", DemoActorId: effective), admin, true, default);
+                var acted = await workspace.ActAsync(task.Id, new(Guid.NewGuid(), scenario.Item4 && step == scenario.Item3 - 1 ? "REJECT" : "APPROVE", "Seeded demo scenario"), admin, true, default);
                 if (acted.IsFailure) throw new InvalidOperationException(acted.Error.Message);
                 // The normal durable worker does this after startup. Seed scenarios
                 // use the same engine operation before moving to their next action.

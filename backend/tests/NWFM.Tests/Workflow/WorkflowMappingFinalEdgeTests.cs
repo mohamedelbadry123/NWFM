@@ -152,7 +152,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var version = (await versions.GetByIdWithProjectionAsync(seed.Version))!; version.SetWorkspace(null);
         var root = WorkflowInstance.Start(_orgId, seed.Binding.Id, version.Id, "guard", "key", "activity", now);
         var activity = ActivityInstance.Start(_orgId, root.Id, "activity", ActivityType.UserTask, "Step", now);
-        var item = WorkItem.Create(_orgId, root.Id, activity.Id, Guid.NewGuid(), now); _db.AddRange(root, activity, item); await _db.SaveChangesAsync();
+        var item = WorkItem.Create(_orgId, root.Id, activity.Id, now); _db.AddRange(root, activity, item); await _db.SaveChangesAsync();
         var user = new Mock<NWFM.Shared.Abstractions.ICurrentUser>(); user.SetupGet(u => u.Id).Returns(() => activeActor);
         var guard = new WorkflowFormSubmissionGuard(_db);
         var service = new FormSubmissionService(formsDb, store.Object, publisher, Mock.Of<NWFM.Shared.Storage.IFileStorage>(), user.Object, TimeProvider.System,
@@ -178,8 +178,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var engine = new Mock<IWorkflowRuntimeEngine>(); engine.Setup(e => e.AdvanceAsync(root.Id, item.Id, It.IsAny<DateTime>(), default)).ReturnsAsync(Result.Success());
         var gate = new Mock<IWorkflowFeatureGate>(); gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
         var handler = new CompleteWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), engine.Object, new WorkflowEventAppender(new WorkflowEventRepository(_db)),
-            Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(_db), versions, new ActivityInstanceRepository(_db), Mock.Of<IWorkflowAssignmentGroupRepository>(),
-            Mock.Of<IWorkflowDepartmentRepository>(), Mock.Of<IWorkflowCandidateFactory>(), Mock.Of<IWorkItemCandidateRepository>(), gateway);
+            Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(_db), versions, new ActivityInstanceRepository(_db), Mock.Of<IWorkItemCandidateRepository>(), gateway, TestRoles.AllowAll());
         var command = new CompleteWorkItemCommand(item.Id, claimant, _orgId, "APPROVE", FormValues: new() { ["meter_reading"] = JsonSerializer.SerializeToElement(42) }, FormVisitId: multi ? item.Id : null);
         var result = await handler.Handle(command, default); result.IsSuccess.Should().BeTrue(result.IsFailure ? result.Error.Message : "");
         var replay = await service.SubmitAsync(request, default); replay.IsSuccess.Should().BeTrue(); replay.Value.IsReplay.Should().BeTrue(); keys.Should().ContainSingle();

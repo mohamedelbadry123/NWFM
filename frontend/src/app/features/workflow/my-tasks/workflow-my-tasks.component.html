@@ -40,7 +40,7 @@
           <thead>
             <tr>
               <th>{{ 'workflow.runtime.col_activity' | translate }}</th>
-              <th>{{ 'workflow.runtime.col_group' | translate }}</th>
+              <th>{{ 'workflow.runtime.col_assigned_to' | translate }}</th>
               <th>{{ 'workflow.runtime.col_status' | translate }}</th>
               <th>{{ 'workflow.runtime.col_created' | translate }}</th>
               <th>{{ 'workflow.runtime.col_due' | translate }}</th>
@@ -62,7 +62,7 @@
                     </span>
                   </div>
                 </td>
-                <td class="text-ink-900 dark:text-white">{{ item.assignmentGroupName ?? '—' }}</td>
+                <td class="text-ink-900 dark:text-white">{{ item.assignedToName ?? '—' }}</td>
                 <td>
                   <prv-status-pill
                     [tone]="statusTone(item.status)"

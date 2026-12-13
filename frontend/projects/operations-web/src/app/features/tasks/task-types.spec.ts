@@ -39,7 +39,7 @@ function activity(overrides: Partial<WorkspaceActivity>): WorkspaceActivity {
     departmentCode: null,
     fieldActivityCode: null,
     tasks: [],
-    assignedGroup: null,
+    assignedTo: null,
     ...overrides,
   };
 }

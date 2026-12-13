@@ -35,8 +35,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
     private readonly Mock<IBusinessCalendarService> _calendarService = new();
     private readonly Mock<IWorkflowIncidentService> _incidentService = new();
     private readonly Mock<IWorkflowRequestProjector> _requestProjector = new();
-    private readonly Mock<IWorkflowAssignmentResolver> _assignmentResolver = new();
-    private readonly Mock<IWorkflowCandidateFactory> _candidateFactory = new();
+    private readonly Mock<IWorkflowRoleAssignments> _defaultRoles = new();
 
     public WorkflowRuntimeEnginePathTests()
     {
@@ -178,17 +177,8 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
     public async Task CaseD_StartUserTaskEnd_CompleteAdvancesToEnd()
     {
         var now = DateTime.UtcNow;
-        var groupId = Guid.NewGuid();
         var actorId = Guid.NewGuid();
 
-        _assignmentResolver
-            .Setup(r => r.ResolveGroupAsync(
-                It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result.Success(groupId));
-        _candidateFactory
-            .Setup(c => c.CreateCandidatesAsync(
-                It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<WorkItemCandidate>());
 
         var (binding, versionId) = SeedWorkflowD(_db, _orgId, now);
         var engine = BuildEngine(_db);
@@ -222,22 +212,13 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
     public async Task UserTask_WithConditionalOutcomes_SelectsMatchingActionTransition()
     {
         var now = DateTime.UtcNow;
-        var groupId = Guid.NewGuid();
         var actorId = Guid.NewGuid();
-        _assignmentResolver
-            .Setup(r => r.ResolveGroupAsync(
-                It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result.Success(groupId));
-        _candidateFactory
-            .Setup(c => c.CreateCandidatesAsync(
-                It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<WorkItemCandidate>());
 
         var def = WorkflowDefinition.Create(_orgId, "conditional-user-task", "Conditional User Task", now);
         var version = WorkflowVersion.CreateDraft(def.Id, 1, actorId, now);
         version.Publish(actorId, now);
         var start = ActivityDefinition.Create(version.Id, "start", ActivityType.Start, "Start", now);
-        var review = ActivityDefinition.Create(version.Id, "review", ActivityType.UserTask, "Review", now);
+        var review = ActivityDefinition.Create(version.Id, "review", ActivityType.UserTask, "Review", now, configurationJson: RoleConfig);
         var approved = ActivityDefinition.Create(version.Id, "approved", ActivityType.End, "Approved", now);
         var rejected = ActivityDefinition.Create(version.Id, "rejected", ActivityType.End, "Rejected", now);
         _db.AddRange(def, version, start, review, approved, rejected);
@@ -268,6 +249,17 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
             .TransitionKey.Should().Be("approve");
     }
 
+    /// <summary>Steps are taken by role; the engine only needs candidates created, so the default creates none.</summary>
+    internal static string RoleConfig => "{\"assignmentRoleIds\":[\"" + Guid.Parse("11111111-1111-1111-1111-111111111111") + "\"]}";
+
+    private IWorkflowRoleAssignments DefaultRoles()
+    {
+        _defaultRoles.Setup(r => r.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<WorkItemCandidate>());
+        _defaultRoles.Setup(r => r.CanAccessAsync(It.IsAny<WorkItem>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        return _defaultRoles.Object;
+    }
+
     private static (WorkflowBinding Binding, Guid VersionId) SeedWorkflowD(
         WorkflowDbContext db, Guid orgId, DateTime now)
     {
@@ -279,7 +271,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
         db.WorkflowVersions.Add(version);
 
         var start = ActivityDefinition.Create(version.Id, "start", ActivityType.Start, "Start", now);
-        var review = ActivityDefinition.Create(version.Id, "review", ActivityType.UserTask, "Review", now);
+        var review = ActivityDefinition.Create(version.Id, "review", ActivityType.UserTask, "Review", now, configurationJson: RoleConfig);
         var end = ActivityDefinition.Create(version.Id, "end", ActivityType.End, "End", now);
         db.ActivityDefinitions.AddRange(start, review, end);
 
@@ -364,16 +356,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
     public async Task ParallelUserTasks_AdvanceTheirOwnBranches_AndJoinExactlyOnce()
     {
         var now = DateTime.UtcNow;
-        var groupId = Guid.NewGuid();
         var actorId = Guid.NewGuid();
-        _assignmentResolver
-            .Setup(r => r.ResolveGroupAsync(
-                It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result.Success(groupId));
-        _candidateFactory
-            .Setup(c => c.CreateCandidatesAsync(
-                It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<WorkItemCandidate>());
 
         var definition = WorkflowDefinition.Create(_orgId, "parallel-users", "Parallel user reviews", now);
         var version = WorkflowVersion.CreateDraft(definition.Id, 1, actorId, now);
@@ -381,8 +364,8 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
         var start = ActivityDefinition.Create(version.Id, "start", ActivityType.Start, "Start", now);
         var fork = ActivityDefinition.Create(version.Id, "fork", ActivityType.ParallelGateway, "Fork", now,
             configurationJson: "{\"joinNodeKey\":\"join\"}");
-        var reviewA = ActivityDefinition.Create(version.Id, "review-a", ActivityType.UserTask, "Review A", now);
-        var reviewB = ActivityDefinition.Create(version.Id, "review-b", ActivityType.UserTask, "Review B", now);
+        var reviewA = ActivityDefinition.Create(version.Id, "review-a", ActivityType.UserTask, "Review A", now, configurationJson: RoleConfig);
+        var reviewB = ActivityDefinition.Create(version.Id, "review-b", ActivityType.UserTask, "Review B", now, configurationJson: RoleConfig);
         var join = ActivityDefinition.Create(version.Id, "join", ActivityType.JoinGateway, "Join", now);
         var end = ActivityDefinition.Create(version.Id, "end", ActivityType.End, "End", now);
         _db.AddRange(definition, version, start, fork, reviewA, reviewB, join, end);
@@ -503,8 +486,6 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
             candidateRepo,
             variableRepo,
             transitionEval,
-            _assignmentResolver.Object,
-            _candidateFactory.Object,
             slaRepo,
             _calendarService.Object,
             transitionRepo,
@@ -517,7 +498,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests : IDisposable
             _notifPublisher.Object,
             tokenRepo,
             _outcomeDispatcher.Object,
-            _requestProjector.Object, integrations, integrations is null ? null : new WorkflowActivityEvents(db, integrations, stepMappings as WorkflowMappingRuntime), roleAssignments: roleAssignments, stepMappings: stepMappings, moreInfo: moreInfo);
+            _requestProjector.Object, integrations, integrations is null ? null : new WorkflowActivityEvents(db, integrations, stepMappings as WorkflowMappingRuntime), roleAssignments: roleAssignments ?? DefaultRoles(), stepMappings: stepMappings, moreInfo: moreInfo);
     }
 
     private sealed class StubTenant(Guid orgId) : ICurrentTenant

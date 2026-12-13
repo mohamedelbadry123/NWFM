@@ -3,7 +3,6 @@
 
 export interface UpdateDepartmentRequest {
   code?: string | null;
-  defaultAssignmentGroupId?: string | null;
   name?: string | null;
   nameAr?: string | null;
 }

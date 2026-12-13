@@ -14,7 +14,7 @@ public sealed class ClaimWorkItemCommandHandlerTests
 {
     private readonly Mock<IWorkflowFeatureGate> _gate = new();
     private readonly Mock<IWorkItemRepository> _workItemRepo = new();
-    private readonly Mock<IWorkflowAssignmentGroupRepository> _groupRepo = new();
+    private readonly Mock<IWorkflowRoleAssignments> _roles = new();
     private readonly Mock<IWorkflowParticipantRepository> _participantRepo = new();
     private readonly Mock<IWorkflowEventAppender> _events = new();
     private readonly Mock<IWorkItemDtoAssembler> _assembler = new();
@@ -26,11 +26,11 @@ public sealed class ClaimWorkItemCommandHandlerTests
         _handler = new ClaimWorkItemCommandHandler(
             _gate.Object,
             _workItemRepo.Object,
-            _groupRepo.Object,
             _participantRepo.Object,
             _events.Object,
             _assembler.Object,
-            _projector.Object);
+            _projector.Object,
+            _roles.Object);
     }
 
     private static ClaimWorkItemCommand MakeCommand(Guid workItemId, Guid userId, Guid orgId) =>
@@ -57,7 +57,7 @@ public sealed class ClaimWorkItemCommandHandlerTests
         var orgId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var item = WorkItem.Create(
-            orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+            orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
         item.Claim(userId, DateTime.UtcNow);
 
         _gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
@@ -72,12 +72,12 @@ public sealed class ClaimWorkItemCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenUserNotGroupMember_ReturnsNotGroupMember()
+    public async Task Handle_WhenUserLacksAssignedRole_ReturnsNotAssignedRole()
     {
         var orgId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var item = WorkItem.Create(
-            orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+            orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
 
         _gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
         _workItemRepo
@@ -86,26 +86,24 @@ public sealed class ClaimWorkItemCommandHandlerTests
         _participantRepo
             .Setup(r => r.ExistsActiveForUserAsync(userId, orgId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        _groupRepo
-            .Setup(r => r.IsUserMemberOfGroupAsync(
-                item.AssignmentGroupId, userId, orgId, It.IsAny<CancellationToken>()))
+        _roles
+            .Setup(r => r.CanAccessAsync(item, userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await _handler.Handle(MakeCommand(item.Id, userId, orgId), default);
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Should().Be(WorkflowErrors.WorkItem.NotGroupMember);
+        result.Error.Should().Be(WorkflowErrors.WorkItem.NotAssignedRole);
     }
 
     [Fact]
-    public async Task Handle_WhenMembershipExpired_ReturnsNotGroupMember()
+    public async Task Handle_WhenRoleAccessIsRevoked_ReturnsNotAssignedRole()
     {
-        // Membership validity is enforced inside IsUserMemberOfGroupAsync (ValidTo / IsActive).
-        // When expired, the repository returns false → NotGroupMember.
+        // Role access is read live, so a user who lost the role is refused.
         var orgId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var item = WorkItem.Create(
-            orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+            orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
 
         _gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
         _workItemRepo
@@ -114,15 +112,14 @@ public sealed class ClaimWorkItemCommandHandlerTests
         _participantRepo
             .Setup(r => r.ExistsActiveForUserAsync(userId, orgId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        _groupRepo
-            .Setup(r => r.IsUserMemberOfGroupAsync(
-                item.AssignmentGroupId, userId, orgId, It.IsAny<CancellationToken>()))
+        _roles
+            .Setup(r => r.CanAccessAsync(item, userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         var result = await _handler.Handle(MakeCommand(item.Id, userId, orgId), default);
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Should().Be(WorkflowErrors.WorkItem.NotGroupMember);
+        result.Error.Should().Be(WorkflowErrors.WorkItem.NotAssignedRole);
     }
 
     [Fact]
@@ -131,7 +128,7 @@ public sealed class ClaimWorkItemCommandHandlerTests
         var orgId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var item = WorkItem.Create(
-            orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+            orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
 
         _gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
         _workItemRepo

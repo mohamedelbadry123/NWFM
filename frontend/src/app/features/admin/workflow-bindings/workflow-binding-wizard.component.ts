@@ -16,6 +16,7 @@ import { WorkflowBindingsService } from '../../workflow/workflow-bindings.servic
 import { WorkflowModuleCatalogService } from '../../workflow/workflow-module-catalog.service';
 import { WorkflowDefinitionsService } from '../../workflow/workflow-definitions.service';
 import { WorkflowVersionsService } from '../../workflow/workflow-versions.service';
+import { WorkflowWorkspaceService } from '../../workflow/workspace/workflow-workspace.service';
 import type { WorkflowDefinitionDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-definition-dto';
 import type { WorkflowVersionDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-version-dto';
 import type { ModuleCatalogEntry } from '@shared/models/models/Workflow/Application/Constants/module-catalog-entry';
@@ -33,7 +34,7 @@ import { ToastService } from '@core/notifications/toast.service';
 import { WorkflowPageHeaderComponent } from '../../workflow/ui/workflow-page-header.component';
 
 interface OrgOption { id: string; name: string; }
-interface CanvasAssignment { activityName: string; groupName: string; assigned: boolean; }
+interface CanvasAssignment { activityName: string; roleNames: string; assigned: boolean; }
 
 const TOTAL_STEPS = 11;
 
@@ -54,6 +55,7 @@ export class WorkflowBindingWizardComponent implements OnInit {
   private readonly catalogService     = inject(WorkflowModuleCatalogService);
   private readonly definitionsService = inject(WorkflowDefinitionsService);
   private readonly versionsService    = inject(WorkflowVersionsService);
+  private readonly workspaceService   = inject(WorkflowWorkspaceService);
   private readonly orgsService        = inject(AppContextService);
   private readonly toast              = inject(ToastService);
   private readonly translate          = inject(TranslateService);
@@ -244,21 +246,19 @@ export class WorkflowBindingWizardComponent implements OnInit {
     this.canvasAssignmentsLoading.set(true);
     forkJoin({
       version: this.versionsService.getById(def.id, versionId),
-      groups: this.bindingsService.listOrgGroups(org.id),
+      roles: this.workspaceService.references('roles'),
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ version, groups }) => {
-        const byId = new Map(groups.map(g => [g.id ?? '', g]));
-        const byCode = new Map(groups.map(g => [g.code ?? '', g]));
+      next: ({ version, roles }) => {
+        const roleNames = new Map(roles.map(r => [r.id, r.nameEn || r.code || '']));
         const rows: CanvasAssignment[] = [];
         for (const activity of version.activities ?? []) {
           if (activity.activityType !== 'UserTask') continue;
-          const rule = activity.assignmentRules?.[0];
-          const group = (rule?.referenceId ? byId.get(rule.referenceId) : undefined)
-            ?? (rule?.assignmentKey ? byCode.get(rule.assignmentKey) : undefined);
+          const ids = this.assignedRoleIds(activity.configurationJson);
+          const names = ids.map(id => roleNames.get(id)).filter((n): n is string => !!n);
           rows.push({
             activityName: activity.name || activity.nodeKey || '',
-            groupName: group?.name || group?.code || '',
-            assigned: !!group,
+            roleNames: names.join(', '),
+            assigned: names.length > 0,
           });
         }
         this.canvasAssignments.set(rows);
@@ -269,6 +269,15 @@ export class WorkflowBindingWizardComponent implements OnInit {
         this.canvasAssignmentsLoading.set(false);
       },
     });
+  }
+
+  private assignedRoleIds(configurationJson: string | null | undefined): string[] {
+    try {
+      const ids = (JSON.parse(configurationJson || '{}') as { assignmentRoleIds?: unknown }).assignmentRoleIds;
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
   }
 
   protected addInputRow(): void {
@@ -405,7 +414,7 @@ export class WorkflowBindingWizardComponent implements OnInit {
     const keys: Record<number, string> = {
       1: 'select_org', 2: 'select_module', 3: 'select_entity',
       4: 'select_trigger', 5: 'select_definition', 6: 'select_mode',
-      7: 'select_version', 8: 'start_condition', 9: 'groups_ready', 10: 'review',
+      7: 'select_version', 8: 'start_condition', 9: 'roles_ready', 10: 'review',
       11: 'simulate',
     };
     return keys[n] ?? '';

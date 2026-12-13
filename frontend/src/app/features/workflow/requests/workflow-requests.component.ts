@@ -11,11 +11,9 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { WorkflowRuntimeService } from '../workflow-runtime.service';
-import { WorkflowAssignmentGroupsService } from '../workflow-assignment-groups.service';
 import { formatSlaDuration, remainingSlaTone } from '../workflow-sla.util';
 import { workflowApiErrorKey } from '../workflow-api-error';
 import type { WorkflowRequestKpiView, WorkflowRequestView } from '@core/models/workflow-ops.models';
-import type { WorkflowAssignmentGroupDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-assignment-group-dto';
 import { LocaleService } from '@core/i18n/locale.service';
 import { PrvEmptyStateComponent, PrvStatusPillComponent, type PrvTone } from '@shared/components';
 import { WorkflowPageHeaderComponent } from '../ui/workflow-page-header.component';
@@ -44,13 +42,11 @@ import { WorkflowTableShellComponent } from '../ui/workflow-table-shell.componen
 })
 export class WorkflowRequestsComponent implements OnInit {
   private readonly runtimeService = inject(WorkflowRuntimeService);
-  private readonly groupsService = inject(WorkflowAssignmentGroupsService);
   private readonly router = inject(Router);
   private readonly locale = inject(LocaleService);
   private readonly fb = inject(FormBuilder);
 
   protected readonly items = signal<WorkflowRequestView[]>([]);
-  protected readonly groups = signal<WorkflowAssignmentGroupDto[]>([]);
   protected readonly kpis = signal<WorkflowRequestKpiView>({});
   protected readonly totalCount = signal(0);
   protected readonly isLoading = signal(true);
@@ -69,7 +65,6 @@ export class WorkflowRequestsComponent implements OnInit {
     status: [''],
     service: [''],
     currentStep: [''],
-    originalGroupId: [''],
     fromDate: [''],
     toDate: [''],
     slaStatus: [''],
@@ -108,10 +103,6 @@ export class WorkflowRequestsComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.groupsService.getPaged(1, 100).subscribe({
-      next: page => this.groups.set(page.items ?? []),
-      error: () => this.groups.set([]),
-    });
     this.load();
   }
 
@@ -127,7 +118,6 @@ export class WorkflowRequestsComponent implements OnInit {
         status: f.status || null,
         service: f.service || null,
         currentStep: f.currentStep || null,
-        originalGroupId: f.originalGroupId || null,
         fromUtc: f.fromDate ? `${f.fromDate}T00:00:00.000Z` : null,
         toUtc: f.toDate ? `${f.toDate}T23:59:59.000Z` : null,
         slaStatus: f.slaStatus || null,
@@ -155,7 +145,7 @@ export class WorkflowRequestsComponent implements OnInit {
   protected clearFilters(): void {
     this.filterForm.reset({
       search: '', status: '', service: '', currentStep: '',
-      originalGroupId: '', fromDate: '', toDate: '', slaStatus: '',
+      fromDate: '', toDate: '', slaStatus: '',
     });
     this.sortBySla.set(false);
     this.highlightBreached.set(false);
@@ -208,7 +198,7 @@ export class WorkflowRequestsComponent implements OnInit {
     const rows = this.items();
     if (rows.length === 0) return;
     const escape = (value: string): string => `"${value.replace(/"/g, '""')}"`;
-    const header = 'requestId,service,requestDate,status,currentStep,groupOwner,slaDuration,remainingSla';
+    const header = 'requestId,service,requestDate,status,currentStep,slaDuration,remainingSla';
     const lines = rows.map(r =>
       [
         r.requestNumber ?? '',
@@ -216,7 +206,6 @@ export class WorkflowRequestsComponent implements OnInit {
         r.requestDate ?? '',
         r.status ?? '',
         this.currentStep(r),
-        r.originalAssignedGroupName ?? '',
         formatSlaDuration(r.currentTaskSlaMinutes),
         String(r.remainingSlaMinutes ?? ''),
       ].map(v => escape(v)).join(',')
@@ -241,12 +230,6 @@ export class WorkflowRequestsComponent implements OnInit {
     return this.locale.isRtl()
       ? (item.currentActivityNameAr || item.currentActivityNameEn || '—')
       : (item.currentActivityNameEn || item.currentActivityNameAr || '—');
-  }
-
-  protected groupLabel(group: WorkflowAssignmentGroupDto): string {
-    return this.locale.isRtl()
-      ? (group.nameAr || group.name || group.code || '—')
-      : (group.name || group.nameAr || group.code || '—');
   }
 
   protected rowClass(item: WorkflowRequestView): string {

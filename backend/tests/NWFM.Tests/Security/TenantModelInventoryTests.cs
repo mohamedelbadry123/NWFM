@@ -23,8 +23,8 @@ public sealed class TenantModelInventoryTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, new TenantContext(Guid.NewGuid()));
         string[] directlyScoped =
         [
-            "ActivityInstance", "TransitionInstance", "WorkItem", "WorkItemCandidate", "WorkflowAssignmentGroup",
-            "WorkflowBinding", "WorkflowBindingAssignmentMapping", "WorkflowDefinition", "WorkflowDepartment",
+            "ActivityInstance", "TransitionInstance", "WorkItem", "WorkItemCandidate",
+            "WorkflowBinding", "WorkflowDefinition", "WorkflowDepartment",
             "WorkflowEvent", "WorkflowEventReceipt", "WorkflowEventSubscription", "WorkflowExecutionToken",
             "WorkflowIncident", "WorkflowInstance", "WorkflowIntegrationConnection", "WorkflowIntegrationInbox",
             "WorkflowIntegrationJob", "WorkflowIntegrationOutbox", "WorkflowNotificationLog", "WorkflowParticipant",
@@ -35,7 +35,7 @@ public sealed class TenantModelInventoryTests
         string[] parentScoped =
         [
             "ActivityActionDefinition", "ActivityAssignmentRule", "ActivityDefinition", "ActivityOutcomeDefinition",
-            "BusinessCalendarHoliday", "BusinessCalendarPeriod", "WorkflowDepartmentMember", "WorkflowGroupMember",
+            "BusinessCalendarHoliday", "BusinessCalendarPeriod", "WorkflowDepartmentMember",
             "WorkflowTransition", "WorkflowVariableDefinition", "WorkflowVersion",
         ];
         string[] deploymentReference = ["Tenant"];

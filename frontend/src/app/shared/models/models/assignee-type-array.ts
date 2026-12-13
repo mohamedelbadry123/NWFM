@@ -7,7 +7,6 @@ import { AssigneeType } from './Workflow/Domain/Enums/assignee-type';
  * Each possible value of `AssigneeType`
  */
 export const ASSIGNEE_TYPE: AssigneeType[] = [
-  'AssignmentGroup',
   'User',
   'Department',
   'Role',

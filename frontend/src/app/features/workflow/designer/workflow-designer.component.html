@@ -4207,13 +4207,6 @@
                                     <app-workflow-role-assignment
                                       [roleIds]="selectedAssignmentRoleIds()"
                                       [readonly]="isReadonly()"
-                                      [legacyGroup]="
-                                        selectedAssignmentGroupName(
-                                          selectedNode()!.assignmentGroupId
-                                        ) ||
-                                        selectedNode()!.assignmentKey ||
-                                        selectedNode()!.assignmentGroupId
-                                      "
                                       (roleIdsChange)="onAssignmentRolesChange($event)"
                                     />
                                   </div>
@@ -5541,11 +5534,6 @@
                             <app-workflow-role-assignment
                               [roleIds]="selectedAssignmentRoleIds()"
                               [readonly]="isReadonly()"
-                              [legacyGroup]="
-                                selectedAssignmentGroupName(selectedNode()!.assignmentGroupId) ||
-                                selectedNode()!.assignmentKey ||
-                                selectedNode()!.assignmentGroupId
-                              "
                               (roleIdsChange)="onAssignmentRolesChange($event)"
                             />
                             @if (!isReadonly()) {

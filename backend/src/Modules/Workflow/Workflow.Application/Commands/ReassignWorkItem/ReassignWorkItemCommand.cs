@@ -8,4 +8,4 @@ public sealed record ReassignWorkItemCommand(
     Guid WorkItemId,
     Guid OrganizationId,
     Guid ActorUserId,
-    Guid NewAssignmentGroupId) : IRequest<Result<WorkItemDto>>;
+    IReadOnlyList<Guid> NewRoleIds) : IRequest<Result<WorkItemDto>>;

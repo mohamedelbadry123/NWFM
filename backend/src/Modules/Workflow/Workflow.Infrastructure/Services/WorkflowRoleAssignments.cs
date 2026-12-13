@@ -11,13 +11,10 @@ using Workflow.Infrastructure.Persistence;
 
 namespace Workflow.Infrastructure.Services;
 
-internal sealed class WorkflowRoleAssignments(WorkflowDbContext db, IWorkflowRoleDirectory directory,
-    IWorkflowAssignmentGroupRepository groups) : IWorkflowRoleAssignments
+internal sealed class WorkflowRoleAssignments(WorkflowDbContext db, IWorkflowRoleDirectory directory) : IWorkflowRoleAssignments
 {
     public async Task<bool> CanAccessAsync(WorkItem item, Guid userId, CancellationToken ct)
     {
-        if (item.AssignmentGroupId != Guid.Empty)
-            return await groups.IsUserMemberOfGroupAsync(item.AssignmentGroupId, userId, item.OrganizationId, ct);
         if (!await db.Participants.AnyAsync(p => p.UserId == userId && p.OrganizationId == item.OrganizationId && p.IsActive, ct)) return false;
         var roles = await directory.GetRoleIdsForUserAsync(userId, ct);
         if (!await db.WorkItemCandidates.AnyAsync(c => c.OrganizationId == item.OrganizationId && c.WorkItemId == item.Id
@@ -31,7 +28,7 @@ internal sealed class WorkflowRoleAssignments(WorkflowDbContext db, IWorkflowRol
         if (!await db.Participants.AnyAsync(p => p.OrganizationId == organizationId && p.UserId == userId && p.IsActive, ct)) return [];
         var roles = await directory.GetRoleIdsForUserAsync(userId, ct);
         var now = DateTime.UtcNow;
-        var items = await db.WorkItems.Where(w => w.OrganizationId == organizationId && w.AssignmentGroupId == Guid.Empty
+        var items = await db.WorkItems.Where(w => w.OrganizationId == organizationId
             && (w.Status == WorkItemStatus.Pending || overdue && w.Status == WorkItemStatus.Claimed && w.ClaimedByUserId == userId)
             && (!overdue || w.DueAt != null && w.DueAt < now)
             && db.WorkItemCandidates.Any(c => c.WorkItemId == w.Id && c.OrganizationId == organizationId && c.CandidateType == WorkItemCandidateType.Role

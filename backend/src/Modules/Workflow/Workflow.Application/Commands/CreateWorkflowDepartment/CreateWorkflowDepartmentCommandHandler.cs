@@ -34,15 +34,14 @@ public sealed class CreateWorkflowDepartmentCommandHandler
             name: request.Name,
             createdAt: now,
             nameAr: request.NameAr,
-            code: request.Code,
-            defaultAssignmentGroupId: request.DefaultAssignmentGroupId);
+            code: request.Code);
 
         await _repo.AddAsync(department, cancellationToken);
         await _repo.SaveChangesAsync(cancellationToken);
 
         return Result.Success(new WorkflowDepartmentDto(
             department.Id, department.OrganizationId, department.Name, department.NameAr,
-            department.Code, department.DefaultAssignmentGroupId, department.IsActive,
+            department.Code, department.IsActive,
             MemberCount: 0, department.CreatedAt, department.UpdatedAt));
     }
 }

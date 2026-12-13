@@ -3,7 +3,7 @@ import { Routes } from '@angular/router';
 import { permissionGuard } from '@core/guards/auth.guard';
 import { PERMISSIONS } from '@core/auth/permissions';
 
-// Org-level workflow routes: participants, groups, departments, and runtime screens.
+// Org-level workflow routes: participants, departments, and runtime screens.
 // Design-time routes (definitions, versions, designer) live under /admin/workflow.
 export const WORKFLOW_ROUTES: Routes = [
   {
@@ -17,13 +17,6 @@ export const WORKFLOW_ROUTES: Routes = [
     loadComponent: () =>
       import('./participants/workflow-participants.component').then(
         (m) => m.WorkflowParticipantsComponent,
-      ),
-  },
-  {
-    path: 'assignment-groups',
-    loadComponent: () =>
-      import('./assignment-groups/workflow-assignment-groups.component').then(
-        (m) => m.WorkflowAssignmentGroupsComponent,
       ),
   },
   {
@@ -42,13 +35,6 @@ export const WORKFLOW_ROUTES: Routes = [
   },
   {
     path: 'my-tasks',
-    loadComponent: () =>
-      import('./tasks/workflow-tasks-redirect.component').then(
-        (m) => m.WorkflowTasksRedirectComponent,
-      ),
-  },
-  {
-    path: 'group-inbox',
     loadComponent: () =>
       import('./tasks/workflow-tasks-redirect.component').then(
         (m) => m.WorkflowTasksRedirectComponent,

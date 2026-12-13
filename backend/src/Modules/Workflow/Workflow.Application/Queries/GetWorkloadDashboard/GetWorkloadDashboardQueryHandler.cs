@@ -28,17 +28,10 @@ public sealed class GetWorkloadDashboardQueryHandler
         var now = DateTime.UtcNow;
         var todayStart = new DateTime(now.Year, now.Month, now.Day, 0, 0, 0, DateTimeKind.Utc);
 
-        var groups = await _workItems.GetWorkloadByGroupAsync(
-            request.OrganizationId, now, cancellationToken);
         var totals = await _workItems.GetWorkloadTotalsAsync(
             request.OrganizationId, now, todayStart, cancellationToken);
 
-        var groupDtos = groups
-            .Select(g => new WorkloadGroupDto(g.GroupId, g.GroupName, g.PendingCount, g.OverdueCount, g.ClaimedCount))
-            .ToList();
-
         return Result.Success(new WorkloadDashboardDto(
-            groupDtos,
             new WorkloadTotalsDto(totals.Open, totals.Overdue, totals.CompletedToday)));
     }
 }

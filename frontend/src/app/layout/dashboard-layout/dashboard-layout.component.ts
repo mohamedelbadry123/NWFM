@@ -77,7 +77,6 @@ export class DashboardLayoutComponent {
       icon: 'pi pi-sitemap',
       children: [
         { labelKey: 'nav.participants', route: '/org/workflow/participants' },
-        { labelKey: 'nav.assignmentGroups', route: '/org/workflow/assignment-groups' },
         { labelKey: 'nav.departments', route: '/org/workflow/departments' },
       ],
     },

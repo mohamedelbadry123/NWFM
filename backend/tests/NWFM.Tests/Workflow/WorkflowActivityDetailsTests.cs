@@ -36,7 +36,6 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
     private readonly DateTime _now = DateTime.UtcNow.AddHours(-1);
     private readonly DbContextOptions<WorkflowDbContext> _options;
     private readonly WorkflowDbContext _db;
-    private Guid _group;
     private readonly Guid _member = Guid.NewGuid();
     private readonly Guid _installType = Guid.NewGuid();
     private readonly Mock<IWorkItemMoreInfo> _moreInfo = new();
@@ -257,7 +256,7 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
 
         var outsider = (await Details().TaskTypeAsync(root.Id, ActivityTaskTypeSelector.Current, Guid.NewGuid(), Operator, default)).Value;
         outsider.TaskType!.Steps.Single().Tasks.Single().Should().Match<ActivityStepTaskDto>(t => !t.CanAct
-            && t.DisabledReason == "Assigned to other roles or a group.");
+            && t.DisabledReason == "Assigned to other roles.");
     }
 
     /// <summary>Install visited twice (rework), Review in parallel with the second, and a step the request owns.</summary>
@@ -434,7 +433,7 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
         followed.TaskType!.Steps.Single().Tasks.Single().Should().Match<ActivityStepTaskDto>(t => !t.CanAct
             && t.DisabledReason!.Contains("cannot perform task actions"));
         (await covering.DetailsAsync(root.Id, Guid.NewGuid(), Operator, default)).Value.TaskTypes.Single().Steps.Single().Tasks.Single()
-            .Should().Match<ActivityStepTaskDto>(t => !t.CanAct && t.DisabledReason == "Assigned to other roles or a group.");
+            .Should().Match<ActivityStepTaskDto>(t => !t.CanAct && t.DisabledReason == "Assigned to other roles.");
     }
 
     [Fact]
@@ -622,8 +621,7 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
         }).ToList(),
     });
 
-    private WorkItemDtoAssembler Assembler(IFormGateway forms) => new(new WorkflowRequestRepository(_db), new WorkflowAssignmentGroupRepository(_db),
-        new WorkflowInstanceRepository(_db), new ActivityInstanceRepository(_db), new WorkflowVersionRepository(_db), forms: forms);
+    private WorkItemDtoAssembler Assembler(IFormGateway forms) => new(new WorkflowRequestRepository(_db),         new WorkflowInstanceRepository(_db), new ActivityInstanceRepository(_db), new WorkflowVersionRepository(_db), forms: forms);
 
     private WorkflowActivityDetails Details(OrgScopeSet? scope = null, IWorkItemDtoAssembler? assembler = null)
     {
@@ -632,12 +630,14 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
         var directory = new Mock<IOrgDirectory>();
         directory.Setup(d => d.GetUnitNamesAsync(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, OrgUnitName>());
-        var groups = new Mock<IWorkflowGroupDirectory>();
-        groups.Setup(g => g.IsMemberAsync(_org, _group, _member, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var roles = new Mock<IWorkflowRoleAssignments>();
+        roles.Setup(r => r.CanAccessAsync(It.IsAny<WorkItem>(), _member, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        roles.Setup(r => r.NamesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<Guid> ids, CancellationToken _) => (IReadOnlyDictionary<Guid, string>)ids.ToDictionary(id => id, _ => "Field crew"));
         var stub = new Mock<IWorkItemDtoAssembler>();
         stub.Setup(a => a.ToDtoAsync(It.IsAny<WorkItem>(), true, true, It.IsAny<CancellationToken>()))
             .ReturnsAsync((WorkItem w, bool _, bool _, CancellationToken _) => new WorkItemDto(w.Id, w.WorkflowInstanceId, w.ActivityInstanceId,
-                w.OrganizationId, w.AssignmentGroupId, null, w.ClaimedByUserId, w.ClaimedAt, w.CompletedByUserId, w.CompletedAt, w.DueAt,
+                w.OrganizationId, null, w.ClaimedByUserId, w.ClaimedAt, w.CompletedByUserId, w.CompletedAt, w.DueAt,
                 w.Status, w.ActionTaken, w.CommentText, w.CreatedAt, w.CreatedAt));
         assembler ??= stub.Object;
         var catalog = new Mock<IWorkflowTaskTypeCatalog>();
@@ -645,7 +645,7 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
             .ReturnsAsync((IReadOnlyCollection<Guid> ids, CancellationToken _) => ids.Contains(_installType)
                 ? [new WorkflowTaskTypeInfo(_installType, "INSTALL", "Install meter", "Install (ar)", "Fit the meter", null, true)] : []);
         return new WorkflowActivityDetails(_db, new Tenant(_org), scopes.Object, directory.Object, new WorkflowVersionRepository(_db),
-            assembler, groups.Object, _moreInfo.Object, taskTypes: catalog.Object);
+            assembler, _moreInfo.Object, roles.Object, catalog.Object);
     }
 
     private void SeedDesign()
@@ -687,7 +687,6 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
             Edge("close", "end"));
         _db.WorkflowDefinitions.AddRange(main, child, inspection);
         _db.WorkflowVersions.AddRange(version, childVersion, inspectionVersion);
-        _db.AssignmentGroups.Add(WorkflowAssignmentGroupWithId());
         _db.Participants.Add(WorkflowParticipant.Create(_org, _starter, "Field Operator", "operator@example.test", _now));
         _db.SaveChanges();
         _mainVersion = version.Id;
@@ -697,13 +696,6 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
 
     private readonly Guid _starter = Guid.NewGuid();
     private readonly Dictionary<string, Guid> _versionsByChildKey = [];
-
-    private WorkflowAssignmentGroup WorkflowAssignmentGroupWithId()
-    {
-        var group = WorkflowAssignmentGroup.Create(_org, "CREW", "Field crew", AssignmentStrategy.Manual, _now);
-        _group = group.Id;
-        return group;
-    }
 
     private WorkflowInstance Root(OrgLocation? location = null)
     {
@@ -735,7 +727,7 @@ public sealed class WorkflowActivityDetailsTests : IDisposable
 
     private WorkItem Task(WorkflowInstance instance, ActivityInstance execution, bool completed = false)
     {
-        var item = WorkItem.Create(_org, instance.Id, execution.Id, _group, execution.StartedAt);
+        var item = WorkItem.Create(_org, instance.Id, execution.Id, execution.StartedAt);
         if (completed) { item.Claim(_member, execution.StartedAt); item.Complete(_member, "APPROVE", execution.StartedAt); }
         _db.WorkItems.Add(item);
         return item;

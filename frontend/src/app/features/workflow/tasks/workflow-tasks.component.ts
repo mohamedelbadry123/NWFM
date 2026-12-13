@@ -113,7 +113,7 @@ export class WorkflowTasksComponent implements OnInit {
       }
       if (!term) return true;
       const hay = [
-        item.requestNumber, item.serviceNameEn, item.serviceNameAr, item.assignmentGroupName,
+        item.requestNumber, item.serviceNameEn, item.serviceNameAr, item.assignedToName,
       ].join(' ').toLowerCase();
       return hay.includes(term);
     });
@@ -238,8 +238,8 @@ export class WorkflowTasksComponent implements OnInit {
 
   protected currentStep(item: WorkflowWorkItemView): string {
     return this.locale.isRtl()
-      ? (item.currentStepNameAr || item.currentStepNameEn || item.assignmentGroupName || '—')
-      : (item.currentStepNameEn || item.currentStepNameAr || item.assignmentGroupName || '—');
+      ? (item.currentStepNameAr || item.currentStepNameEn || item.assignedToName || '—')
+      : (item.currentStepNameEn || item.currentStepNameAr || item.assignedToName || '—');
   }
 
   protected displayStatus(item: WorkflowWorkItemView): string {

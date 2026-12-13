@@ -28,7 +28,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var sourceStep = ActivityInstance.Start(_orgId, target.Id, "prior", ActivityType.UserTask, "Inspection", now.AddMinutes(-4));
         sourceStep.Complete(now.AddMinutes(-3));
         var review = ActivityInstance.Start(_orgId, origin.Id, "review", ActivityType.UserTask, "Approval", now);
-        var item = WorkItem.Create(_orgId, origin.Id, review.Id, Guid.NewGuid(), now);
+        var item = WorkItem.Create(_orgId, origin.Id, review.Id, now);
         var input = WorkflowVariableDefinition.Create(seed.Version.Id, "inspectionId", "Inspection ID", VariableDataType.Guid, now);
         var values = JsonSerializer.Serialize(new Dictionary<string, Guid> { ["$input.inspectionId"] = target.Id });
         _db.AddRange(ActivityDefinition.Create(seed.Version.Id, "prior", ActivityType.UserTask, "Inspection", now), origin, target, review, sourceStep, input, new WorkflowRoutingScope
@@ -75,7 +75,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var latest = Start("latest", 1);
         var oldest = Start("oldest", 2);
         var activity = ActivityInstance.Start(_orgId, origin.Id, "review", ActivityType.UserTask, "Review", now);
-        var item = WorkItem.Create(_orgId, origin.Id, activity.Id, Guid.NewGuid(), now);
+        var item = WorkItem.Create(_orgId, origin.Id, activity.Id, now);
         _db.AddRange(ActivityDefinition.Create(seed.Version.Id, "review", ActivityType.UserTask, "Review", now), origin, latest, oldest, activity);
         await _db.SaveChangesAsync();
         var source = new SourceReference(seed.Version.WorkflowDefinitionId, seed.Version.Id, "review", "StepMetadata", "Name");
@@ -120,7 +120,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var live = await _db.WorkflowVariables.SingleAsync(v => v.WorkflowInstanceId == instance.Id && v.VariableName == "ticket");
         live.SetValue(JsonSerializer.Serialize("changed"), now.AddMinutes(1));
         await _db.SaveChangesAsync();
-        var item = WorkItem.Create(_orgId, instance.Id, Guid.NewGuid(), Guid.NewGuid(), now.AddMinutes(2));
+        var item = WorkItem.Create(_orgId, instance.Id, Guid.NewGuid(), now.AddMinutes(2));
         var source = new SourceReference(version.WorkflowDefinitionId, version.Id, "$input", "WorkflowInput", "ticket");
         var field = new MoreInfoField("ticket", "Ticket", "Ticket", source);
         var services = MappingServices();

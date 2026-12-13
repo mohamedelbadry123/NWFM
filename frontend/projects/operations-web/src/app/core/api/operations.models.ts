@@ -59,7 +59,7 @@ export interface OperationsCurrentStep {
   stepName: string;
   phase: string | null;
   status: string;
-  assignedGroup: string | null;
+  assignedTo: string | null;
   claimedByUserId: string | null;
   claimedByName: string | null;
   dueAt: string | null;
@@ -146,7 +146,7 @@ export interface OperationsTaskRow {
   stepName: string;
   phase: string | null;
   status: string;
-  assignedGroup: string | null;
+  assignedTo: string | null;
   claimedByUserId: string | null;
   claimedByName: string | null;
   assignedTeamId: string | null;
@@ -298,7 +298,7 @@ export interface OperationsTaskAudience {
   instanceId: string;
   stepName: string;
   status: string;
-  assignedGroup: string | null;
+  assignedTo: string | null;
   claimedByUserId: string | null;
   claimedByName: string | null;
   candidates: OperationsCandidate[];
@@ -333,8 +333,7 @@ export interface WorkItem {
   id: string;
   workflowInstanceId: string;
   activityInstanceId: string;
-  assignmentGroupId: string;
-  assignmentGroupName: string | null;
+  assignedToName: string | null;
   claimedByUserId: string | null;
   claimedAt: string | null;
   completedByUserId: string | null;
@@ -430,7 +429,7 @@ export interface WorkspaceActivity {
   departmentCode: string | null;
   fieldActivityCode: string | null;
   tasks: WorkspaceTask[];
-  assignedGroup: string | null;
+  assignedTo: string | null;
   /** A Task Type's or a step's status, as the published workflow's rules set it. */
   businessStatus?: BusinessStatus | null;
   /** Task Types (`MainActivity`) only: the More Info the workflow publishes for this visit. */

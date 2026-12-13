@@ -251,7 +251,7 @@ public sealed class WorkflowXmlCompilerTests
     }
 
     [Fact]
-    public void Compile_ActivityLevelAssignmentKey_SynthesizesAssignmentRule()
+    public void Compile_ActivityLevelAssignmentKey_DoesNotSynthesizeAnAssignmentRule()
     {
         const string xml = """
             <Workflow xmlns="https://privora.io/workflow/v1">
@@ -272,39 +272,8 @@ public sealed class WorkflowXmlCompilerTests
 
         result.IsSuccess.Should().BeTrue();
         var review = result.Value!.Activities.First(a => a.NodeKey == "review");
-        review.AssignmentRules.Should().HaveCount(1);
-        review.AssignmentRules[0].AssignmentKey.Should().Be("PRIVACY_REVIEW");
-        review.AssignmentRules[0].AssignmentPurpose.Should().Be("PrivacyReview");
-        review.AssignmentRules[0].AssigneeTypeName.Should().Be("AssignmentGroup");
+        review.AssignmentKey.Should().Be("PRIVACY_REVIEW");
+        review.AssignmentRules.Should().BeEmpty("assignment is role based and read from the activity configuration");
     }
 
-    [Fact]
-    public void Compile_ActivityLevelAssignmentGroupId_SynthesizesAssignmentRule()
-    {
-        const string groupId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-        var xml = $"""
-            <Workflow xmlns="https://privora.io/workflow/v1">
-              <Activities>
-                <Activity nodeKey="start" type="Start" name="Start" />
-                <Activity nodeKey="review" type="UserTask" name="Review"
-                          assignmentGroupId="{groupId}" assignmentKey="PRIVACY_REVIEWERS" />
-                <Activity nodeKey="end" type="End" name="End" />
-              </Activities>
-              <Transitions>
-                <Transition key="t1" from="start" to="review" />
-                <Transition key="t2" from="review" to="end" />
-              </Transitions>
-            </Workflow>
-            """;
-
-        var result = _compiler.Compile(xml, out _);
-
-        result.IsSuccess.Should().BeTrue();
-        var review = result.Value!.Activities.First(a => a.NodeKey == "review");
-        review.AssignmentGroupId.Should().Be(groupId);
-        review.AssignmentRules.Should().HaveCount(1);
-        review.AssignmentRules[0].ReferenceId.Should().Be(groupId);
-        review.AssignmentRules[0].AssignmentKey.Should().Be("PRIVACY_REVIEWERS");
-        review.AssignmentRules[0].AssigneeTypeName.Should().Be("AssignmentGroup");
-    }
 }

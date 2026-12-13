@@ -24,7 +24,7 @@ function step(overrides: Partial<OperationsCurrentStep> = {}): OperationsCurrent
     stepName: 'Review',
     phase: null,
     status: 'Pending',
-    assignedGroup: 'Reviewers',
+    assignedTo: 'Reviewers',
     claimedByUserId: null,
     claimedByName: null,
     dueAt: null,

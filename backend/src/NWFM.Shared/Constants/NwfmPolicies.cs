@@ -16,7 +16,6 @@ public static class NwfmPolicies
     public const string ManageIncidents = nameof(ManageIncidents);
     public const string ManageDeadLetters = nameof(ManageDeadLetters);
     public const string ManageParticipants = nameof(ManageParticipants);
-    public const string ManageGroups = nameof(ManageGroups);
     public const string ViewWorkload = nameof(ViewWorkload);
     public const string ManageLookups = nameof(ManageLookups);
     public const string ManageUsers = nameof(ManageUsers);
@@ -102,7 +101,6 @@ public static class NwfmPolicies
         ManageIncidents,
         ManageDeadLetters,
         ManageParticipants,
-        ManageGroups,
         ViewWorkload,
         ManageLookups,
         ManageUsers,

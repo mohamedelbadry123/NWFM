@@ -35,7 +35,6 @@ public sealed class WorkflowRequestsController : WorkflowControllerBase
         [FromQuery] WorkflowInstanceStatus? status = null,
         [FromQuery] string? service = null,
         [FromQuery] string? currentStep = null,
-        [FromQuery] Guid? originalGroupId = null,
         [FromQuery] DateTime? fromUtc = null,
         [FromQuery] DateTime? toUtc = null,
         [FromQuery] string? slaStatus = null,
@@ -47,7 +46,7 @@ public sealed class WorkflowRequestsController : WorkflowControllerBase
 
         var result = await _sender.Send(
             new ListWorkflowRequestsQuery(
-                orgId, page, pageSize, search, status, service, currentStep, originalGroupId,
+                orgId, page, pageSize, search, status, service, currentStep,
                 fromUtc, toUtc, slaStatus, sortBy),
             cancellationToken);
         if (result.IsFailure) return BadRequest(new { result.Error.Code, result.Error.Message });

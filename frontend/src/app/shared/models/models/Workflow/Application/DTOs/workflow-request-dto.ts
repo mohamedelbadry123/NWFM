@@ -11,15 +11,11 @@ export interface WorkflowRequestDto {
   currentActivityInstanceId?: string | null;
   currentActivityNameAr?: string | null;
   currentActivityNameEn?: string | null;
-  currentAssignedGroupId?: string | null;
-  currentAssignedGroupName?: string | null;
   currentClaimedByUserId?: string | null;
   currentTaskDueAtUtc?: string | null;
   currentTaskSlaMinutes?: number | null;
   id?: string;
   organizationId?: string;
-  originalAssignedGroupId?: string | null;
-  originalAssignedGroupName?: string | null;
   remainingSlaMinutes?: number | null;
   requestDate?: string;
   requestNumber?: string | null;

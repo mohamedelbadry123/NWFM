@@ -5,19 +5,10 @@ import { map } from 'rxjs/operators';
 import { ApiConfiguration } from '@shared/models/api-configuration';
 import { apiWorkflowBindingsBindingIdGet } from '@shared/models/fn/workflow-bindings-catalog/api-workflow-bindings-binding-id-get';
 import { apiWorkflowBindingsGet } from '@shared/models/fn/workflow-bindings-catalog/api-workflow-bindings-get';
-import { apiWorkflowBindingsOrganizationsOrganizationIdGroupsGet } from '@shared/models/fn/workflow-bindings-catalog/api-workflow-bindings-organizations-organization-id-groups-get';
 import { apiWorkflowDefinitionsDefinitionIdBindingsGet } from '@shared/models/fn/workflow-bindings/api-workflow-definitions-definition-id-bindings-get';
 import { apiWorkflowDefinitionsDefinitionIdBindingsBindingIdGet } from '@shared/models/fn/workflow-bindings/api-workflow-definitions-definition-id-bindings-binding-id-get';
 import { apiWorkflowDefinitionsDefinitionIdBindingsBindingIdActivatePost } from '@shared/models/fn/workflow-bindings/api-workflow-definitions-definition-id-bindings-binding-id-activate-post';
 import { apiWorkflowDefinitionsDefinitionIdBindingsBindingIdDeactivatePost } from '@shared/models/fn/workflow-bindings/api-workflow-definitions-definition-id-bindings-binding-id-deactivate-post';
-import { apiWorkflowDefinitionsDefinitionIdBindingsBindingIdOrganizationsOrganizationIdMappingsGet } from '@shared/models/fn/workflow-bindings/api-workflow-definitions-definition-id-bindings-binding-id-organizations-organization-id-mappings-get';
-import { apiWorkflowDefinitionsDefinitionIdBindingsBindingIdOrganizationsOrganizationIdMappingsPost } from '@shared/models/fn/workflow-bindings/api-workflow-definitions-definition-id-bindings-binding-id-organizations-organization-id-mappings-post';
-import { apiWorkflowDefinitionsDefinitionIdBindingsBindingIdOrganizationsOrganizationIdMappingsMappingIdPut } from '@shared/models/fn/workflow-bindings/api-workflow-definitions-definition-id-bindings-binding-id-organizations-organization-id-mappings-mapping-id-put';
-import { apiWorkflowDefinitionsDefinitionIdBindingsBindingIdOrganizationsOrganizationIdMappingsMappingIdDelete } from '@shared/models/fn/workflow-bindings/api-workflow-definitions-definition-id-bindings-binding-id-organizations-organization-id-mappings-mapping-id-delete';
-import type { WorkflowAssignmentGroupDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-assignment-group-dto';
-import type { WorkflowBindingAssignmentMappingDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-binding-assignment-mapping-dto';
-import type { CreateWorkflowBindingAssignmentMappingRequest } from '@shared/models/models/Workflow/Api/Controllers/create-workflow-binding-assignment-mapping-request';
-import type { UpdateWorkflowBindingAssignmentMappingRequest } from '@shared/models/models/Workflow/Api/Controllers/update-workflow-binding-assignment-mapping-request';
 import type { PaginatedResultOfWorkflowBindingDto } from '@shared/models/models/NWFM/Shared/Results/paginated-result-of-workflow-binding-dto';
 import type {
   CreateWorkflowBindingPayload,
@@ -101,64 +92,6 @@ export class WorkflowBindingsService {
       definitionId,
       bindingId,
     }).pipe(map(() => undefined));
-  }
-
-  listOrgGroups(organizationId: string): Observable<WorkflowAssignmentGroupDto[]> {
-    return apiWorkflowBindingsOrganizationsOrganizationIdGroupsGet(this.http, this.config.rootUrl, {
-      organizationId,
-    }).pipe(map(r => r.body as WorkflowAssignmentGroupDto[]));
-  }
-
-  listMappings(
-    definitionId: string,
-    bindingId: string,
-    organizationId: string
-  ): Observable<WorkflowBindingAssignmentMappingDto[]> {
-    return apiWorkflowDefinitionsDefinitionIdBindingsBindingIdOrganizationsOrganizationIdMappingsGet(
-      this.http,
-      this.config.rootUrl,
-      { definitionId, bindingId, organizationId }
-    ).pipe(map(r => r.body as WorkflowBindingAssignmentMappingDto[]));
-  }
-
-  createMapping(
-    definitionId: string,
-    bindingId: string,
-    organizationId: string,
-    req: CreateWorkflowBindingAssignmentMappingRequest
-  ): Observable<WorkflowBindingAssignmentMappingDto> {
-    return apiWorkflowDefinitionsDefinitionIdBindingsBindingIdOrganizationsOrganizationIdMappingsPost(
-      this.http,
-      this.config.rootUrl,
-      { definitionId, bindingId, organizationId, body: req }
-    ).pipe(map(r => r.body as WorkflowBindingAssignmentMappingDto));
-  }
-
-  updateMapping(
-    definitionId: string,
-    bindingId: string,
-    organizationId: string,
-    mappingId: string,
-    req: UpdateWorkflowBindingAssignmentMappingRequest
-  ): Observable<WorkflowBindingAssignmentMappingDto> {
-    return apiWorkflowDefinitionsDefinitionIdBindingsBindingIdOrganizationsOrganizationIdMappingsMappingIdPut(
-      this.http,
-      this.config.rootUrl,
-      { definitionId, bindingId, organizationId, mappingId, body: req }
-    ).pipe(map(r => r.body as WorkflowBindingAssignmentMappingDto));
-  }
-
-  deleteMapping(
-    definitionId: string,
-    bindingId: string,
-    organizationId: string,
-    mappingId: string
-  ): Observable<void> {
-    return apiWorkflowDefinitionsDefinitionIdBindingsBindingIdOrganizationsOrganizationIdMappingsMappingIdDelete(
-      this.http,
-      this.config.rootUrl,
-      { definitionId, bindingId, organizationId, mappingId }
-    ).pipe(map(() => undefined));
   }
 
   /** Hand-extended — dry-run a binding against a sample payload. */

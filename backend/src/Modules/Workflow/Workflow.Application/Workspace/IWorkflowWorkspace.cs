@@ -26,7 +26,7 @@ public sealed record WorkspaceInstanceSummary(Guid Id, string Name, string Statu
 public sealed record WorkspaceLocationPart(string Level, string Code, string? NameEn, string? NameAr);
 public sealed record WorkspaceTask(WorkItemDto Task, bool CanAct, string? DisabledReason, bool CompletionBlocked = false);
 public sealed record WorkspaceActivity(Guid Id, string NodeKey, string Name, string Type, string Status, string? Phase,
-    DateTime StartedAt, DateTime? CompletedAt, DateTime? DueAt, string? DepartmentCode, string? FieldActivityCode, IReadOnlyList<WorkspaceTask> Tasks, string? AssignedGroup = null, PublishedSla? Sla = null, WorkflowLookupItem? BusinessStatus = null)
+    DateTime StartedAt, DateTime? CompletedAt, DateTime? DueAt, string? DepartmentCode, string? FieldActivityCode, IReadOnlyList<WorkspaceTask> Tasks, string? AssignedTo = null, PublishedSla? Sla = null, WorkflowLookupItem? BusinessStatus = null)
 {
     public TaskTypeMoreInfoDto? MoreInfo { get; init; }
     public bool? IsCurrentTaskType { get; init; }

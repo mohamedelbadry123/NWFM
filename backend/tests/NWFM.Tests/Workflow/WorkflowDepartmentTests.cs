@@ -9,18 +9,16 @@ public sealed class WorkflowDepartmentTests
     public void Create_WithValidData_SetsPropertiesCorrectly()
     {
         var orgId = Guid.NewGuid();
-        var groupId = Guid.NewGuid();
         var now = DateTime.UtcNow;
 
         var dept = WorkflowDepartment.Create(
             orgId, "Legal", now, nameAr: "القانونية",
-            code: "LEGAL", defaultAssignmentGroupId: groupId);
+            code: "LEGAL");
 
         dept.OrganizationId.Should().Be(orgId);
         dept.Name.Should().Be("Legal");
         dept.NameAr.Should().Be("القانونية");
         dept.Code.Should().Be("LEGAL");
-        dept.DefaultAssignmentGroupId.Should().Be(groupId);
         dept.IsActive.Should().BeTrue();
         dept.Members.Should().BeEmpty();
     }
@@ -29,14 +27,12 @@ public sealed class WorkflowDepartmentTests
     public void Update_ChangesFields()
     {
         var dept = WorkflowDepartment.Create(Guid.NewGuid(), "Old", DateTime.UtcNow);
-        var newGroupId = Guid.NewGuid();
 
-        dept.Update("New", "جديد", "NEW", newGroupId, DateTime.UtcNow);
+        dept.Update("New", "جديد", "NEW", DateTime.UtcNow);
 
         dept.Name.Should().Be("New");
         dept.NameAr.Should().Be("جديد");
         dept.Code.Should().Be("NEW");
-        dept.DefaultAssignmentGroupId.Should().Be(newGroupId);
     }
 
     [Fact]

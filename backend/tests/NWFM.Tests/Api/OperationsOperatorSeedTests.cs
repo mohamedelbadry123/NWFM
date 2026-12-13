@@ -16,7 +16,7 @@ public sealed class OperationsOperatorSeedTests
     private sealed record Tenant(Guid OrganizationId) : ICurrentTenant;
 
     [Fact]
-    public async Task TheSeededOperatorJoinsOnlyTheSeededGroups_AndRepeatingTheSeedChangesNothing()
+    public async Task TheSeededOperatorBecomesAParticipant_AndRepeatingTheSeedChangesNothing()
     {
         var tenant = new Tenant(Guid.NewGuid());
         var now = DateTime.UtcNow;
@@ -25,10 +25,6 @@ public sealed class OperationsOperatorSeedTests
         var operatorAccount = new ApplicationUser { Id = Guid.NewGuid(), UserName = OperationsOperatorSeed.UserName };
         auth.Users.Add(operatorAccount);
         await auth.SaveChangesAsync();
-        var seeded = WorkflowAssignmentGroup.Create(tenant.OrganizationId, "REVIEWERS", "Reviewers", AssignmentStrategy.RoundRobin, now);
-        var custom = WorkflowAssignmentGroup.Create(tenant.OrganizationId, "FIELD-OPS", "Created by an administrator", AssignmentStrategy.Manual, now);
-        db.AssignmentGroups.AddRange(seeded, custom);
-        await db.SaveChangesAsync();
         await using var services = new ServiceCollection()
             .AddSingleton(auth).AddSingleton(db).AddSingleton<ICurrentTenant>(tenant).BuildServiceProvider();
 
@@ -38,10 +34,6 @@ public sealed class OperationsOperatorSeedTests
         var participant = await db.Participants.SingleAsync();
         participant.UserId.Should().Be(operatorAccount.Id);
         participant.Email.Should().Be(OperationsOperatorSeed.UserName);
-        var membership = await db.GroupMembers.SingleAsync();
-        membership.AssignmentGroupId.Should().Be(seeded.Id);
-        membership.ParticipantId.Should().Be(participant.Id);
-        membership.CanClaim.Should().BeTrue();
     }
 
     [Fact]

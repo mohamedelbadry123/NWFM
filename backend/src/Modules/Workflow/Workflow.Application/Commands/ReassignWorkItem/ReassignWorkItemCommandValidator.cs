@@ -9,6 +9,7 @@ public sealed class ReassignWorkItemCommandValidator : AbstractValidator<Reassig
         RuleFor(x => x.WorkItemId).NotEmpty();
         RuleFor(x => x.OrganizationId).NotEmpty();
         RuleFor(x => x.ActorUserId).NotEmpty();
-        RuleFor(x => x.NewAssignmentGroupId).NotEmpty();
+        RuleFor(x => x.NewRoleIds).NotEmpty();
+        RuleForEach(x => x.NewRoleIds).NotEmpty();
     }
 }

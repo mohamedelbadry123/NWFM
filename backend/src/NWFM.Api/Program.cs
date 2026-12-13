@@ -174,6 +174,7 @@ if (databaseStartup.InitializeOnly)
         {
             await WorkflowWorkspaceDemo.InitializeAsync(scope.ServiceProvider, app.Configuration);
             await UnrcWorkflowDemo.InitializeAsync(scope.ServiceProvider, app.Configuration, app.Environment);
+            await ClientDemoSeed.InitializeAsync(scope.ServiceProvider, app.Configuration, app.Logger);
             await OperationsOperatorSeed.InitializeAsync(scope.ServiceProvider);
         }
     }

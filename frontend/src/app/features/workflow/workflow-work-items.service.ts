@@ -10,7 +10,6 @@ import { apiWorkflowWorkItemsMyGet } from '@shared/models/fn/work-items/api-work
 import { apiWorkflowWorkItemsWorkItemIdGet } from '@shared/models/fn/work-items/api-workflow-work-items-work-item-id-get';
 import { apiWorkflowWorkItemsWorkItemIdClaimPost } from '@shared/models/fn/work-items/api-workflow-work-items-work-item-id-claim-post';
 import { apiWorkflowWorkItemsWorkItemIdReleasePost } from '@shared/models/fn/work-items/api-workflow-work-items-work-item-id-release-post';
-import { apiWorkflowWorkItemsGroupGroupIdGet } from '@shared/models/fn/work-items/api-workflow-work-items-group-group-id-get';
 import type { WorkItemDto } from '@shared/models/models/Workflow/Application/DTOs/work-item-dto';
 import type {
   CompleteWorkItemPayload,
@@ -89,12 +88,6 @@ export class WorkflowWorkItemsService {
     );
   }
 
-  getGroupWorkItems(groupId: string): Observable<WorkItemDto[]> {
-    return apiWorkflowWorkItemsGroupGroupIdGet(this.http, this.config.rootUrl, { groupId }).pipe(
-      map((r) => r.body as WorkItemDto[]),
-    );
-  }
-
   claim(workItemId: string): Observable<WorkflowWorkItemView> {
     return apiWorkflowWorkItemsWorkItemIdClaimPost(this.http, this.config.rootUrl, {
       workItemId,
@@ -114,10 +107,10 @@ export class WorkflowWorkItemsService {
     }).pipe(map(() => undefined));
   }
 
-  reassign(workItemId: string, newAssignmentGroupId: string): Observable<WorkflowWorkItemView> {
+  reassign(workItemId: string, newRoleIds: string[]): Observable<WorkflowWorkItemView> {
     return this.http.post<WorkflowWorkItemView>(
       `${this.config.rootUrl}/api/workflow/work-items/${workItemId}/reassign`,
-      { newAssignmentGroupId },
+      { newRoleIds },
     );
   }
 }

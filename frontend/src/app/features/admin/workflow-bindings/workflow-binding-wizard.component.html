@@ -318,12 +318,12 @@
       </div>
     }
 
-    <!-- Step 9: Groups already on the canvas -->
+    <!-- Step 9: Roles already on the canvas -->
     @if (step() === 9) {
       <div class="space-y-4">
-        <h2 class="text-base font-semibold text-ink-900 dark:text-white">{{ 'workflow.bindings.wizard.step.groups_ready' | translate }}</h2>
+        <h2 class="text-base font-semibold text-ink-900 dark:text-white">{{ 'workflow.bindings.wizard.step.roles_ready' | translate }}</h2>
         <div class="rounded-xl border border-primary/25 bg-gradient-to-br from-primary/10 to-transparent p-4 text-sm leading-relaxed text-ink-700 dark:text-dark-200">
-          {{ 'workflow.bindings.wizard.groups_ready_body' | translate }}
+          {{ 'workflow.bindings.wizard.roles_ready_body' | translate }}
         </div>
         @if (canvasAssignmentsLoading()) {
           <p class="text-sm text-ink-400">{{ 'common.loading' | translate }}</p>
@@ -341,9 +341,9 @@
                   <p class="text-sm font-medium text-ink-900 dark:text-white">{{ row.activityName }}</p>
                 </div>
                 <div class="text-end">
-                  <p class="text-[11px] uppercase tracking-wide text-ink-400 dark:text-dark-400">{{ 'workflow.bindings.wizard.canvas_group' | translate }}</p>
+                  <p class="text-[11px] uppercase tracking-wide text-ink-400 dark:text-dark-400">{{ 'workflow.bindings.wizard.canvas_roles' | translate }}</p>
                   <p class="text-sm font-semibold" [class]="row.assigned ? 'text-green-700 dark:text-green-300' : 'text-amber-700 dark:text-amber-300'">
-                    {{ row.assigned ? row.groupName : ('workflow.bindings.wizard.unassigned_group' | translate) }}
+                    {{ row.assigned ? row.roleNames : ('workflow.bindings.wizard.unassigned_roles' | translate) }}
                   </p>
                 </div>
               </li>
@@ -410,7 +410,7 @@
                     <span class="text-ink-900 dark:text-white">{{ row.activityName }}</span>
                     <span class="text-ink-400 dark:text-dark-500">→</span>
                     <span [class]="row.assigned ? 'text-green-600 dark:text-green-300' : 'text-amber-500'">
-                      {{ row.assigned ? row.groupName : ('workflow.bindings.wizard.unassigned_group' | translate) }}
+                      {{ row.assigned ? row.roleNames : ('workflow.bindings.wizard.unassigned_roles' | translate) }}
                     </span>
                   </div>
                 }

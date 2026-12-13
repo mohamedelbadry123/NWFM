@@ -49,12 +49,10 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         forms.Setup(f => f.GetVersionSchemaAsync(formId, 2, default)).ReturnsAsync("{}");
         forms.Setup(f => f.GetFieldsAsync(formId, 2, default)).ReturnsAsync([]);
         var gate = new Mock<IWorkflowFeatureGate>(); gate.Setup(g => g.EnsureEnabled()).Returns(NWFM.Shared.Results.Result.Success());
-        var groups = new Mock<IWorkflowAssignmentGroupRepository>(); groups.Setup(g => g.IsUserMemberOfGroupAsync(item.AssignmentGroupId, actor, _orgId, default)).ReturnsAsync(true);
         var engine = new Mock<IWorkflowRuntimeEngine>(MockBehavior.Strict);
         var roles = new Mock<IWorkflowRoleAssignments>(); roles.Setup(r => r.CanAccessAsync(item, actor, default)).ReturnsAsync(true);
         var handler = new CompleteWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), engine.Object, Mock.Of<IWorkflowEventAppender>(), Mock.Of<IWorkItemDtoAssembler>(),
-            new WorkflowInstanceRepository(_db), new WorkflowVersionRepository(_db), new ActivityInstanceRepository(_db), groups.Object, Mock.Of<IWorkflowDepartmentRepository>(),
-            Mock.Of<IWorkflowCandidateFactory>(), Mock.Of<IWorkItemCandidateRepository>(), forms.Object, roles.Object);
+            new WorkflowInstanceRepository(_db), new WorkflowVersionRepository(_db), new ActivityInstanceRepository(_db), Mock.Of<IWorkItemCandidateRepository>(), forms.Object, roles.Object);
         var completion = await handler.Handle(new CompleteWorkItemCommand(item.Id, actor, _orgId, "APPROVE", FormValues: variants.ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value)), FormVisitId: item.Id), default);
         completion.IsFailure.Should().BeTrue(); completion.Error.Code.Should().Be("Workflow.Form.Context");
         item.Status.Should().Be(WorkItemStatus.Claimed); forms.Verify(f => f.SubmitAsync(It.IsAny<FormSubmitRequest>(), default), Times.Once); engine.VerifyNoOtherCalls(); store.VerifyNoOtherCalls();
@@ -71,7 +69,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var root = WorkflowInstance.Start(_orgId, seed.Binding.Id, seed.Version.Id, "form-source", "key", "activity", anchor.AddSeconds(-2), startedByUserId: actor);
         var submitted = ActivityInstance.Start(_orgId, root.Id, "submitted", ActivityType.UserTask, "Submitted", anchor.AddSeconds(-1));
         var origin = ActivityInstance.Start(_orgId, root.Id, "activity", ActivityType.ServiceTask, "Event", anchor);
-        var item = WorkItem.Create(_orgId, root.Id, submitted.Id, Guid.NewGuid(), anchor); item.Claim(actor, anchor);
+        var item = WorkItem.Create(_orgId, root.Id, submitted.Id, anchor); item.Claim(actor, anchor);
         var source = new SourceReference(seed.Version.WorkflowDefinitionId, seed.Version.Id, "submitted", "FormField", "text", FormId: form, FormVersion: 1);
         var mapping = EmptyMapping() with { Inputs = [new("body", "$body", new("object", Properties: new() { ["text"] = new("source", Source: source, Missing: wait ? new("Wait", 10, "expired") : null) }))] };
         var invocation = WorkflowMappingInvocation.Create(_orgId, root.Id, origin.Id, null, actor, root.Id, seed.Version.Id, "activity", "Callable",
@@ -177,7 +175,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var s = MappingServices(); var seed = await TypedSeed(Guid.NewGuid()); var now = DateTime.UtcNow; var actor = Guid.NewGuid();
         var root = WorkflowInstance.Start(_orgId, seed.Binding.Id, seed.Version.Id, "preparing", "key", "activity", now, startedByUserId: actor);
         var activity = ActivityInstance.Start(_orgId, root.Id, "activity", ActivityType.UserTask, "Step", now);
-        var item = WorkItem.Create(_orgId, root.Id, activity.Id, Guid.NewGuid(), now); item.WaitForMapping();
+        var item = WorkItem.Create(_orgId, root.Id, activity.Id, now); item.WaitForMapping();
         var visit = Guid.NewGuid(); item.SetFormProgress(Config(new ActivityFormProgress { VisitId = visit, ActiveStepId = "form" }));
         WorkflowMappingInvocation Cancelled(string kind, Guid? formVisit) { var receipt = WorkflowMappingInvocation.Create(_orgId, root.Id, activity.Id, null, actor, root.Id, seed.Version.Id, "activity", kind, "{}", Guid.NewGuid().ToString(), now, formVisitId: formVisit); receipt.Cancel(); return receipt; }
         _db.AddRange(root, activity, item, Cancelled("Callable", visit), Cancelled("Step", Guid.NewGuid())); await _db.SaveChangesAsync();

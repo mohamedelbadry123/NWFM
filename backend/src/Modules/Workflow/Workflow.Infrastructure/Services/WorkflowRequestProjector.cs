@@ -85,7 +85,6 @@ internal sealed class WorkflowRequestProjector : IWorkflowRequestProjector
             workItem?.ActivityInstanceId,
             activityNameEn,
             activityNameAr,
-            workItem is not null && workItem.AssignmentGroupId != Guid.Empty ? workItem.AssignmentGroupId : null,
             slaMinutes,
             workItem?.DueAt,
             workItem?.ClaimedByUserId,
@@ -120,7 +119,6 @@ internal sealed class WorkflowRequestProjector : IWorkflowRequestProjector
     public async Task SyncAssignmentAsync(
         Guid workflowInstanceId,
         Guid organizationId,
-        Guid assignmentGroupId,
         Guid? claimedByUserId,
         DateTime now,
         CancellationToken cancellationToken = default)
@@ -129,7 +127,7 @@ internal sealed class WorkflowRequestProjector : IWorkflowRequestProjector
         if (request is null)
             return;
 
-        request.SyncAssignment(assignmentGroupId, claimedByUserId, now);
+        request.SyncAssignment(claimedByUserId, now);
         await _requests.SaveChangesAsync(cancellationToken);
     }
 

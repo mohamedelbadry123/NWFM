@@ -25,21 +25,6 @@ public static class WorkflowErrors
             new("Workflow.Participant.AlreadyRegistered", "This user is already registered as a workflow participant.");
     }
 
-    public static class AssignmentGroup
-    {
-        public static readonly Error NotFound =
-            new("Workflow.AssignmentGroup.NotFound", "Assignment group was not found.");
-
-        public static readonly Error DuplicateCode =
-            new("Workflow.AssignmentGroup.DuplicateCode", "An assignment group with this code already exists in the organization.");
-
-        public static readonly Error MemberNotFound =
-            new("Workflow.AssignmentGroup.MemberNotFound", "The participant is not a member of this assignment group.");
-
-        public static readonly Error MemberAlreadyExists =
-            new("Workflow.AssignmentGroup.MemberAlreadyExists", "This participant is already a member of the assignment group.");
-    }
-
     public static class Department
     {
         public static readonly Error NotFound =
@@ -83,21 +68,6 @@ public static class WorkflowErrors
 
         public static readonly Error ShadowOrActiveRequiresMappings =
             new("Workflow.Binding.ShadowOrActiveRequiresMappings", "Shadow and Active mode bindings cannot be activated until all ActivityAssignmentRule keys in the selected version are mapped.");
-    }
-
-    public static class AssignmentMapping
-    {
-        public static readonly Error NotFound =
-            new("Workflow.AssignmentMapping.NotFound", "Assignment mapping was not found.");
-
-        public static readonly Error DuplicateKey =
-            new("Workflow.AssignmentMapping.DuplicateKey", "A mapping for this AssignmentKey already exists for this binding in this organization.");
-
-        public static readonly Error GroupNotInOrg =
-            new("Workflow.AssignmentMapping.GroupNotInOrg", "The specified assignment group does not belong to this organization.");
-
-        public static readonly Error GroupInactive =
-            new("Workflow.AssignmentMapping.GroupInactive", "The specified assignment group is inactive.");
     }
 
     public static class Version
@@ -195,8 +165,6 @@ public static class WorkflowErrors
         public static readonly Error NotClaimedByUser =
             new("Workflow.WorkItem.NotClaimedByUser", "You can only release or complete work items that you have claimed.");
 
-        public static readonly Error NotGroupMember =
-            new("Workflow.WorkItem.NotGroupMember", "You are not a member of the group this work item is assigned to.");
         public static readonly Error NotAssignedRole =
             new("Workflow.WorkItem.NotAssignedRole", "You must hold one of this task's assigned account roles.");
         public static readonly Error NotAssignedTeam =
@@ -217,8 +185,6 @@ public static class WorkflowErrors
         public static readonly Error RedirectTargetRequired =
             new("Workflow.WorkItem.RedirectTargetRequired", "Redirect requires a department or assignment group.");
 
-        public static readonly Error DepartmentHasNoDefaultGroup =
-            new("Workflow.WorkItem.DepartmentHasNoDefaultGroup", "The selected department has no default assignment group.");
     }
 
     public static class Request

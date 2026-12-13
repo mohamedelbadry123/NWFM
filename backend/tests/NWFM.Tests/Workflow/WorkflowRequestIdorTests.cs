@@ -94,7 +94,7 @@ public sealed class WorkflowRequestIdorTests : IDisposable
         var (items, total) = await _repo.GetPagedAsync(
             _orgA, 1, 50,
             search: null, status: null, service: null, currentStep: null,
-            originalGroupId: null, fromUtc: null, toUtc: null,
+            fromUtc: null, toUtc: null,
             slaStatus: null, sortBy: null,
             asOfUtc: DateTime.UtcNow);
 
@@ -111,7 +111,7 @@ public sealed class WorkflowRequestIdorTests : IDisposable
         var (items, total) = await _repo.GetPagedAsync(
             _orgB, 1, 50,
             search: null, status: null, service: null, currentStep: null,
-            originalGroupId: null, fromUtc: null, toUtc: null,
+            fromUtc: null, toUtc: null,
             slaStatus: null, sortBy: null,
             asOfUtc: DateTime.UtcNow);
 
@@ -153,14 +153,7 @@ public sealed class WorkflowRequestIdorTests : IDisposable
         var gate = new Mock<IWorkflowFeatureGate>();
         gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
 
-        var groups = new Mock<IWorkflowAssignmentGroupRepository>();
-        groups.Setup(g => g.GetNamesByIdsAsync(
-                It.IsAny<Guid>(),
-                It.IsAny<IReadOnlyCollection<Guid>>(),
-                It.IsAny<CancellationToken>()))
-              .ReturnsAsync(new Dictionary<Guid, string>());
-
-        return new GetWorkflowRequestByIdQueryHandler(gate.Object, _repo, groups.Object);
+        return new GetWorkflowRequestByIdQueryHandler(gate.Object, _repo);
     }
 
     private sealed class StubTenant(Guid orgId) : ICurrentTenant

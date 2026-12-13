@@ -9,8 +9,7 @@ import { AuthStore } from '@core/auth/auth.store';
 import { AppContextService } from '@core/context/app-context.service';
 import { LocaleService } from '@core/i18n/locale.service';
 import { provideDynamicForms } from '@shared/components/dynamic-form/provide-dynamic-forms';
-import { WorkflowAssignmentGroupsService } from '../workflow-assignment-groups.service';
-import { WorkflowDepartmentsService } from '../workflow-departments.service';
+import { WorkflowWorkspaceService } from '../workspace/workflow-workspace.service';
 import { WorkflowMappingService } from '../mapping/workflow-mapping.service';
 import { WorkflowRuntimeService } from '../workflow-runtime.service';
 import {
@@ -64,7 +63,7 @@ const claimedItem = (draftKey: string, approved: string): WorkflowWorkItemView =
   ({
     id: 'task-1',
     status: 'Claimed',
-    assignmentGroupName: 'Group',
+    assignedToName: 'Reviewers',
     selectedForm,
     formFields: [],
     formVisitId: 'visit-1',
@@ -79,7 +78,7 @@ const sparseReassigned = (): WorkflowWorkItemView =>
   ({
     id: 'task-1',
     status: 'Pending',
-    assignmentGroupName: 'Other group',
+    assignedToName: 'Other reviewers',
     availableOutcomes: [],
   }) as unknown as WorkflowWorkItemView;
 
@@ -124,10 +123,9 @@ describe('Workflow task detail draft attempts (rendered host)', () => {
         { provide: WorkflowRuntimeService, useValue: {} },
         { provide: WorkflowMappingService, useValue: {} },
         {
-          provide: WorkflowAssignmentGroupsService,
-          useValue: { getPaged: () => of({ items: [{ id: 'group-2', name: 'Other group' }] }) },
+          provide: WorkflowWorkspaceService,
+          useValue: { references: () => of([{ id: 'role-2', nameEn: 'Other reviewers' }]) },
         },
-        { provide: WorkflowDepartmentsService, useValue: { getPaged: () => of({ items: [] }) } },
         {
           provide: AppContextService,
           useValue: { tenant: signal({ id: 'tenant-1' }), selectedParticipantId: () => '' },
@@ -182,6 +180,7 @@ describe('Workflow task detail draft attempts (rendered host)', () => {
       formValues: Record<string, unknown>;
       claim(): void;
       reloadItem(): void;
+      reassignRoleIds: { set(ids: string[]): void };
     };
   const input = (fixture: Fixture, value: string) =>
     Array.from(fixture.nativeElement.querySelectorAll('input')).find(
@@ -223,10 +222,8 @@ describe('Workflow task detail draft attempts (rendered host)', () => {
     button!.click();
     await settle(fixture);
   };
-  const reassignToOtherGroup = async (fixture: Fixture) => {
-    const select = fixture.nativeElement.querySelector('#reassignGroup') as HTMLSelectElement;
-    select.value = 'group-2';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+  const reassignToOtherRole = async (fixture: Fixture) => {
+    host(fixture).reassignRoleIds.set(['role-2']);
     await settle(fixture);
     await clickByText(fixture, 'workflow.runtime.task_detail.reassign_btn');
   };
@@ -260,7 +257,7 @@ describe('Workflow task detail draft attempts (rendered host)', () => {
     await clickTab(fixture, 1);
 
     // Reassigned: the response is sparse (no form, answers or key); the claim then returns the same visit under a new key.
-    await reassignToOtherGroup(fixture);
+    await reassignToOtherRole(fixture);
     expect(host(fixture).formValues).toEqual({});
     host(fixture).claim();
     await settle(fixture);
@@ -301,7 +298,7 @@ describe('Workflow task detail draft attempts (rendered host)', () => {
       ({
         id: 'task-1',
         status: 'Claimed',
-        assignmentGroupName: 'Group',
+        assignedToName: 'Reviewers',
         formFields: [
           { key: 'notes', labelEn: 'Notes', labelAr: 'ملاحظات', type: 'text', required: false },
         ],
@@ -319,7 +316,7 @@ describe('Workflow task detail draft attempts (rendered host)', () => {
       await type(fixture, 'server-notes', 'typed-notes');
       expect(host(fixture).formValues['notes']).toBe('typed-notes');
 
-      await reassignToOtherGroup(fixture);
+      await reassignToOtherRole(fixture);
       host(fixture).claim();
       await settle(fixture);
       await clickTab(fixture, 0);

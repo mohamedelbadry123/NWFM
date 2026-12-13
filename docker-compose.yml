@@ -21,7 +21,7 @@ services:
       <<: *api-environment
       Urls: http://+:8080
       AllowedHosts: localhost;127.0.0.1;backend
-      ConnectionStrings__DefaultConnection: Server=${NWFM_SQL_HOST:-host.docker.internal},${NWFM_SQL_PORT:-1433};Database=NWFM;User Id=nwfm_request;Password=${NWFM_RUNTIME_PASSWORD:?Set a separate NWFM_RUNTIME_PASSWORD in .env};TrustServerCertificate=True;Max Pool Size=20
+      ConnectionStrings__DefaultConnection: Server=${NWFM_SQL_HOST:-host.docker.internal},${NWFM_SQL_PORT:-1433};Database=NWFM_MeterAndCorrectiveDemo;User Id=nwfm_request;Password=${NWFM_RUNTIME_PASSWORD:?Set a separate NWFM_RUNTIME_PASSWORD in .env};TrustServerCertificate=True;Max Pool Size=20
       DatabaseStartup__InitializeOnly: 'false'
       DatabaseStartup__ApplyMigrations: 'false'
       DatabaseStartup__SeedData: 'false'
@@ -54,7 +54,7 @@ services:
       CorsOrigins__0: http://localhost:4210
       Urls: http://+:8080
       AllowedHosts: localhost;127.0.0.1;operations-backend
-      ConnectionStrings__DefaultConnection: Server=${NWFM_SQL_HOST:-host.docker.internal},${NWFM_SQL_PORT:-1433};Database=NWFM;User Id=nwfm_request;Password=${NWFM_RUNTIME_PASSWORD:?Set a separate NWFM_RUNTIME_PASSWORD in .env};TrustServerCertificate=True;Max Pool Size=20
+      ConnectionStrings__DefaultConnection: Server=${NWFM_SQL_HOST:-host.docker.internal},${NWFM_SQL_PORT:-1433};Database=NWFM_MeterAndCorrectiveDemo;User Id=nwfm_request;Password=${NWFM_RUNTIME_PASSWORD:?Set a separate NWFM_RUNTIME_PASSWORD in .env};TrustServerCertificate=True;Max Pool Size=20
       DatabaseStartup__InitializeOnly: 'false'
       DatabaseStartup__ApplyMigrations: 'false'
       DatabaseStartup__SeedData: 'false'

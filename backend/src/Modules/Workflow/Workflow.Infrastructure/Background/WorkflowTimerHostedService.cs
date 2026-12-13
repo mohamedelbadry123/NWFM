@@ -147,8 +147,7 @@ internal sealed class WorkflowTimerHostedService : BackgroundService
         var eventRepo = scope.ServiceProvider.GetRequiredService<IWorkflowEventRepository>();
         var events = scope.ServiceProvider.GetRequiredService<IWorkflowEventAppender>();
         var slaRepo = scope.ServiceProvider.GetRequiredService<ISlaPolicyRepository>();
-        var assignmentResolver = scope.ServiceProvider.GetRequiredService<IWorkflowAssignmentResolver>();
-        var candidateFactory = scope.ServiceProvider.GetRequiredService<IWorkflowCandidateFactory>();
+        var roleAssignments = scope.ServiceProvider.GetService<IWorkflowRoleAssignments>();
         var candidateRepo = scope.ServiceProvider.GetRequiredService<IWorkItemCandidateRepository>();
         var instanceRepo = scope.ServiceProvider.GetRequiredService<IWorkflowInstanceRepository>();
         var db = scope.ServiceProvider.GetRequiredService<WorkflowDbContext>();
@@ -192,33 +191,24 @@ internal sealed class WorkflowTimerHostedService : BackgroundService
                     slaRepo, item.OrganizationId, activityDef?.ConfigurationJson, cancellationToken);
                 using var configuration = JsonDocument.Parse(activityDef?.ConfigurationJson ?? "{}");
                 if (configuration.RootElement.TryGetProperty("publishedSla", out _)) continue;
-                var escalationKey = configuration.RootElement.TryGetProperty("slaEscalationKey", out var configuredKey)
-                    ? configuredKey.GetString() : policy?.EscalationAssignmentKey;
-                if (string.IsNullOrWhiteSpace(escalationKey))
+                var escalationRoleIds = new List<Guid>();
+                if (configuration.RootElement.TryGetProperty("slaEscalationRoleIds", out var configuredRoles) && configuredRoles.ValueKind == JsonValueKind.Array)
+                    foreach (var role in configuredRoles.EnumerateArray())
+                        if (Guid.TryParse(role.GetString(), out var roleId) && roleId != Guid.Empty) escalationRoleIds.Add(roleId);
+                if (escalationRoleIds.Count == 0 || roleAssignments is null)
                     continue;
 
-                var groupResult = await assignmentResolver.ResolveGroupAsync(
-                    item.OrganizationId,
-                    instance.WorkflowBindingId,
-                    escalationKey,
-                    cancellationToken);
-
-                if (groupResult.IsFailure)
+                IReadOnlyList<Domain.Entities.WorkItemCandidate> candidates;
+                try { candidates = await roleAssignments.CreateCandidatesAsync(item.OrganizationId, item.Id, escalationRoleIds, now, cancellationToken); }
+                catch (InvalidOperationException ex)
                 {
-                    _logger.LogWarning(
-                        "Escalation AssignmentKey {Key} not mapped for work item {WorkItemId}: {Error}",
-                        escalationKey, item.Id, groupResult.Error.Message);
+                    _logger.LogWarning("Escalation roles are not valid for work item {WorkItemId}: {Error}", item.Id, ex.Message);
                     continue;
                 }
 
-                if (groupResult.Value == item.AssignmentGroupId)
-                    continue;
-
-                item.Reassign(groupResult.Value, now);
+                await candidateRepo.RemoveForWorkItemAsync(item.Id, cancellationToken);
+                item.Reassign(now);
                 await workItemRepo.SaveChangesAsync(cancellationToken);
-
-                var candidates = await candidateFactory.CreateCandidatesAsync(
-                    item.OrganizationId, item.Id, groupResult.Value, now, cancellationToken);
                 await candidateRepo.AddRangeAsync(candidates, cancellationToken);
 
                 await events.AppendAsync(
@@ -227,7 +217,7 @@ internal sealed class WorkflowTimerHostedService : BackgroundService
                     WorkflowEventType.EscalationApplied,
                     now,
                     activityNodeKey: activity.ActivityNodeKey,
-                    payloadJson: JsonSerializer.Serialize(new { workItemId = item.Id, newGroupId = groupResult.Value, policyCode = policy?.PolicyCode }),
+                    payloadJson: JsonSerializer.Serialize(new { workItemId = item.Id, newRoleIds = escalationRoleIds, policyCode = policy?.PolicyCode }),
                     cancellationToken: cancellationToken);
 
                 await events.AppendAsync(
@@ -236,7 +226,7 @@ internal sealed class WorkflowTimerHostedService : BackgroundService
                     WorkflowEventType.WorkItemReassigned,
                     now,
                     activityNodeKey: activity.ActivityNodeKey,
-                    payloadJson: $"{{\"workItemId\":\"{item.Id}\",\"assignmentGroupId\":\"{groupResult.Value}\"}}",
+                    payloadJson: $"{{\"workItemId\":\"{item.Id}\",\"newRoleIds\":\"{string.Join(',', escalationRoleIds)}\"}}",
                     cancellationToken: cancellationToken);
             }
             catch (Exception ex)

@@ -9,5 +9,4 @@ public sealed record UpdateWorkflowDepartmentCommand(
     Guid OrganizationId,
     string Name,
     string? NameAr,
-    string? Code,
-    Guid? DefaultAssignmentGroupId) : IRequest<Result<WorkflowDepartmentDto>>;
+    string? Code) : IRequest<Result<WorkflowDepartmentDto>>;

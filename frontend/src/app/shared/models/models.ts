@@ -66,7 +66,6 @@ export type { TaskListItemDto as NwfmSharedResultsPaginatedResultOfTasksApplicat
 export type { TaskTypeDto as NwfmSharedResultsPaginatedResultOfTasksApplicationTaskTypesModelsTaskTypeDto } from './models/NWFM/Shared/Results/PaginatedResultOfTasks/Application/TaskTypes/Models/task-type-dto';
 export type { BusinessCalendarDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsBusinessCalendarDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/business-calendar-dto';
 export type { SlaPolicyDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsSlaPolicyDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/sla-policy-dto';
-export type { WorkflowAssignmentGroupDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsWorkflowAssignmentGroupDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/workflow-assignment-group-dto';
 export type { WorkflowBindingDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsWorkflowBindingDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/workflow-binding-dto';
 export type { WorkflowDefinitionDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsWorkflowDefinitionDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/workflow-definition-dto';
 export type { WorkflowDepartmentDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsWorkflowDepartmentDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/workflow-department-dto';
@@ -76,7 +75,6 @@ export type { WorkflowIntegrationInboxMessageDto as NwfmSharedResultsPaginatedRe
 export type { WorkflowIntegrationOutboxMessageDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsWorkflowIntegrationOutboxMessageDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/workflow-integration-outbox-message-dto';
 export type { WorkflowParticipantDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsWorkflowParticipantDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/workflow-participant-dto';
 export type { WorkflowVersionDto as NwfmSharedResultsPaginatedResultOfWorkflowApplicationDtOsWorkflowVersionDto } from './models/NWFM/Shared/Results/PaginatedResultOfWorkflow/Application/DTOs/workflow-version-dto';
-export type { PaginatedResultOfWorkflowAssignmentGroupDto as NwfmSharedResultsPaginatedResultOfWorkflowAssignmentGroupDto } from './models/NWFM/Shared/Results/paginated-result-of-workflow-assignment-group-dto';
 export type { PaginatedResultOfWorkflowBindingDto as NwfmSharedResultsPaginatedResultOfWorkflowBindingDto } from './models/NWFM/Shared/Results/paginated-result-of-workflow-binding-dto';
 export type { PaginatedResultOfWorkflowDefinitionDto as NwfmSharedResultsPaginatedResultOfWorkflowDefinitionDto } from './models/NWFM/Shared/Results/paginated-result-of-workflow-definition-dto';
 export type { PaginatedResultOfWorkflowDepartmentDto as NwfmSharedResultsPaginatedResultOfWorkflowDepartmentDto } from './models/NWFM/Shared/Results/paginated-result-of-workflow-department-dto';
@@ -162,14 +160,11 @@ export type { TaskTypeFormDto as TasksApplicationTaskTypesModelsTaskTypeFormDto 
 export type { AddCalendarHolidayRequest as WorkflowApiControllersAddCalendarHolidayRequest } from './models/Workflow/Api/Controllers/add-calendar-holiday-request';
 export type { AddCalendarPeriodRequest as WorkflowApiControllersAddCalendarPeriodRequest } from './models/Workflow/Api/Controllers/add-calendar-period-request';
 export type { AddDepartmentMemberRequest as WorkflowApiControllersAddDepartmentMemberRequest } from './models/Workflow/Api/Controllers/add-department-member-request';
-export type { AddGroupMemberRequest as WorkflowApiControllersAddGroupMemberRequest } from './models/Workflow/Api/Controllers/add-group-member-request';
 export type { CloneWorkflowVersionRequest as WorkflowApiControllersCloneWorkflowVersionRequest } from './models/Workflow/Api/Controllers/clone-workflow-version-request';
 export type { CompleteWorkItemRequest as WorkflowApiControllersCompleteWorkItemRequest } from './models/Workflow/Api/Controllers/complete-work-item-request';
-export type { CreateAssignmentGroupRequest as WorkflowApiControllersCreateAssignmentGroupRequest } from './models/Workflow/Api/Controllers/create-assignment-group-request';
 export type { CreateBusinessCalendarRequest as WorkflowApiControllersCreateBusinessCalendarRequest } from './models/Workflow/Api/Controllers/create-business-calendar-request';
 export type { CreateDepartmentRequest as WorkflowApiControllersCreateDepartmentRequest } from './models/Workflow/Api/Controllers/create-department-request';
 export type { CreateSlaPolicyRequest as WorkflowApiControllersCreateSlaPolicyRequest } from './models/Workflow/Api/Controllers/create-sla-policy-request';
-export type { CreateWorkflowBindingAssignmentMappingRequest as WorkflowApiControllersCreateWorkflowBindingAssignmentMappingRequest } from './models/Workflow/Api/Controllers/create-workflow-binding-assignment-mapping-request';
 export type { CreateWorkflowBindingRequest as WorkflowApiControllersCreateWorkflowBindingRequest } from './models/Workflow/Api/Controllers/create-workflow-binding-request';
 export type { CreateWorkflowDefinitionRequest as WorkflowApiControllersCreateWorkflowDefinitionRequest } from './models/Workflow/Api/Controllers/create-workflow-definition-request';
 export type { CreateWorkflowDraftRequest as WorkflowApiControllersCreateWorkflowDraftRequest } from './models/Workflow/Api/Controllers/create-workflow-draft-request';
@@ -182,11 +177,9 @@ export type { ResolveIncidentRequest as WorkflowApiControllersResolveIncidentReq
 export type { SaveWorkflowDraftXmlRequest as WorkflowApiControllersSaveWorkflowDraftXmlRequest } from './models/Workflow/Api/Controllers/save-workflow-draft-xml-request';
 export type { SimulateWorkflowBindingRequest as WorkflowApiControllersSimulateWorkflowBindingRequest } from './models/Workflow/Api/Controllers/simulate-workflow-binding-request';
 export type { StartWorkflowInstanceRequest as WorkflowApiControllersStartWorkflowInstanceRequest } from './models/Workflow/Api/Controllers/start-workflow-instance-request';
-export type { UpdateAssignmentGroupRequest as WorkflowApiControllersUpdateAssignmentGroupRequest } from './models/Workflow/Api/Controllers/update-assignment-group-request';
 export type { UpdateBusinessCalendarRequest as WorkflowApiControllersUpdateBusinessCalendarRequest } from './models/Workflow/Api/Controllers/update-business-calendar-request';
 export type { UpdateDepartmentRequest as WorkflowApiControllersUpdateDepartmentRequest } from './models/Workflow/Api/Controllers/update-department-request';
 export type { UpdateSlaPolicyRequest as WorkflowApiControllersUpdateSlaPolicyRequest } from './models/Workflow/Api/Controllers/update-sla-policy-request';
-export type { UpdateWorkflowBindingAssignmentMappingRequest as WorkflowApiControllersUpdateWorkflowBindingAssignmentMappingRequest } from './models/Workflow/Api/Controllers/update-workflow-binding-assignment-mapping-request';
 export type { UpdateWorkflowBindingRequest as WorkflowApiControllersUpdateWorkflowBindingRequest } from './models/Workflow/Api/Controllers/update-workflow-binding-request';
 export type { UpdateWorkflowDefinitionRequest as WorkflowApiControllersUpdateWorkflowDefinitionRequest } from './models/Workflow/Api/Controllers/update-workflow-definition-request';
 export type { MappingValidationResponse as WorkflowApiControllersWorkflowMappingControllerMappingValidationResponse } from './models/Workflow/Api/Controllers/WorkflowMappingController/mapping-validation-response';
@@ -204,9 +197,6 @@ export type { BusinessCalendarHolidayDto as WorkflowApplicationDtOsBusinessCalen
 export type { BusinessCalendarPeriodDto as WorkflowApplicationDtOsBusinessCalendarPeriodDto } from './models/Workflow/Application/DTOs/business-calendar-period-dto';
 export type { SlaPolicyDto as WorkflowApplicationDtOsSlaPolicyDto } from './models/Workflow/Application/DTOs/sla-policy-dto';
 export type { WorkflowActionCatalogEntryDto as WorkflowApplicationDtOsWorkflowActionCatalogEntryDto } from './models/Workflow/Application/DTOs/workflow-action-catalog-entry-dto';
-export type { WorkflowAssignmentGroupDetailDto as WorkflowApplicationDtOsWorkflowAssignmentGroupDetailDto } from './models/Workflow/Application/DTOs/workflow-assignment-group-detail-dto';
-export type { WorkflowAssignmentGroupDto as WorkflowApplicationDtOsWorkflowAssignmentGroupDto } from './models/Workflow/Application/DTOs/workflow-assignment-group-dto';
-export type { WorkflowBindingAssignmentMappingDto as WorkflowApplicationDtOsWorkflowBindingAssignmentMappingDto } from './models/Workflow/Application/DTOs/workflow-binding-assignment-mapping-dto';
 export type { WorkflowBindingDto as WorkflowApplicationDtOsWorkflowBindingDto } from './models/Workflow/Application/DTOs/workflow-binding-dto';
 export type { WorkflowBindingReadinessDto as WorkflowApplicationDtOsWorkflowBindingReadinessDto } from './models/Workflow/Application/DTOs/workflow-binding-readiness-dto';
 export type { WorkflowDefinitionDto as WorkflowApplicationDtOsWorkflowDefinitionDto } from './models/Workflow/Application/DTOs/workflow-definition-dto';
@@ -214,7 +204,6 @@ export type { WorkflowDepartmentDto as WorkflowApplicationDtOsWorkflowDepartment
 export type { WorkflowDepartmentMemberDto as WorkflowApplicationDtOsWorkflowDepartmentMemberDto } from './models/Workflow/Application/DTOs/workflow-department-member-dto';
 export type { WorkflowEventDto as WorkflowApplicationDtOsWorkflowEventDto } from './models/Workflow/Application/DTOs/workflow-event-dto';
 export type { WorkflowFormVisitDto as WorkflowApplicationDtOsWorkflowFormVisitDto } from './models/Workflow/Application/DTOs/workflow-form-visit-dto';
-export type { WorkflowGroupMemberDto as WorkflowApplicationDtOsWorkflowGroupMemberDto } from './models/Workflow/Application/DTOs/workflow-group-member-dto';
 export type { WorkflowIncidentDto as WorkflowApplicationDtOsWorkflowIncidentDto } from './models/Workflow/Application/DTOs/workflow-incident-dto';
 export type { WorkflowIncidentSummaryDto as WorkflowApplicationDtOsWorkflowIncidentSummaryDto } from './models/Workflow/Application/DTOs/workflow-incident-summary-dto';
 export type { WorkflowInstanceDto as WorkflowApplicationDtOsWorkflowInstanceDto } from './models/Workflow/Application/DTOs/workflow-instance-dto';
@@ -242,7 +231,6 @@ export type { WorkflowVersionDetailDto as WorkflowApplicationDtOsWorkflowVersion
 export type { WorkflowVersionDto as WorkflowApplicationDtOsWorkflowVersionDto } from './models/Workflow/Application/DTOs/workflow-version-dto';
 export type { WorkItemDto as WorkflowApplicationDtOsWorkItemDto } from './models/Workflow/Application/DTOs/work-item-dto';
 export type { WorkloadDashboardDto as WorkflowApplicationDtOsWorkloadDashboardDto } from './models/Workflow/Application/DTOs/workload-dashboard-dto';
-export type { WorkloadGroupDto as WorkflowApplicationDtOsWorkloadGroupDto } from './models/Workflow/Application/DTOs/workload-group-dto';
 export type { WorkloadTotalsDto as WorkflowApplicationDtOsWorkloadTotalsDto } from './models/Workflow/Application/DTOs/workload-totals-dto';
 export type { WorkflowTaskField as WorkflowApplicationHelpersWorkflowTaskField } from './models/Workflow/Application/Helpers/workflow-task-field';
 export type { ConnectionDto as WorkflowApplicationIntegrationsConnectionDto } from './models/Workflow/Application/Integrations/connection-dto';

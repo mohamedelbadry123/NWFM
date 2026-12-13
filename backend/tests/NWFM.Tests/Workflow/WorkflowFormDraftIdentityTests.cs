@@ -33,12 +33,12 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var seed = SeedSingleActivity(ActivityType.UserTask, Config(config), now);
         var root = WorkflowInstance.Start(_orgId, seed.Binding.Id, seed.Version, "draft-identity", "order", "activity", now);
         var activity = ActivityInstance.Start(_orgId, root.Id, "activity", ActivityType.UserTask, "Step", now);
-        var item = WorkItem.Create(_orgId, root.Id, activity.Id, Guid.NewGuid(), now);
+        var item = WorkItem.Create(_orgId, root.Id, activity.Id, now);
         if (multi) item.SetFormProgress(JsonSerializer.Serialize(ActivityFormProgress.Start(config.FormSteps, item.Id)));
         item.SetFormData("{\"server\":42}"); _db.AddRange(root, activity, item);
         if (legacy) _db.Entry(item).Property(i => i.FormReceiptAttempt).CurrentValue = null;
         await _db.SaveChangesAsync();
-        var assembler = new WorkItemDtoAssembler(new WorkflowRequestRepository(_db), new WorkflowAssignmentGroupRepository(_db), new WorkflowInstanceRepository(_db),
+        var assembler = new WorkItemDtoAssembler(new WorkflowRequestRepository(_db), new WorkflowInstanceRepository(_db),
             new ActivityInstanceRepository(_db), new WorkflowVersionRepository(_db));
         var gate = new Mock<IWorkflowFeatureGate>(); gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
         var handler = new GetWorkItemByIdQueryHandler(gate.Object, new WorkItemRepository(_db), assembler);
@@ -59,12 +59,12 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         // The original view is absent for this whole claim/release cycle: both observed receipts are null.
         item.Claim(recipient, now.AddSeconds(6)); item.Release(now.AddSeconds(7)); await _db.SaveChangesAsync();
         var returned = await Detail(); returned.FormReceiptKey.Should().BeNull(); returned.FormDraftKey.Should().NotBe(unclaimed.FormDraftKey!.Value);
-        item.Reassign(Guid.NewGuid(), now.AddSeconds(8)); await _db.SaveChangesAsync();
+        item.Reassign(now.AddSeconds(8)); await _db.SaveChangesAsync();
         var reassigned = await Detail(); reassigned.FormDraftKey.Should().NotBe(returned.FormDraftKey!.Value);
         item.Claim(actor, now.AddSeconds(9)); await _db.SaveChangesAsync();
         (await Detail()).FormDraftKey.Should().Be(reassigned.FormDraftKey); item.FormProgressJson.Should().Be(progress); item.FormDataJson.Should().Be("{\"server\":42}");
         var stableReceipt = item.FormReceiptKey(item.Id, actor);
-        var another = WorkItem.Create(_orgId, root.Id, Guid.NewGuid(), item.AssignmentGroupId, now);
+        var another = WorkItem.Create(_orgId, root.Id, Guid.NewGuid(), now);
         another.FormDraftKey(item.Id).Should().NotBe(item.FormDraftKey(item.Id), "work item identity participates even for the same visit argument");
         var nextVisit = Guid.NewGuid(); item.FormDraftKey(nextVisit).Should().NotBe(item.FormDraftKey(item.Id));
         if (multi)

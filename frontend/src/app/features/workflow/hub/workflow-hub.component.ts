@@ -68,12 +68,6 @@ export class WorkflowHubComponent {
           tone: 'neutral',
         },
         {
-          titleKey: 'workflow.hub.link_groups',
-          descKey: 'workflow.hub.link_groups_desc',
-          link: '/org/workflow/assignment-groups',
-          tone: 'neutral',
-        },
-        {
           titleKey: 'workflow.hub.link_departments',
           descKey: 'workflow.hub.link_departments_desc',
           link: '/org/workflow/departments',

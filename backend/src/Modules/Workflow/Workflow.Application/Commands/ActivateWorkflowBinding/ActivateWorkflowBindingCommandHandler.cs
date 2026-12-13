@@ -15,7 +15,6 @@ public sealed class ActivateWorkflowBindingCommandHandler
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkflowBindingRepository _repo;
     private readonly IWorkflowVersionRepository _versionRepo;
-    private readonly IWorkflowAssignmentGroupRepository _groupRepo;
     private readonly IWorkflowDefinitionRepository _definitionRepo;
     private readonly IWorkflowRoleDirectory? _roles;
 
@@ -23,13 +22,11 @@ public sealed class ActivateWorkflowBindingCommandHandler
         IWorkflowFeatureGate gate,
         IWorkflowBindingRepository repo,
         IWorkflowVersionRepository versionRepo,
-        IWorkflowAssignmentGroupRepository groupRepo,
         IWorkflowDefinitionRepository definitionRepo, IWorkflowRoleDirectory? roles = null)
     {
         _gate = gate;
         _repo = repo;
         _versionRepo = versionRepo;
-        _groupRepo = groupRepo;
         _definitionRepo = definitionRepo;
         _roles = roles;
     }
@@ -63,25 +60,7 @@ public sealed class ActivateWorkflowBindingCommandHandler
             foreach (var task in userTasks)
             {
                 var roleReady = await WorkflowAccountRoleSelection.IsReadyAsync(task, _roles, cancellationToken);
-                if (roleReady == true) continue;
-                if (roleReady == false) return Result.Failure<bool>(WorkflowErrors.Binding.IncompleteMappings);
-                var rule = task.AssignmentRules.FirstOrDefault(r => r.IsActive);
-                var resolved = false;
-
-                if (rule?.ReferenceId is { } groupId && groupId != Guid.Empty)
-                {
-                    var group = await _groupRepo.GetByIdAsync(groupId, binding.OrganizationId, cancellationToken);
-                    resolved = group is not null && group.IsActive;
-                }
-
-                if (!resolved && !string.IsNullOrWhiteSpace(rule?.AssignmentKey))
-                {
-                    var byCode = await _groupRepo.GetByCodeAsync(
-                        rule.AssignmentKey, binding.OrganizationId, cancellationToken);
-                    resolved = byCode is not null;
-                }
-
-                if (!resolved)
+                if (roleReady != true)
                     return Result.Failure<bool>(WorkflowErrors.Binding.IncompleteMappings);
             }
         }

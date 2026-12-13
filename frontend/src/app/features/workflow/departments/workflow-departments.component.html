@@ -43,7 +43,6 @@
           <tr>
             <th>{{ 'workflow.departments.col_name' | translate }}</th>
             <th>{{ 'workflow.departments.col_code' | translate }}</th>
-            <th>{{ 'workflow.departments.col_default_group' | translate }}</th>
             <th>{{ 'workflow.departments.col_members' | translate }}</th>
             <th>{{ 'workflow.departments.col_status' | translate }}</th>
             <th class="text-end">{{ 'workflow.departments.col_actions' | translate }}</th>
@@ -57,13 +56,6 @@
                 @if (d.nameAr) { <p class="text-xs text-ink-400 dark:text-dark-400 mt-0.5">{{ d.nameAr }}</p> }
               </td>
               <td class="text-ink-500 dark:text-dark-300 font-mono text-xs">{{ d.code ?? '—' }}</td>
-              <td class="text-ink-700 dark:text-dark-200 text-xs">
-                @if (d.defaultAssignmentGroupId) {
-                  <span class="text-primary">{{ groupName(d.defaultAssignmentGroupId) }}</span>
-                } @else {
-                  <span class="text-ink-400 dark:text-dark-500">{{ 'workflow.departments.no_default_group' | translate }}</span>
-                }
-              </td>
               <td class="text-ink-700 dark:text-dark-200">{{ d.memberCount ?? 0 }}</td>
               <td>
                 @if (d.isActive) {
@@ -141,24 +133,6 @@
           <input formControlName="code" type="text"
             [placeholder]="'workflow.departments.field_code_placeholder' | translate"
             class="w-full bg-ink-100 dark:bg-dark-700 border border-ink-200 dark:border-dark-600 rounded-lg px-3 py-2 text-sm text-ink-900 dark:text-white placeholder-dark-400 focus:outline-none focus:ring-1 focus:ring-primary" />
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-ink-500 dark:text-dark-300 mb-1">{{ 'workflow.departments.field_default_group' | translate }}</label>
-          @if (activeGroupsLoading()) {
-            <p class="text-xs text-ink-400 dark:text-dark-400">{{ 'common.loading' | translate }}</p>
-          }
-          @if (!activeGroupsLoading()) {
-            <select formControlName="defaultAssignmentGroupId"
-              class="w-full bg-ink-100 dark:bg-dark-700 border border-ink-200 dark:border-dark-600 rounded-lg px-3 py-2 text-sm text-ink-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary">
-              <option [value]="null">{{ 'workflow.departments.no_default_group' | translate }}</option>
-              @for (g of activeGroups(); track g.id) {
-                <option [value]="g.id">{{ g.name }}</option>
-              }
-            </select>
-            @if (activeGroups().length === 0) {
-              <p class="text-xs text-amber-400 mt-1">{{ 'workflow.departments.no_active_groups_warning' | translate }}</p>
-            }
-          }
         </div>
         <div class="flex items-center justify-end gap-3 pt-2">
           <button type="button" (click)="closeForm()" class="px-4 py-2 text-sm text-ink-500 dark:text-dark-300 hover:text-ink-900 dark:hover:text-white">

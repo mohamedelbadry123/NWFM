@@ -45,7 +45,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         }).ToList();
         var seeded = SeedSingleActivity(ActivityType.UserTask, Config(new { formSteps = steps }), now);
         var other = ActivityDefinition.Create(seeded.Version, "other", ActivityType.UserTask, "Second activity", now,
-            configurationJson: Config(new { formSteps = steps }));
+            configurationJson: Config(new { formSteps = steps, assignmentRoleIds = new[] { Guid.Parse("11111111-1111-1111-1111-111111111111") } }));
         _db.ActivityDefinitions.Add(other);
         var forward = await _db.WorkflowTransitions.SingleAsync(t => t.WorkflowVersionId == seeded.Version && t.TransitionKey == "exit");
         _db.WorkflowTransitions.Remove(forward);
@@ -55,8 +55,6 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         await _db.SaveChangesAsync();
 
         var assignment = Guid.NewGuid();
-        _assignmentResolver.Setup(a => a.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(assignment));
-        _candidateFactory.Setup(c => c.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
         var versions = new WorkflowVersionRepository(_db);
         var version = (await versions.GetByIdWithProjectionAsync(seeded.Version))!; version.SetWorkspace(null);
         var engine = BuildEngine(_db);
@@ -75,8 +73,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var gate = new Mock<IWorkflowFeatureGate>(); gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
         var handler = new CompleteWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), engine,
             new WorkflowEventAppender(new WorkflowEventRepository(_db)), Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(_db), versions,
-            new ActivityInstanceRepository(_db), Mock.Of<IWorkflowAssignmentGroupRepository>(), Mock.Of<IWorkflowDepartmentRepository>(),
-            Mock.Of<IWorkflowCandidateFactory>(), Mock.Of<IWorkItemCandidateRepository>(), forms.Object);
+            new ActivityInstanceRepository(_db), Mock.Of<IWorkItemCandidateRepository>(), forms.Object, TestRoles.AllowAll());
         async Task Submit(string answer)
         {
             canonicalRoute = answer;
@@ -173,10 +170,8 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         forms.Setup(f => f.SubmitAsync(It.IsAny<FormSubmitRequest>(), default)).ReturnsAsync(Result.Success(new FormSubmitReceipt(Guid.NewGuid(), 1, false)));
         forms.Setup(f => f.GetByClientIdAsync(form, It.IsAny<Guid>(), "WorkItem", It.IsAny<string>(), default)).ReturnsAsync(new FormSubmissionRecord(Guid.NewGuid(), form, 1, actor.ToString(), "Actor", null, new Dictionary<string, object?>()));
         var gate = new Mock<IWorkflowFeatureGate>(); gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
-        var groups = new Mock<IWorkflowAssignmentGroupRepository>(); groups.Setup(g => g.IsUserMemberOfGroupAsync(item.AssignmentGroupId, actor, _orgId, default)).ReturnsAsync(true);
         var handler = new CompleteWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), engine, new WorkflowEventAppender(new WorkflowEventRepository(_db)),
-            Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(_db), new WorkflowVersionRepository(_db), new ActivityInstanceRepository(_db), groups.Object,
-            Mock.Of<IWorkflowDepartmentRepository>(), _candidateFactory.Object, new WorkItemCandidateRepository(_db), forms.Object);
+            Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(_db), new WorkflowVersionRepository(_db), new ActivityInstanceRepository(_db), new WorkItemCandidateRepository(_db), forms.Object, TestRoles.AllowAll());
         (await handler.Handle(new(item.Id, actor, _orgId, "APPROVE", FormVisitId: item.Id), default)).IsSuccess.Should().BeTrue();
         item.Status.Should().Be(WorkItemStatus.Claimed); item.DueAt.Should().Be(deadline);
         (await _db.WorkflowInstances.CountAsync(i => i.ParentInstanceId == root.Id)).Should().Be(1);
@@ -207,7 +202,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var versions = new WorkflowVersionRepository(_db); var version = (await versions.GetByIdWithProjectionAsync(seeded.Version))!; version.SetWorkspace(null);
         var instance = WorkflowInstance.Start(_orgId, seeded.Binding.Id, version.Id, "sequence", "case", "activity", now);
         var execution = ActivityInstance.Start(_orgId, instance.Id, "activity", ActivityType.UserTask, "Activity", now);
-        var item = WorkItem.Create(_orgId, instance.Id, execution.Id, Guid.NewGuid(), now); item.Claim(actor, now);
+        var item = WorkItem.Create(_orgId, instance.Id, execution.Id, now); item.Claim(actor, now);
         _db.WorkflowInstances.Add(instance); _db.ActivityInstances.Add(execution); _db.WorkItems.Add(item); await _db.SaveChangesAsync();
         var forms = new Mock<IFormGateway>();
         forms.Setup(f => f.GetVersionSchemaAsync(form, It.IsAny<int>(), default)).ReturnsAsync("{}");
@@ -218,10 +213,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var engine = BuildEngine(_db);
         var handler = new CompleteWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), engine,
             new WorkflowEventAppender(new WorkflowEventRepository(_db)), Mock.Of<IWorkItemDtoAssembler>(), new WorkflowInstanceRepository(_db), versions,
-            new ActivityInstanceRepository(_db), Mock.Of<IWorkflowAssignmentGroupRepository>(), Mock.Of<IWorkflowDepartmentRepository>(),
-            Mock.Of<IWorkflowCandidateFactory>(), Mock.Of<IWorkItemCandidateRepository>(), forms.Object);
-        _assignmentResolver.Setup(a => a.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(item.AssignmentGroupId));
-        _candidateFactory.Setup(c => c.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
+            new ActivityInstanceRepository(_db), Mock.Of<IWorkItemCandidateRepository>(), forms.Object, TestRoles.AllowAll());
         var action = scenario == "Reject" ? "REJECT" : "APPROVE";
         var command = new CompleteWorkItemCommand(item.Id, actor, _orgId, action, FormValues: new() { ["answer"] = JsonSerializer.SerializeToElement("client") }, FormVisitId: item.Id);
         var result = await handler.Handle(command, default);

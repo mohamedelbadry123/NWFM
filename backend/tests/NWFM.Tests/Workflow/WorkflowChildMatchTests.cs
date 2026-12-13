@@ -66,7 +66,9 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         references.Setup(r => r.IsValidFieldActivityAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var directory = new Mock<IOrgDirectory>();
         directory.Setup(d => d.IsValidLocationAsync(It.IsAny<NWFM.Shared.Organization.OrgLocation>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        var publisher = new WorkflowWorkspacePublisher(_db, references.Object, repo, directory.Object, tasks.Object, forms.Object);
+        var roleDirectory = new Mock<NWFM.Shared.Integration.Workflow.IWorkflowRoleDirectory>();
+        roleDirectory.Setup(r => r.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new WorkflowLookupItem(Guid.Parse("11111111-1111-1111-1111-111111111111"), "REVIEWER", "Reviewer", "")]);
+        var publisher = new WorkflowWorkspacePublisher(_db, references.Object, repo, directory.Object, tasks.Object, forms.Object, roleDirectory.Object);
         var issues = await publisher.ValidateAsync(parent, default);
         issues.Any(i => i.Code is "MAIN_CHILD_MATCH" or "MAIN_TASK_TYPE").Should().Be(!allowed);
         if (!allowed) (await publisher.PreparePublicationAsync(parent, default)).IsFailure.Should().BeTrue();

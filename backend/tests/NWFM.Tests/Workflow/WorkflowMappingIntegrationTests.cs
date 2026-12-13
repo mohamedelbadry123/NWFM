@@ -74,7 +74,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         _db.Add(ActivityOutcomeDefinition.Create(version.Id, version.Activities.Single(a => a.NodeKey == "activity").Id, "APPROVE", "Approve", 0, now));
         var root = WorkflowInstance.Start(_orgId, seed.Binding.Id, version.Id, "actor", "key", "activity", now); root.SetExecutionContext(OrgLocation.Empty, demo);
         var activity = ActivityInstance.Start(_orgId, root.Id, "activity", ActivityType.UserTask, "Step", now);
-        var item = WorkItem.Create(_orgId, root.Id, activity.Id, Guid.NewGuid(), now); _db.AddRange(root, activity, item); await _db.SaveChangesAsync();
+        var item = WorkItem.Create(_orgId, root.Id, activity.Id, now); _db.AddRange(root, activity, item); await _db.SaveChangesAsync();
         var attribution = new TrustedFormSubmissionActor(); var user = new Mock<NWFM.Shared.Abstractions.ICurrentUser>(); user.SetupGet(u => u.Id).Returns(admin.ToString()); user.SetupGet(u => u.UserName).Returns("Authenticated actor");
         var startupActor = NWFM.Tests.Api.StartupActorFixture.Create(admin);
         var service = new FormSubmissionService(formsDb, store.Object, publisher, Mock.Of<NWFM.Shared.Storage.IFileStorage>(), startup ? startupActor.User : user.Object, TimeProvider.System,
@@ -93,18 +93,16 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         store.Verify(s => s.InsertAsync(It.IsAny<FormTable>(), It.IsAny<FormSubmissionInsert>(), default), Times.Never);
         var engine = new Mock<IWorkflowRuntimeEngine>(); engine.Setup(e => e.AdvanceAsync(root.Id, item.Id, It.IsAny<DateTime>(), default)).ReturnsAsync(Result.Success());
         var gate = new Mock<IWorkflowFeatureGate>(); gate.Setup(g => g.EnsureEnabled()).Returns(Result.Success());
-        var groupRepo = new Mock<IWorkflowAssignmentGroupRepository>(); groupRepo.Setup(g => g.IsUserMemberOfGroupAsync(item.AssignmentGroupId, claimant, _orgId, default)).ReturnsAsync(true);
         var appender = new WorkflowEventAppender(new WorkflowEventRepository(_db));
-        var claim = new ClaimWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), groupRepo.Object, new WorkflowParticipantRepository(_db), appender, Mock.Of<IWorkItemDtoAssembler>(), Mock.Of<IWorkflowRequestProjector>());
+        var claim = new ClaimWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), new WorkflowParticipantRepository(_db), appender, Mock.Of<IWorkItemDtoAssembler>(), Mock.Of<IWorkflowRequestProjector>(), TestRoles.AllowAll());
         var complete = new CompleteWorkItemCommandHandler(gate.Object, new WorkItemRepository(_db), engine.Object, appender, Mock.Of<IWorkItemDtoAssembler>(),
-            new WorkflowInstanceRepository(_db), versions, new ActivityInstanceRepository(_db), groupRepo.Object, Mock.Of<IWorkflowDepartmentRepository>(), Mock.Of<IWorkflowCandidateFactory>(), Mock.Of<IWorkItemCandidateRepository>(), gateway);
+            new WorkflowInstanceRepository(_db), versions, new ActivityInstanceRepository(_db), Mock.Of<IWorkItemCandidateRepository>(), gateway, TestRoles.AllowAll());
         var sender = new Mock<MediatR.ISender>();
         sender.Setup(s => s.Send(It.IsAny<ClaimWorkItemCommand>(), default)).Returns((ClaimWorkItemCommand c, CancellationToken ct) => claim.Handle(c, ct));
         sender.Setup(s => s.Send(It.IsAny<CompleteWorkItemCommand>(), default)).Returns((CompleteWorkItemCommand c, CancellationToken ct) => complete.Handle(c, ct));
-        var groups = new Mock<IWorkflowGroupDirectory>(); groups.Setup(g => g.IsMemberAsync(_orgId, item.AssignmentGroupId, claimant, default)).ReturnsAsync(true);
         var scopes = new Mock<IOrgScopeProvider>(); scopes.Setup(s => s.GetCurrentUserScopeAsync(default)).ReturnsAsync(OrgScopeSet.Unrestricted());
-        var workspace = new WorkflowWorkspace(_db, new StubTenant(_orgId), sender.Object, engine.Object, groups.Object, Mock.Of<IWorkItemDtoAssembler>(), versions,
-            new WorkflowActivityEvents(_db, MappingServices().Api), scopes.Object, Mock.Of<IOrgDirectory>(), formSubmissionActor: attribution);
+        var workspace = new WorkflowWorkspace(_db, new StubTenant(_orgId), sender.Object, engine.Object, Mock.Of<IWorkItemDtoAssembler>(), versions,
+            new WorkflowActivityEvents(_db, MappingServices().Api), scopes.Object, Mock.Of<IOrgDirectory>(), roleAssignments: TestRoles.AllowAll(), formSubmissionActor: attribution);
         var input = new WorkspaceActionInput(Guid.NewGuid(), "APPROVE", FormValues: new() { ["meter_reading"] = JsonSerializer.SerializeToElement(42) }, DemoActorId: demo ? claimant : null, FormVisitId: multi ? item.Id : null);
         async Task CompleteAndVerify()
         {

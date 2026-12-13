@@ -3,6 +3,10 @@
     "e2e": {
       "command": "npx",
       "args": ["e2e", "mcp"]
+    },
+    "datagrip": {
+      "type": "sse",
+      "url": "http://127.0.0.1:64342/sse"
     }
   }
 }

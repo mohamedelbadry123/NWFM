@@ -34,8 +34,6 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
     private readonly IWorkItemCandidateRepository _candidateRepo;
     private readonly IWorkflowVariableRepository _variableRepo;
     private readonly IWorkflowTransitionEvaluator _transitionEvaluator;
-    private readonly IWorkflowAssignmentResolver _assignmentResolver;
-    private readonly IWorkflowCandidateFactory _candidateFactory;
     private readonly ISlaPolicyRepository _slaRepo;
     private readonly IBusinessCalendarService _calendarService;
     private readonly ITransitionInstanceRepository _transitionInstanceRepo;
@@ -69,8 +67,6 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         IWorkItemCandidateRepository candidateRepo,
         IWorkflowVariableRepository variableRepo,
         IWorkflowTransitionEvaluator transitionEvaluator,
-        IWorkflowAssignmentResolver assignmentResolver,
-        IWorkflowCandidateFactory candidateFactory,
         ISlaPolicyRepository slaRepo,
         IBusinessCalendarService calendarService,
         ITransitionInstanceRepository transitionInstanceRepo,
@@ -99,8 +95,6 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         _candidateRepo = candidateRepo;
         _variableRepo = variableRepo;
         _transitionEvaluator = transitionEvaluator;
-        _assignmentResolver = assignmentResolver;
-        _candidateFactory = candidateFactory;
         _slaRepo = slaRepo;
         _calendarService = calendarService;
         _transitionInstanceRepo = transitionInstanceRepo;
@@ -2218,26 +2212,9 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
         ActivityInstance activityInst, DateTime now, CancellationToken cancellationToken)
     {
         if (await _db.WorkItems.AnyAsync(w => w.ActivityInstanceId == activityInst.Id, cancellationToken)) return Result.Success();
-        var assignmentValues = (await _variableRepo.GetByInstanceIdAsync(instance.Id, cancellationToken))
-            .ToDictionary(v => v.VariableName, v => v.ValueJson, StringComparer.OrdinalIgnoreCase);
-        var rules = currentActivity.AssignmentRules.Where(r => r.IsActive)
-            .OrderBy(r => r.IsFallback).ThenBy(r => r.Priority).ToList();
-        var rule = rules.FirstOrDefault(r => string.IsNullOrWhiteSpace(r.Expression)
-            || Workflow.Application.Helpers.WorkflowCondition.Evaluate(r.Expression, assignmentValues));
-        Guid? groupId = rule?.ReferenceId;
-        var assignmentKey = rule?.AssignmentKey;
-
         var roleIds = IntegrationJson.Read<Workflow.Application.Workspace.BusinessActivityConfiguration>(currentActivity.ConfigurationJson).AssignmentRoleIds ?? [];
-        var groupResult = roleIds.Count > 0 ? Result.Success(Guid.Empty) : await _assignmentResolver.ResolveGroupAsync(
-            instance.OrganizationId, instance.WorkflowBindingId,
-            assignmentKey, groupId, cancellationToken);
-        if (groupResult.IsFailure && roleIds.Count == 0)
-        {
-            var fallback = IntegrationJson.Read<Workflow.Application.Helpers.WorkflowTaskConfiguration>(currentActivity.ConfigurationJson).FallbackAssignmentKey;
-            if (!string.IsNullOrWhiteSpace(fallback)) groupResult = await _assignmentResolver.ResolveGroupAsync(
-                instance.OrganizationId, instance.WorkflowBindingId, fallback, null, cancellationToken);
-        }
-        if (groupResult.IsFailure) return Result.Failure(groupResult.Error);
+        if (roleIds.Count == 0)
+            return Result.Failure(new Error("Workflow.Assignment.Roles", "Select at least one role for this step."));
 
         var dueAt = await ResolveUserTaskDueAtAsync(
             instance.OrganizationId, currentActivity.ConfigurationJson, activityInst.StartedAt, cancellationToken);
@@ -2245,17 +2222,12 @@ internal sealed partial class WorkflowRuntimeEngine : IWorkflowRuntimeEngine
 
         var workItem = WorkItem.Create(
             instance.OrganizationId, instance.Id, activityInst.Id,
-            groupResult.Value, now, dueAt);
+            now, dueAt);
         IReadOnlyList<WorkItemCandidate> candidates;
-        if (roleIds.Count > 0)
-        {
-            if (_roleAssignments is null || rules.Count > 0)
-                return Result.Failure(new Error("Workflow.Assignment.Roles", "Role assignments cannot be combined with legacy group assignment rules."));
-            try { candidates = await _roleAssignments.CreateCandidatesAsync(instance.OrganizationId, workItem.Id, roleIds, now, cancellationToken); }
-            catch (InvalidOperationException ex) { return Result.Failure(new Error("Workflow.Assignment.Roles", ex.Message)); }
-        }
-        else candidates = await _candidateFactory.CreateCandidatesAsync(
-            instance.OrganizationId, workItem.Id, groupResult.Value, now, cancellationToken);
+        if (_roleAssignments is null)
+            return Result.Failure(new Error("Workflow.Assignment.Roles", "Role assignment is not available."));
+        try { candidates = await _roleAssignments.CreateCandidatesAsync(instance.OrganizationId, workItem.Id, roleIds, now, cancellationToken); }
+        catch (InvalidOperationException ex) { return Result.Failure(new Error("Workflow.Assignment.Roles", ex.Message)); }
         if (currentActivity.ActivityType == ActivityType.UserTask)
         {
             var settings = WorkflowWorkspaceDefinition.Read(version.WorkspaceJson);

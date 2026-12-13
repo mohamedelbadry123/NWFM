@@ -13,8 +13,8 @@ internal static class WorkflowAccountRoleSelection
         {
             var ids = IntegrationJson.Read<BusinessActivityConfiguration>(activity.ConfigurationJson).AssignmentRoleIds;
             if (ids is null) return false;
-            if (ids.Count == 0) return null; // No role assignment: use legacy group readiness.
-            if (directory is null || ids.Count > 50 || ids.Distinct().Count() != ids.Count || activity.AssignmentRules.Any(r => r.IsActive)) return false;
+            if (ids.Count == 0) return false;
+            if (directory is null || ids.Count > 50 || ids.Distinct().Count() != ids.Count) return false;
             var available = await directory.ListAsync(ct);
             return ids.All(id => id != Guid.Empty && available.Any(r => r.Id == id));
         }

@@ -25,7 +25,7 @@ using Workflow.Infrastructure.Persistence;
 namespace Workflow.Infrastructure.Services;
 
 internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTenant tenant, ISender sender,
-    IWorkflowRuntimeEngine engine, IWorkflowGroupDirectory groups, IWorkItemDtoAssembler assembler,
+    IWorkflowRuntimeEngine engine, IWorkItemDtoAssembler assembler,
     IWorkflowVersionRepository versions, WorkflowActivityEvents events, IOrgScopeProvider scopes, IOrgDirectory directory,
     IWorkflowReferenceData? references = null, IWorkflowTaskTypeCatalog? taskTypes = null, IWorkflowRoleAssignments? roleAssignments = null,
     Microsoft.Extensions.Options.IOptions<Workflow.Application.Settings.WorkflowSettings>? routingSettings = null,
@@ -233,7 +233,6 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
             all.AddRange(children); frontier = children.Select(i => i.Id).ToList();
         }
         var tree = new List<WorkspaceExecution>();
-        var groupNames = await db.AssignmentGroups.AsNoTracking().ToDictionaryAsync(g => g.Id, g => g.Name, ct);
         foreach (var instance in all)
         {
             var version = await versions.GetByIdWithProjectionAsync(instance.PinnedWorkflowVersionId, ct);
@@ -248,10 +247,10 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
                 var items = await db.WorkItems.Where(w => w.ActivityInstanceId == activity.Id).ToListAsync(ct);
                 var tasks = new List<WorkspaceTask>();
                 foreach (var item in items)
-                    tasks.Add(await DescribeTaskAsync(db, assembler, groups, roleAssignments, instance, scope, config, running, item, effective, ct));
+                    tasks.Add(await DescribeTaskAsync(db, assembler, roleAssignments, instance, scope, config, running, item, effective, ct));
                 activityDtos.Add(new(activity.Id, activity.ActivityNodeKey, activity.Name, activity.ActivityType.ToString(), activity.Status.ToString(), activity.Phase,
                     activity.StartedAt, activity.CompletedAt, activity.DueAt, config.DepartmentCode, config.FieldActivityCode, tasks,
-                    config.AssignmentRoleIds is { Count: > 0 } assignedRoles ? $"{assignedRoles.Count} account roles" : definition.AssignmentRules.FirstOrDefault(r => r.IsActive)?.ReferenceId is Guid assigned ? groupNames.GetValueOrDefault(assigned) : null,
+                    config.AssignmentRoleIds is { Count: > 0 } assignedRoles ? $"{assignedRoles.Count} account roles" : null,
                     WorkspaceDesign.Configuration(definition.ConfigurationJson)["publishedSla"]?.Deserialize<PublishedSla>(IntegrationJson.Options), activity.BusinessStatus));
             }
             tree.Add(new(instance.Id, instance.ParentInstanceId, instance.ParentActivityInstanceId, name, instance.Status.ToString(), activityDtos, instance.BusinessStatus));
@@ -278,24 +277,22 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
 
     /// <summary>
     /// One task as an actor sees it: its form and outcomes, whether they may act on it now and, if not, why. The actor must
-    /// belong to its group or roles, the run and its parents must be running, and coverage must reach the activity's
+    /// hold one of its roles, the run and its parents must be running, and coverage must reach the activity's
     /// department and activity type. The workspace detail and the field activity reads share this rule.
     /// </summary>
-    internal static async Task<WorkspaceTask> DescribeTaskAsync(WorkflowDbContext db, IWorkItemDtoAssembler assembler, IWorkflowGroupDirectory groups,
+    internal static async Task<WorkspaceTask> DescribeTaskAsync(WorkflowDbContext db, IWorkItemDtoAssembler assembler,
         IWorkflowRoleAssignments? roleAssignments, WorkflowInstance instance, OrgScopeSet scope, BusinessActivityConfiguration config, bool running,
         WorkItem item, Guid effective, CancellationToken ct, bool formPreviews = false)
     {
         var activityId = item.ActivityInstanceId;
-        var member = item.AssignmentGroupId == Guid.Empty
-            ? roleAssignments is not null && await roleAssignments.CanAccessAsync(item, effective, ct)
-            : await groups.IsMemberAsync(instance.OrganizationId, item.AssignmentGroupId, effective, ct);
+        var member = roleAssignments is not null && await roleAssignments.CanAccessAsync(item, effective, ct);
         var covered = WorkflowScopeFilter.Allows(instance, scope, config.DepartmentCode, config.FieldActivityCode);
         var canAct = running && member && covered && (item.Status == WorkItemStatus.Pending || item.Status == WorkItemStatus.Claimed && item.ClaimedByUserId == effective);
         var completionBlocked = await db.IntegrationJobs.AnyAsync(j => j.ActivityInstanceId == activityId && j.ExecutionKind != "Callable" && j.IsActivityEvent && j.Required && j.Status != "Completed", ct)
             || await db.MappingInvocations.AnyAsync(i => i.OriginActivityId == activityId && i.ExecutionKind == "RequiredEvent" && !i.Applied, ct);
         // Form previews are asked for by the Operations detail reads only; the workspace keeps its own read as it was.
         var dto = formPreviews ? await assembler.ToDtoAsync(item, true, includeFormPreviews: true, ct) : await assembler.ToDtoAsync(item, true, ct);
-        return new(dto, canAct, canAct ? null : !running ? "Workflow or parent is paused or finished." : !member ? "Assigned to other roles or a group."
+        return new(dto, canAct, canAct ? null : !running ? "Workflow or parent is paused or finished." : !member ? "Assigned to other roles."
             : !covered ? "This activity's department or activity type is outside your organization coverage." : "Task is completed or claimed by another user.", completionBlocked);
     }
 
@@ -335,10 +332,9 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
             var receipt = await db.WorkspaceActions.FirstOrDefaultAsync(r => r.RequestId == input.RequestId, ct);
             if (receipt is not null) return receipt.Fingerprint == fingerprint ? Result.Success() : Result.Failure(Invalid("This request identifier was already used for a different action."));
             if (!await WorkflowTreeGuard.CanRunAsync(db, instance.Id, ct)) return Result.Failure(Invalid("This workflow or its parent is not running."));
-            var eligible = await Workflow.Application.Helpers.WorkItemEligibility.CheckAsync(item, effective,
-                (groupId, token) => groups.IsMemberAsync(tenant.OrganizationId, groupId, effective, token), roleAssignments, roleDirectory, ct);
+            var eligible = await Workflow.Application.Helpers.WorkItemEligibility.CheckAsync(item, effective, roleAssignments, roleDirectory, ct);
             if (eligible.IsFailure) return Result.Failure(Invalid(item.AssignedTeamId is null
-                ? "The selected user is not eligible for this task's assigned roles or group."
+                ? "The selected user is not eligible for this task's assigned roles."
                 : "This task is held by a field team the selected user does not belong to."));
             if (item.Status is not (WorkItemStatus.Pending or WorkItemStatus.Claimed)) return Result.Failure(Invalid("This task is already finished."));
             var execution = await db.ActivityInstances.FindAsync([item.ActivityInstanceId], ct);

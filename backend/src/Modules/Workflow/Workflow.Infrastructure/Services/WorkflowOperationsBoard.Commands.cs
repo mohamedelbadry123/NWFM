@@ -281,7 +281,6 @@ internal sealed partial class WorkflowOperationsBoard
         if (!instance.Location.IsCoveredBy(await ScopeAsync(ct), config.DepartmentCode, config.FieldActivityCode))
             return Result.Failure<OperationsFormTarget>(TaskNotFound);
         var eligible = await WorkItemEligibility.CheckAsync(item, actor,
-            (groupId, token) => groupRepository.IsUserMemberOfGroupAsync(groupId, actor, tenant.OrganizationId, token),
             roleAssignments, roleDirectory, ct);
         if (eligible.IsFailure) return Result.Failure<OperationsFormTarget>(eligible.Error);
         if (item.ClaimedByUserId is Guid holder && holder != actor)

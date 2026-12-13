@@ -37,7 +37,7 @@ public sealed class GetPagedDepartmentsQueryHandler
 
         var dtos = items.Select(d => new WorkflowDepartmentDto(
             d.Id, d.OrganizationId, d.Name, d.NameAr,
-            d.Code, d.DefaultAssignmentGroupId, d.IsActive,
+            d.Code, d.IsActive,
             d.Members.Count, d.CreatedAt, d.UpdatedAt)).ToList();
 
         return Result.Success(new PaginatedResult<WorkflowDepartmentDto>(

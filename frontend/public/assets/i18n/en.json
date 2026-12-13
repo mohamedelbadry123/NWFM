@@ -181,14 +181,10 @@
       "link_help_desc": "Guides, concepts, and operator playbooks.",
       "link_my_tasks": "My Tasks",
       "link_my_tasks_desc": "Tasks assigned directly to you.",
-      "link_inbox": "Group Inbox",
-      "link_inbox_desc": "Claimable work for your assignment groups.",
       "link_requests": "Requests",
       "link_requests_desc": "Track workflow requests and their progress.",
       "link_participants": "Participants",
       "link_participants_desc": "Register people who can take workflow work.",
-      "link_groups": "Assignment Groups",
-      "link_groups_desc": "Teams and auto-assignment strategies.",
       "link_departments": "Departments",
       "link_departments_desc": "Departments and default assignment groups.",
       "link_tasks": "Tasks",
@@ -242,48 +238,6 @@
       "name_ar": "Name in Arabic",
       "modal_subtitle": "Add a person to the workflow directory."
     },
-    "groups": {
-      "title": "Assignment Groups",
-      "subtitle": "Organise participants into groups with auto-assignment strategies.",
-      "new_btn": "New Group",
-      "search_placeholder": "Search groups…",
-      "col_code": "Code",
-      "col_name": "Name",
-      "col_strategy": "Strategy",
-      "col_members": "Members",
-      "col_status": "Status",
-      "col_actions": "Actions",
-      "members_btn": "Members",
-      "form_create_title": "Create Assignment Group",
-      "form_edit_title": "Edit Assignment Group",
-      "field_code": "Code",
-      "field_code_placeholder": "e.g. APPROVAL",
-      "field_code_hint": "Use uppercase letters, digits, underscores or hyphens only (e.g. APPROVAL).",
-      "field_code_required": "Code is required.",
-      "field_code_auto": "Code is generated automatically from the English name (e.g. “Approval Review” → APPROVAL_REVIEW).",
-      "field_code_preview": "Generated code",
-      "field_code_from_name": "Generate from name",
-      "field_name": "Name (EN)",
-      "field_name_placeholder": "e.g. Support Team",
-      "field_name_ar": "Name (AR)",
-      "field_name_ar_placeholder": "e.g. فريق الدعم",
-      "field_strategy": "Assignment Strategy",
-      "detail_title": "Group Members",
-      "add_member_btn": "Add Member",
-      "add_member_title": "Add Member to Group",
-      "member_participant": "Participant",
-      "select_participant": "Select participant…",
-      "no_members": "No members in this group yet.",
-      "can_claim": "Can Claim",
-      "cannot_claim": "Cannot claim",
-      "is_primary": "Primary",
-      "valid_from": "Valid From",
-      "valid_to": "Valid To",
-      "confirm_remove_title": "Remove Member",
-      "confirm_remove_body": "Remove {{name}} from this group?",
-      "empty_title": "No assignment groups yet",
-      "empty_sub": "Create your first group to start assigning workflow tasks."
-    },
     "departments": {
       "title": "Departments",
       "subtitle": "Manage departments and assign default assignment groups.",
@@ -291,7 +245,6 @@
       "search_placeholder": "Search departments…",
       "col_name": "Name",
       "col_code": "Code",
-      "col_default_group": "Default Group",
       "col_members": "Members",
       "col_status": "Status",
       "col_actions": "Actions",
@@ -304,9 +257,6 @@
       "field_name_ar_placeholder": "e.g. خدمة العملاء",
       "field_code": "Code",
       "field_code_placeholder": "e.g. CUST-SUP",
-      "field_default_group": "Default Assignment Group",
-      "no_default_group": "No default group",
-      "no_active_groups_warning": "No active assignment groups found. Create one first.",
       "members_title": "Department Members",
       "members_note": "Members can be assigned tickets routed to this department.",
       "add_member_btn": "Add",
@@ -504,19 +454,15 @@
           "select_version": "Version Policy",
           "start_condition": "Screen, Conditions & Mappings",
           "map_keys": "Map Assignment Keys",
-          "groups_ready": "Assignment groups",
           "review": "Review & Create",
-          "simulate": "Simulate"
+          "simulate": "Simulate",
+          "roles_ready": "Assigned roles"
         },
-        "groups_ready_body": "Groups are already chosen on each User Task in the designer. This step only connects the published workflow to a trigger screen.",
         "no_user_tasks": "This version has no User Tasks.",
         "canvas_task": "User Task",
-        "canvas_group": "Assignment group",
-        "unassigned_group": "No group selected",
         "mode_hint": "Choose how the workflow runs when triggered. Typical workflow path: Shadow → Active (Paused for incidents).",
         "no_keys_required": "This workflow version has no assignment keys — no mapping needed.",
         "map_keys_hint": "Map each symbolic assignment key to one of the organization's active groups.",
-        "select_group": "Select assignment group…",
         "select_published_version": "Select a published version:",
         "no_published_versions": "No published versions found for this definition.",
         "no_summary": "No summary",
@@ -546,7 +492,10 @@
           "mappings": "Assignment Key Mappings",
           "assignments": "Canvas assignments"
         },
-        "create_btn": "Create Binding"
+        "create_btn": "Create Binding",
+        "roles_ready_body": "Roles are already chosen on each User Task in the designer.",
+        "canvas_roles": "Assigned roles",
+        "unassigned_roles": "No roles selected"
       },
       "detail": {
         "title": "Binding Detail",
@@ -565,7 +514,6 @@
         "edit_mapping": "Edit Mapping",
         "no_mappings": "No mappings configured. Add mappings to resolve assignment keys for this organization.",
         "col_key": "Assignment Key",
-        "col_group": "Assignment Group",
         "confirm_delete_mapping": "Remove Mapping",
         "confirm_delete_mapping_body": "Remove the mapping for key:"
       }
@@ -774,24 +722,15 @@
       "props_requires_claim": "Requires Claim",
       "props_allow_self_claim": "Allow Self-Claim",
       "props_fallback_assignment_key": "Fallback Assignment Key",
-      "props_assignment_mapping_title": "Assignment Group Mapping",
       "props_assignment_org": "Organization",
       "props_assignment_binding": "Workflow Binding",
-      "props_assignment_group": "Assignment Group",
       "props_assignment_save_mapping": "Save Mapping",
-      "assignment_org_help": "This workflow belongs to one company. Choose the group that will receive work items for this step.",
-      "assignment_group_hint": "Members of this group will see the task in their inbox. Create groups under Workflow → Assignment Groups first if the list is empty.",
-      "assignment_no_groups": "This company has no assignment groups yet. Create a group and add members, then return here.",
-      "assignment_saas_help": "This workflow belongs to one company. Choose the group that will receive work items for this step.",
       "assignment_key_only_hint": "Required. Same key on this step for every organization. Real people/groups are mapped per company on Workflow Bindings.",
       "assignment_optional_show": "Show optional fields (purpose, fallback, claim)",
       "assignment_optional_hide": "Hide optional fields",
       "assignment_mapping_optional": "(optional shortcut)",
-      "assignment_mapping_help": "A Binding connects this published workflow to one company and one module (Standalone Workflow). If the Binding list is empty, create it under Admin → Workflow Bindings, then map REVIEWERS → that company's group.",
       "assignment_select_org": "Select organization",
       "assignment_select_binding": "Select binding (empty = create a Binding first)",
-      "assignment_select_group": "Select assignment group",
-      "assignment_key_first": "Type Assignment Key above, then Apply, before mapping a group.",
       "props_action_is_active": "Active",
       "variables_name": "Name",
       "variables_is_required": "Req",
@@ -989,7 +928,6 @@
       "section_validate_publish": "Validate & Publish",
       "section_bindings": "Bindings",
       "section_saas_binding": "workflow Binding Path",
-      "section_group_mappings": "Group Mappings",
       "section_shadow_active": "Shadow vs Active",
       "section_simulate": "Simulate Binding",
       "section_dead_letters": "Dead Letters",
@@ -1043,10 +981,6 @@
         "assignment_key": {
           "term": "Assignment Key",
           "definition": "A named role slot in the definition (for example REVIEWERS). Mapped to an org group at binding time."
-        },
-        "assignment_group": {
-          "term": "Assignment Group",
-          "definition": "An organization-level group of participants who can receive tasks for a mapped assignment key."
         },
         "outcome": {
           "term": "Outcome",
@@ -1154,7 +1088,6 @@
       "kpi_completed_today": "Completed today",
       "empty": "No assignment-group workload to show.",
       "empty_help_cta": "Learn about workload",
-      "col_group": "Assignment Group",
       "col_pending": "Pending",
       "col_overdue": "Overdue",
       "col_claimed": "Claimed"
@@ -1253,7 +1186,6 @@
       }
     },
     "runtime": {
-      "col_group": "Group",
       "col_status": "Status",
       "col_created": "Created",
       "col_due": "Due",
@@ -1267,7 +1199,6 @@
       "col_service_name": "Service Name",
       "col_request_date": "Request Date",
       "col_current_step": "Current Step",
-      "col_group_owner": "Group Owner",
       "col_sla_duration": "SLA Duration",
       "col_remaining_sla": "Remaining SLA",
       "open_btn": "Open",
@@ -1320,12 +1251,6 @@
         "kpi_claimed": "Claimed",
         "kpi_overdue": "Overdue"
       },
-      "group_inbox": {
-        "title": "Group Inbox",
-        "subtitle": "Pending work items across your assignment groups.",
-        "no_groups": "No assignment groups found.",
-        "empty": "No pending items in this group."
-      },
       "task_detail": {
         "title": "Task Detail",
         "claimed_at": "Claimed At",
@@ -1339,13 +1264,10 @@
         "outcomes": "Available outcomes",
         "reassign_title": "Reassign task",
         "reassign_hint": "Move this task to another assignment group. The current claim is released.",
-        "reassign_group": "Target group",
         "reassign_btn": "Reassign",
         "redirect_title": "Redirect this task",
         "redirect_hint": "Choose an assignment group or a department (uses the department default group). Required before you can submit Redirect. The current claim is released.",
-        "redirect_group": "Assignment group",
         "redirect_department": "Department",
-        "redirect_select_group": "Select a group…",
         "redirect_select_department": "Or select a department…",
         "redirect_submit": "Submit redirect"
       },
@@ -1378,8 +1300,7 @@
         "empty_available": "No available tasks for your groups.",
         "empty_claimedByMe": "You have no claimed tasks.",
         "empty_overdue": "No overdue tasks.",
-        "empty_help": "A task appears here when a workflow reaches a step assigned to one of your groups. Open Requests to follow the current step. Completing a step sends the next task to that step's group, not necessarily to you.",
-        "empty_cta": "Open assignment groups"
+        "empty_help": "A task appears here when a workflow reaches a step assigned to one of your groups. Open Requests to follow the current step. Completing a step sends the next task to that step's group, not necessarily to you."
       },
       "requests": {
         "title": "Requests",
@@ -1487,7 +1408,8 @@
         "timer_signal": "Signal",
         "incidents": "Incidents",
         "incidents_empty": "No incidents for this instance."
-      }
+      },
+      "col_assigned_to": "Assigned to"
     },
     "manual": {
       "guides": {
@@ -1535,7 +1457,6 @@
           "s2_title": "Create assignment groups and members",
           "s2_body": "Create groups (for example Request Reviewers), choose an assignment strategy, and add participants as members with claim rights as needed.",
           "s2_tip": "Use clear bilingual group names so workflow designers mapping is unambiguous.",
-          "s2_link": "Open Assignment Groups",
           "s3_title": "Optional departments",
           "s3_body": "Create departments if you route work by department and attach a default assignment group when useful.",
           "s3_link": "Open Departments",
@@ -1658,18 +1579,6 @@
           "s5_body": "Review the summary, create the binding, then continue with key mapping and simulation.",
           "s5_tip": "Keep the initial mode Shadow until the first end-to-end check passes."
         },
-        "group-mappings": {
-          "title": "Map assignment keys to groups",
-          "summary": "Resolve symbolic keys to organization assignment groups on each binding.",
-          "s1_title": "Open binding mappings",
-          "s1_body": "On the binding detail or wizard Map Keys step, list every assignment key from the published version.",
-          "s1_tip": "Shadow and Active require complete mappings.",
-          "s2_title": "Pick the organization group",
-          "s2_body": "For each key, select an active Assignment Group that owns that work in the company.",
-          "s3_title": "Save and re-test",
-          "s3_body": "Save mappings, then simulate or run Shadow. New instances use the saved routing; in-flight instances keep their original route.",
-          "s3_tip": "Ask the organization to create missing groups before you activate."
-        },
         "simulate-binding": {
           "title": "Simulate a binding",
           "summary": "Dry-run routing and conditions with sample JSON before going live.",
@@ -1724,18 +1633,6 @@
           "s3_title": "Verify the list",
           "s3_body": "Confirm the participant appears as active before adding them to groups."
         },
-        "assignment-groups": {
-          "title": "Create assignment groups",
-          "summary": "Group participants and choose how new tasks are offered.",
-          "s1_title": "Create the group",
-          "s1_body": "Open Assignment Groups, create a group with code and bilingual names, and pick a strategy (Manual, Round Robin, and others).",
-          "s1_link": "Open Assignment Groups",
-          "s2_title": "Add members",
-          "s2_body": "Add registered participants, set claim rights, and primary flags if used by your process.",
-          "s3_title": "Share the group name with workflow designers",
-          "s3_body": "workflow designers maps workflow assignment keys to this group on the binding.",
-          "s3_tip": "Keep codes stable; they appear in operational reports."
-        },
         "departments": {
           "title": "Optional departments",
           "summary": "Organize participants by department when routing needs it.",
@@ -1760,9 +1657,6 @@
           "s1_title": "My Tasks",
           "s1_body": "Shows work already assigned or claimed by you.",
           "s1_link": "Open My Tasks",
-          "s2_title": "Group Inbox",
-          "s2_body": "Shows pending items for assignment groups you belong to.",
-          "s2_link": "Open Group Inbox",
           "s3_title": "Claim when required",
           "s3_body": "If Requires Claim is enabled, claim before you can complete. Claimed items move into My Tasks.",
           "s3_tip": "Do not claim work you cannot finish the same day unless your policy allows it."
@@ -2035,7 +1929,6 @@
     "help": "Help",
     "organization": "Organization",
     "participants": "Participants",
-    "assignmentGroups": "Assignment groups",
     "departments": "Departments",
     "administration": "Administration",
     "definitions": "Designer & definitions",

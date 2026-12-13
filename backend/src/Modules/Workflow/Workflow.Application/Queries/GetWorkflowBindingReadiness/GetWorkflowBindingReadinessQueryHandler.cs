@@ -16,19 +16,17 @@ public sealed class GetWorkflowBindingReadinessQueryHandler
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkflowBindingRepository _bindings;
     private readonly IWorkflowVersionRepository _versions;
-    private readonly IWorkflowAssignmentGroupRepository _groups;
     private readonly IWorkflowRoleDirectory? _roles;
 
     public GetWorkflowBindingReadinessQueryHandler(
         IWorkflowFeatureGate gate,
         IWorkflowBindingRepository bindings,
         IWorkflowVersionRepository versions,
-        IWorkflowAssignmentGroupRepository groups, IWorkflowRoleDirectory? roles = null)
+        IWorkflowRoleDirectory? roles = null)
     {
         _gate = gate;
         _bindings = bindings;
         _versions = versions;
-        _groups = groups;
         _roles = roles;
     }
 
@@ -69,32 +67,9 @@ public sealed class GetWorkflowBindingReadinessQueryHandler
         foreach (var task in version.Activities.Where(a => a.ActivityType == ActivityType.UserTask))
         {
             var roleReady = await WorkflowAccountRoleSelection.IsReadyAsync(task, _roles, cancellationToken);
-            if (roleReady is not null)
-            {
-                var roleLabel = task.Name ?? task.NodeKey;
-                required.Add(roleLabel);
-                if (roleReady.Value) resolved.Add(roleLabel); else missing.Add(roleLabel);
-                continue;
-            }
-            var rule = task.AssignmentRules.FirstOrDefault(r => r.IsActive);
-            var label = rule?.AssignmentKey ?? task.Name ?? task.NodeKey;
-            required.Add(label);
-
-            var ok = false;
-            if (rule?.ReferenceId is { } groupId && groupId != Guid.Empty)
-            {
-                var group = await _groups.GetByIdAsync(groupId, binding.OrganizationId, cancellationToken);
-                ok = group is not null && group.IsActive;
-            }
-
-            if (!ok && !string.IsNullOrWhiteSpace(rule?.AssignmentKey))
-            {
-                var byCode = await _groups.GetByCodeAsync(rule.AssignmentKey, binding.OrganizationId, cancellationToken);
-                ok = byCode is not null;
-            }
-
-            if (ok) resolved.Add(label);
-            else missing.Add(label);
+            var roleLabel = task.Name ?? task.NodeKey;
+            required.Add(roleLabel);
+            if (roleReady == true) resolved.Add(roleLabel); else missing.Add(roleLabel);
         }
 
         var ready = missing.Count == 0;
@@ -108,6 +83,6 @@ public sealed class GetWorkflowBindingReadinessQueryHandler
             UnmappedAssignmentKeys: missing,
             BlockingReason: ready
                 ? null
-                : $"User tasks without an organization group or valid assigned roles: {string.Join(", ", missing)}"));
+                : $"User tasks without valid assigned roles: {string.Join(", ", missing)}"));
     }
 }

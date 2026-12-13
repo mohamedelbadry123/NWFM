@@ -161,8 +161,18 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         (await _db.WorkflowTimers.SingleAsync()).DueAt.Should().Be(new DateTime(2026, 9, 19, 12, 30, 0, DateTimeKind.Utc));
     }
 
+    /// <summary>Steps are taken by role, so a seeded step that waits on a person carries one unless the test chose its own.</summary>
+    private static string WithRoles(ActivityType type, string configuration)
+    {
+        if (type is not (ActivityType.UserTask or ActivityType.MainActivity)) return configuration;
+        var node = System.Text.Json.Nodes.JsonNode.Parse(string.IsNullOrWhiteSpace(configuration) ? "{}" : configuration) as System.Text.Json.Nodes.JsonObject ?? new();
+        if (node["assignmentRoleIds"] is null or System.Text.Json.Nodes.JsonArray { Count: 0 }) node["assignmentRoleIds"] = new System.Text.Json.Nodes.JsonArray(System.Text.Json.Nodes.JsonValue.Create(Guid.Parse("11111111-1111-1111-1111-111111111111")));
+        return node.ToJsonString();
+    }
+
     private (WorkflowBinding Binding, Guid Version) SeedSingleActivity(ActivityType type, string configuration, DateTime now, string? action = null, Action<WorkflowVersion>? configure = null)
     {
+        configuration = WithRoles(type, configuration);
         var definition = WorkflowDefinition.Create(_orgId, "improvement", "Improvement regression", now);
         var version = WorkflowVersion.CreateDraft(definition.Id, 1, Guid.NewGuid(), now);
         configure?.Invoke(version);

@@ -99,7 +99,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     relatedIds: ['register-participants', 'my-tasks-inbox', 'claim-complete', 'workload'],
     steps: guideSteps('path-org-prepare', [
       { tip: true, link: '/org/workflow/participants' },
-      { tip: true, link: '/org/workflow/assignment-groups' },
+      { tip: true },
       { link: '/org/workflow/departments' },
       { tip: true },
       { tip: true, link: '/org/workflow/tasks?view=claimedByMe' },
@@ -180,7 +180,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     category: 'admin',
     titleKey: `${g('configure-user-task')}.title`,
     summaryKey: `${g('configure-user-task')}.summary`,
-    relatedIds: ['outcomes', 'sla', 'group-mappings'],
+    relatedIds: ['outcomes', 'sla'],
     steps: guideSteps('configure-user-task', [{ tip: true }, {}, {}, {}, { tip: true }]),
   },
   {
@@ -199,7 +199,6 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     titleKey: `${g('bindings-saas')}.title`,
     summaryKey: `${g('bindings-saas')}.summary`,
     relatedIds: [
-      'group-mappings',
       'simulate-binding',
       'modes-shadow-active',
       'standalone-walkthrough',
@@ -211,15 +210,6 @@ export const MANUAL_GUIDES: ManualGuide[] = [
       {},
       { tip: true },
     ]),
-  },
-  {
-    id: 'group-mappings',
-    audience: 'admin',
-    category: 'admin',
-    titleKey: `${g('group-mappings')}.title`,
-    summaryKey: `${g('group-mappings')}.summary`,
-    relatedIds: ['bindings-saas', 'assignment-keys-note'],
-    steps: guideSteps('group-mappings', [{ tip: true }, {}, { tip: true }]),
   },
   {
     id: 'simulate-binding',
@@ -261,24 +251,11 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     category: 'org',
     titleKey: `${g('register-participants')}.title`,
     summaryKey: `${g('register-participants')}.summary`,
-    relatedIds: ['assignment-groups', 'path-org-prepare'],
+    relatedIds: ['path-org-prepare'],
     steps: guideSteps('register-participants', [
       { link: '/org/workflow/participants' },
       { tip: true },
       {},
-    ]),
-  },
-  {
-    id: 'assignment-groups',
-    audience: 'org',
-    category: 'org',
-    titleKey: `${g('assignment-groups')}.title`,
-    summaryKey: `${g('assignment-groups')}.summary`,
-    relatedIds: ['register-participants', 'departments', 'assignment-keys-note'],
-    steps: guideSteps('assignment-groups', [
-      { link: '/org/workflow/assignment-groups' },
-      {},
-      { tip: true },
     ]),
   },
   {
@@ -287,7 +264,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     category: 'org',
     titleKey: `${g('departments')}.title`,
     summaryKey: `${g('departments')}.summary`,
-    relatedIds: ['assignment-groups'],
+    relatedIds: ['register-participants'],
     steps: guideSteps('departments', [{ link: '/org/workflow/departments' }, {}]),
   },
   {
@@ -296,7 +273,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     category: 'org',
     titleKey: `${g('assignment-keys-note')}.title`,
     summaryKey: `${g('assignment-keys-note')}.summary`,
-    relatedIds: ['assignment-groups', 'group-mappings'],
+    relatedIds: ['register-participants', 'departments'],
     steps: guideSteps('assignment-keys-note', [{ tip: true }, {}]),
   },
   {
@@ -425,7 +402,7 @@ export const MANUAL_GUIDES: ManualGuide[] = [
     category: 'ops',
     titleKey: `${g('troubleshooting')}.title`,
     summaryKey: `${g('troubleshooting')}.summary`,
-    relatedIds: ['validate-publish', 'group-mappings', 'dead-letters'],
+    relatedIds: ['validate-publish', 'dead-letters'],
     steps: guideSteps('troubleshooting', [{}, {}, {}, {}, { tip: true }, {}]),
   },
 
@@ -448,7 +425,6 @@ export const MANUAL_GLOSSARY: ManualGlossaryEntry[] = [
   'published',
   'binding',
   'assignment_key',
-  'assignment_group',
   'outcome',
   'transition',
   'exclusive_gateway',

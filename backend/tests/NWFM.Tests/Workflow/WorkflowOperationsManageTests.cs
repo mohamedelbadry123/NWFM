@@ -48,7 +48,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
     public void WorkItem_TeamAssignment_DropsTheClaim_AndAGroupReassignmentTakesItBack()
     {
         var now = DateTime.UtcNow;
-        var item = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), now);
+        var item = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), now);
         item.Claim(Guid.NewGuid(), now);
         var team = Guid.NewGuid();
 
@@ -57,7 +57,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         item.Status.Should().Be(WorkItemStatus.Pending);
         item.ClaimedByUserId.Should().BeNull();
 
-        item.Reassign(Guid.NewGuid(), now);
+        item.Reassign(now);
         item.AssignedTeamId.Should().BeNull();
 
         item.AssignToTeam(team, now);
@@ -96,15 +96,14 @@ public sealed partial class WorkflowRuntimeEnginePathTests
     [Fact]
     public async Task Eligibility_TeamHeldTask_BelongsToTheTeamOnly()
     {
-        var item = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+        var item = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
         var fixture = Teams();
-        Task<bool> Member(Guid _, CancellationToken __) => Task.FromResult(true);
 
-        (await WorkItemEligibility.CheckAsync(item, Guid.NewGuid(), Member, null, fixture.Roles.Object, default)).IsSuccess.Should().BeTrue();
+        (await WorkItemEligibility.CheckAsync(item, Guid.NewGuid(), TestRoles.AllowAll(), fixture.Roles.Object, default)).IsSuccess.Should().BeTrue();
         item.AssignToTeam(fixture.Covering, DateTime.UtcNow);
-        (await WorkItemEligibility.CheckAsync(item, Guid.NewGuid(), Member, null, fixture.Roles.Object, default)).Error.Code
+        (await WorkItemEligibility.CheckAsync(item, Guid.NewGuid(), TestRoles.AllowAll(), fixture.Roles.Object, default)).Error.Code
             .Should().Be("Workflow.WorkItem.NotAssignedTeam");
-        (await WorkItemEligibility.CheckAsync(item, fixture.CrewMember, Member, null, fixture.Roles.Object, default)).IsSuccess.Should().BeTrue();
+        (await WorkItemEligibility.CheckAsync(item, fixture.CrewMember, TestRoles.AllowAll(), fixture.Roles.Object, default)).IsSuccess.Should().BeTrue();
     }
 
     [Fact]

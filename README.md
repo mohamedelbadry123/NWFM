@@ -27,11 +27,11 @@ $env:NWFM_TENANT_ID = "<tenant-guid>"
 $env:Application__TenantId = $env:NWFM_TENANT_ID
 $env:JwtSettings__SigningKey = "<random signing key of at least 32 bytes>"
 $env:NWFM_RUNTIME_PASSWORD = "<independent strong request password>"
-$env:ConnectionStrings__DefaultConnection = "Server=localhost;Database=NWFM;Integrated Security=True;TrustServerCertificate=True"
+$env:ConnectionStrings__DefaultConnection = "Server=localhost;Database=NWFM_MeterAndCorrectiveDemo;Integrated Security=True;TrustServerCertificate=True"
 dotnet restore backend/NWFM.sln
 dotnet run --project backend/src/NWFM.Api --no-launch-profile -- --DatabaseStartup:InitializeOnly=true --DatabaseStartup:ApplyMigrations=true --DatabaseStartup:SeedData=true --DatabaseStartup:ApplySqlObjects=true
 .\scripts\provision-local-runtime.ps1
-$env:ConnectionStrings__DefaultConnection = "Server=localhost;Database=NWFM;User Id=nwfm_request;Password=$env:NWFM_RUNTIME_PASSWORD;TrustServerCertificate=True;Max Pool Size=20"
+$env:ConnectionStrings__DefaultConnection = "Server=localhost;Database=NWFM_MeterAndCorrectiveDemo;User Id=nwfm_request;Password=$env:NWFM_RUNTIME_PASSWORD;TrustServerCertificate=True;Max Pool Size=20"
 Remove-Item Env:NWFM_RUNTIME_PASSWORD
 ```
 
@@ -72,9 +72,18 @@ cd frontend; npm run start:operations
 
 Open http://localhost:4210 and sign in. Seeding also creates `operator@localhost` / `Operator1!`, with the Supervisor role. That role can view, start and act on workflow work but administers nothing. It has no coverage rows, so it sees every location. The operator is registered as a workflow participant and joins the assignment groups that the seeds and demos create, so it can take their tasks as itself. Groups made later need it added explicitly. These are local development credentials only. Tasks whose step uses a Form Engine form still have to be completed in the management application.
 
-### Client demo flow
+### Client demo flows
 
-An administrator can seed a complete demonstration flow through the management API. The operations application then shows it as a **Leak Repair Request** tab with sample requests that operators can work through. Its forms are filled directly in the operations application.
+Local initialization (`DatabaseStartup:SeedData=true`) seeds two complete demonstration workflows, so anyone who initializes the database and runs the app sees them in the operations application with three sample requests each:
+
+- **Meter Replacement Technical Inspection** (فحص فني لتغيير عداد): _Meter Technical Inspection_ (register the request, inspect the meter on site, supervisor approval), then _Meter Replacement_ (schedule the crew, replace the meter, commissioning check).
+- **Corrective Maintenance Follow-up** (الصيانة العلاجية): _Post-Repair Assessment_ (inspect the repaired site, estimate the reinstatement, supervisor approval), then _Reinstatement and Asphalt Works_ (schedule the works, reinstate and asphalt, final inspection).
+
+Both carry statuses from the tenant's lookups: the Activity starts New and goes In Progress, each Task Type goes Pending, In Progress and Completed with its steps, each step is Ready when it opens, and the Activity is Completed at the end. Sample requests are only started for a flow the seed creates, so restarting never piles up requests. Set `ClientDemo:SeedOnInitialize=false` to skip this (the e2e harness does), and it is skipped with a warning when Lookups have no active cluster and CBU.
+
+Each Task Type has a **More Info** layout on the main workflow (key answers and step status, shown on the request page) and a **Task More Info** layout on its child workflow (answers recorded by the earlier steps, shown on the task). The seed also completes the first one or two steps of the first sample requests with sample answers, so these panels show recorded values and not only blanks.
+
+An administrator can also run it on demand through the management API, which starts `samples` new requests per workflow (0–10) on every call:
 
 ```powershell
 $login = Invoke-RestMethod -Method Post http://localhost:5081/api/v1/auth/login -ContentType 'application/json' -Body '{"userName":"administrator@localhost","password":"Administrator1!"}'
@@ -83,14 +92,13 @@ Invoke-RestMethod -Method Post "http://localhost:5081/api/demo/seed?samples=3" -
 
 The seed builds everything from configuration:
 
-- the Water Network Operations department and the Leak Repair field activity type;
-- a Sunday-to-Thursday calendar and an 8-working-hour SLA;
+- the Water Network Operations department and the Meter Replacement and Corrective Maintenance field activity types;
+- a Sunday-to-Thursday calendar and an SLA for each activity type;
 - the Operations team group, with the caller and `operator@localhost` as members;
-- six Form Engine forms;
-- two Task Types, Leak Inspection and Leak Repair Works, with their child workflows (register, inspect, review; schedule, repair, quality check);
-- the published main workflow, at the first active CBU.
+- twelve Form Engine forms, four Task Types and four child workflows;
+- the two published main workflows, at the first active CBU.
 
-It calls no external system. It is additive: existing items are reused, and each call starts `samples` new requests (0–10). It runs only for administrators, in Development or where `ClientDemo:Enabled` is true.
+It calls no external system. It is additive: existing items are reused, never rewritten. The on-demand call runs only for administrators, in Development or where `ClientDemo:Enabled` is true.
 
 ## First workflow
 
@@ -216,7 +224,7 @@ Workflow improvements are tracked in [the implementation plan](WORKFLOW_ENGINE_E
 
 ## Containers
 
-The containers run the two APIs and the two frontends only. The database stays on the SQL Server installed on this machine, the same `NWFM` database the local connection in `appsettings.json` (`Server=localhost;Database=NWFM;Integrated Security=True`) uses. That SQL Server must accept SQL logins and listen on TCP 1433, because containers cannot use Windows authentication: they connect to `host.docker.internal,1433` as the restricted `nwfm_request` login. Change `NWFM_SQL_HOST` and `NWFM_SQL_PORT` in `.env` for another port.
+The containers run the two APIs and the two frontends only. The database stays on the SQL Server installed on this machine, the same `NWFM_MeterAndCorrectiveDemo` database the local connection in `appsettings.json` (`Server=localhost;Database=NWFM_MeterAndCorrectiveDemo;Integrated Security=True`) uses. That SQL Server must accept SQL logins and listen on TCP 1433, because containers cannot use Windows authentication: they connect to `host.docker.internal,1433` as the restricted `nwfm_request` login. Change `NWFM_SQL_HOST` and `NWFM_SQL_PORT` in `.env` for another port.
 
 The quickest way is **start-docker.bat**. It needs Docker Desktop, the .NET 10 SDK and `sqlcmd`. On its first run it creates `.env` with a new tenant ID and random secrets. On every run it:
 

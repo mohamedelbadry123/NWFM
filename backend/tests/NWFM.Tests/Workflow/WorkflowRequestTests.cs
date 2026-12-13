@@ -20,29 +20,25 @@ public sealed class WorkflowRequestTests
 
         request.RequestNumber.Should().Be("WF-2026-000001");
         request.Status.Should().Be(WorkflowInstanceStatus.Running);
-        request.OriginalAssignedGroupId.Should().BeNull();
         request.OrganizationId.Should().Be(orgId);
     }
 
     [Fact]
-    public void SyncCurrentTask_SetsOriginalGroupOnlyOnce()
+    public void SyncCurrentTask_ReplacesTheCurrentTaskAndClaimant()
     {
         var request = WorkflowRequest.Create(
             Guid.NewGuid(), "WF-2026-000002", Guid.NewGuid(), Guid.NewGuid(),
             "ConsentRequest", "e1", "Consent", "Consent Request",
             DateTime.UtcNow, WorkflowInstanceStatus.Running, "ConsentRequest.Created", DateTime.UtcNow);
 
-        var firstGroup = Guid.NewGuid();
-        var secondGroup = Guid.NewGuid();
         var now = DateTime.UtcNow;
 
-        request.SyncCurrentTask(Guid.NewGuid(), "Review", null, firstGroup, 60, now.AddHours(1), null, now);
-        request.OriginalAssignedGroupId.Should().Be(firstGroup);
-        request.CurrentAssignedGroupId.Should().Be(firstGroup);
+        request.SyncCurrentTask(Guid.NewGuid(), "Review", null, 60, now.AddHours(1), null, now);
+        request.CurrentClaimedByUserId.Should().BeNull();
 
-        request.SyncCurrentTask(Guid.NewGuid(), "Approve", null, secondGroup, 30, now.AddHours(2), Guid.NewGuid(), now.AddMinutes(1));
-        request.OriginalAssignedGroupId.Should().Be(firstGroup);
-        request.CurrentAssignedGroupId.Should().Be(secondGroup);
+        var claimant = Guid.NewGuid();
+        request.SyncCurrentTask(Guid.NewGuid(), "Approve", null, 30, now.AddHours(2), claimant, now.AddMinutes(1));
+        request.CurrentClaimedByUserId.Should().Be(claimant);
         request.CurrentActivityNameEn.Should().Be("Approve");
     }
 
@@ -55,7 +51,7 @@ public sealed class WorkflowRequestTests
             DateTime.UtcNow, WorkflowInstanceStatus.Running, "ConsentRequest.Created", DateTime.UtcNow);
 
         var now = DateTime.UtcNow;
-        request.SyncCurrentTask(Guid.NewGuid(), "Review", null, Guid.NewGuid(), 60, now.AddHours(1), Guid.NewGuid(), now);
+        request.SyncCurrentTask(Guid.NewGuid(), "Review", null, 60, now.AddHours(1), Guid.NewGuid(), now);
         request.SyncStatus(WorkflowInstanceStatus.Completed, now, now);
 
         request.Status.Should().Be(WorkflowInstanceStatus.Completed);
@@ -65,21 +61,17 @@ public sealed class WorkflowRequestTests
     }
 
     [Fact]
-    public void SyncAssignment_ChangesCurrentGroupAndClaimantWithoutLosingOriginalGroup()
+    public void SyncAssignment_ChangesTheClaimant()
     {
         var request = WorkflowRequest.Create(
             Guid.NewGuid(), "WF-2026-000004", Guid.NewGuid(), Guid.NewGuid(),
             "ConsentRequest", "e1", "Consent", "Consent Request",
             DateTime.UtcNow, WorkflowInstanceStatus.Running, "ConsentRequest.Created", DateTime.UtcNow);
-        var originalGroup = Guid.NewGuid();
-        var reassignedGroup = Guid.NewGuid();
         var delegateId = Guid.NewGuid();
 
-        request.SyncAssignment(originalGroup, null, DateTime.UtcNow);
-        request.SyncAssignment(reassignedGroup, delegateId, DateTime.UtcNow.AddMinutes(1));
+        request.SyncAssignment(null, DateTime.UtcNow);
+        request.SyncAssignment(delegateId, DateTime.UtcNow.AddMinutes(1));
 
-        request.OriginalAssignedGroupId.Should().Be(originalGroup);
-        request.CurrentAssignedGroupId.Should().Be(reassignedGroup);
         request.CurrentClaimedByUserId.Should().Be(delegateId);
     }
 

@@ -19,9 +19,9 @@ public sealed class ClientDemoController(
     IWebHostEnvironment environment,
     IConfiguration configuration) : ControllerBase
 {
-    /// <summary>Creates (or reuses) the Leak Repair Request flow and starts <paramref name="samples"/> sample requests (0-10).</summary>
+    /// <summary>Creates (or reuses) the Meter Replacement Technical Inspection and Corrective Maintenance flows and starts <paramref name="samples"/> sample requests (0-10) for each.</summary>
     [HttpPost("seed")]
-    public async Task<ActionResult<ClientDemoSeedResult>> Seed([FromQuery] int samples = 3, CancellationToken ct = default)
+    public async Task<ActionResult<IReadOnlyList<ClientDemoSeedResult>>> Seed([FromQuery] int samples = 3, CancellationToken ct = default)
     {
         if (!environment.IsDevelopment() && !configuration.GetValue<bool>("ClientDemo:Enabled"))
             return NotFound();

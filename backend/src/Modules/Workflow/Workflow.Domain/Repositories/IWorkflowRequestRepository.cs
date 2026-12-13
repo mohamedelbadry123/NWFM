@@ -17,7 +17,6 @@ public interface IWorkflowRequestRepository
         WorkflowInstanceStatus? status,
         string? service,
         string? currentStep,
-        Guid? originalGroupId,
         DateTime? fromUtc,
         DateTime? toUtc,
         string? slaStatus,

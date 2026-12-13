@@ -9,7 +9,7 @@ namespace Workflow.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/workflow/workspace")]
-public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IWorkflowReferenceData references, IWorkflowGroupDirectory groups,
+public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IWorkflowReferenceData references,
     IAuthorizationService authorization) : WorkflowControllerBase
 {
     private bool Administrator => User.IsInRole("Administrator");
@@ -37,10 +37,6 @@ public sealed class WorkflowWorkspaceController(IWorkflowWorkspace workspace, IW
         if (kind is not ("departments" or "field-activity-types")) return NotFound();
         return Ok(await references.ListAsync(kind, parentCode, ct));
     }
-    [HttpGet("groups")]
-    [Authorize(Policy = NwfmPolicies.ManageDefinitions)]
-    public async Task<IActionResult> Groups(CancellationToken ct) => Ok((await groups.ListAsync(Context.OrganizationId, ct)).Select(g => new { g.Id, g.Name, g.NameAr }));
-
     [HttpPost("definitions")]
     [Authorize(Policy = NwfmPolicies.ManageDefinitions)]
     public async Task<IActionResult> Create(WorkspaceDefinitionInput input, CancellationToken ct)

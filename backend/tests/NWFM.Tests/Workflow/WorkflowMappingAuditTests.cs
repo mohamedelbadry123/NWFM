@@ -154,7 +154,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         root.SetExecutionContext(new("C", "B"), false);
         var submitted = ActivityInstance.Start(_orgId, root.Id, "step", ActivityType.UserTask, "Step", now.AddSeconds(-2));
         var origin = ActivityInstance.Start(_orgId, root.Id, "activity", ActivityType.ServiceTask, "Event", now);
-        var item = WorkItem.Create(_orgId, root.Id, submitted.Id, Guid.NewGuid(), now); var submission = Guid.NewGuid(); var visit = Guid.NewGuid();
+        var item = WorkItem.Create(_orgId, root.Id, submitted.Id, now); var submission = Guid.NewGuid(); var visit = Guid.NewGuid();
         item.SetFormProgress(JsonSerializer.Serialize(new ActivityFormProgress { ActiveStepId = "form", VisitId = visit, ExitNodeKey = "done", Visits = [new() { StepId = "form", FormId = formId, VersionNo = 1, VisitId = visit, SubmissionId = submission }] }));
         var source = new SourceReference(seed.Version.WorkflowDefinitionId, seed.Version.Id, "step", "FormField", "text", FormStepId: "form", FormId: formId, FormVersion: 1);
         var mapping = EmptyMapping() with { Inputs = [new("body", "$body", new("object", Properties: new() { ["text"] = new("source", Source: source, Missing: new("Fallback", Fallback: JsonSerializer.SerializeToElement("must-not-use"))) }))] };

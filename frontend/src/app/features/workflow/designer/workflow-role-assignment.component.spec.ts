@@ -34,19 +34,6 @@ describe('Account role assignment', () => {
     fixture.componentInstance.choose(null);
     expect(changed).toHaveBeenLastCalledWith([]);
   });
-  it('preserves a legacy group until the user chooses replacement roles', () => {
-    const fixture = TestBed.createComponent(WorkflowRoleAssignmentComponent);
-    fixture.componentRef.setInput('legacyGroup', 'Existing reviewers');
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Existing reviewers');
-    const changed = vi.fn();
-    fixture.componentInstance.roleIdsChange.subscribe(changed);
-    expect(changed).not.toHaveBeenCalled();
-    fixture.componentRef.setInput('readonly', true);
-    fixture.detectChanges();
-    fixture.componentInstance.choose(['reviewer']);
-    expect(changed).not.toHaveBeenCalled();
-  });
   it('flags unavailable saved roles and retries lookup failures', () => {
     references.mockReturnValueOnce(throwError(() => new Error('offline')));
     const fixture = TestBed.createComponent(WorkflowRoleAssignmentComponent);

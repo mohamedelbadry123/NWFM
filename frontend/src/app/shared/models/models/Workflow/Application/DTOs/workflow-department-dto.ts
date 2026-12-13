@@ -4,7 +4,6 @@
 export interface WorkflowDepartmentDto {
   code?: string | null;
   createdAt?: string;
-  defaultAssignmentGroupId?: string | null;
   id?: string;
   isActive?: boolean;
   memberCount?: number;

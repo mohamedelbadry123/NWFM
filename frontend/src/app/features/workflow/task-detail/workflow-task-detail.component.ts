@@ -35,10 +35,7 @@ import { LocaleService } from '@core/i18n/locale.service';
 import { PrvStatusPillComponent, type PrvTone } from '@shared/components';
 import { WorkflowPageHeaderComponent } from '../ui/workflow-page-header.component';
 import { WorkflowSlaClockComponent } from '../ui/workflow-sla-clock.component';
-import { WorkflowAssignmentGroupsService } from '../workflow-assignment-groups.service';
-import { WorkflowDepartmentsService } from '../workflow-departments.service';
-import type { WorkflowAssignmentGroupDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-assignment-group-dto';
-import type { WorkflowDepartmentDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-department-dto';
+import { WorkflowRoleAssignmentComponent } from '../designer/workflow-role-assignment.component';
 import { isRedirectOutcome } from '../designer/workflow-outcome.util';
 import { WorkflowRuntimeService } from '../workflow-runtime.service';
 import type { WorkflowProgressDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-progress-dto';
@@ -71,6 +68,7 @@ type TaskDetailTab = 'action' | 'details' | 'steps' | 'moreInfo';
     WorkflowHistoryTimelineComponent,
     WorkflowLiveGraphDialogComponent,
     WorkflowRelatedRecordComponent,
+    WorkflowRoleAssignmentComponent,
   ],
   templateUrl: './workflow-task-detail.component.html',
 })
@@ -83,8 +81,6 @@ export class WorkflowTaskDetailComponent implements OnInit {
   );
   private readonly workItemsService = inject(WorkflowWorkItemsService);
   private readonly runtimeService = inject(WorkflowRuntimeService);
-  private readonly groupsService = inject(WorkflowAssignmentGroupsService);
-  private readonly departmentsService = inject(WorkflowDepartmentsService);
   private readonly mappings = inject(WorkflowMappingService);
   private readonly memory = inject(StepMappingMemory);
   private readonly destroyRef = inject(DestroyRef);
@@ -98,9 +94,8 @@ export class WorkflowTaskDetailComponent implements OnInit {
   protected readonly isSubmitting = signal(false);
   protected readonly submitError = signal<string | null>(null);
   protected readonly selectedOutcome = signal<WorkflowActivityOutcomeView | null>(null);
-  protected readonly groups = signal<WorkflowAssignmentGroupDto[]>([]);
-  protected readonly departments = signal<WorkflowDepartmentDto[]>([]);
-  protected readonly reassignGroupId = signal('');
+  protected readonly reassignRoleIds = signal<string[]>([]);
+  protected readonly redirectRoleIds = signal<string[]>([]);
   protected readonly tab = signal<TaskDetailTab>('action');
   protected readonly progress = signal<WorkflowProgressDto | null>(null);
   protected readonly request = signal<WorkflowRequestView | null>(null);
@@ -122,8 +117,6 @@ export class WorkflowTaskDetailComponent implements OnInit {
   protected readonly completeForm = this.fb.group({
     actionTaken: ['', Validators.required],
     comment: [''],
-    redirectGroupId: [''],
-    redirectDepartmentId: [''],
   });
 
   protected readonly outcomes = computed(() => this.item()?.availableOutcomes ?? []);
@@ -166,14 +159,6 @@ export class WorkflowTaskDetailComponent implements OnInit {
       .subscribe(() => {
         if (this.isPreparing() && !this.isSubmitting()) this.reloadItem();
       });
-    this.groupsService.getPaged(1, 100).subscribe({
-      next: (page) => this.groups.set(page.items ?? []),
-      error: () => this.groups.set([]),
-    });
-    this.departmentsService.getPaged(1, 100).subscribe({
-      next: (page) => this.departments.set((page.items ?? []).filter((d) => d.isActive !== false)),
-      error: () => this.departments.set([]),
-    });
   }
 
   /**
@@ -244,9 +229,8 @@ export class WorkflowTaskDetailComponent implements OnInit {
     this.selectedOutcome.set(outcome);
     this.completeForm.patchValue({
       actionTaken: outcome.outcomeKey ?? '',
-      redirectGroupId: '',
-      redirectDepartmentId: '',
     });
+    this.redirectRoleIds.set([]);
     const commentCtrl = this.completeForm.controls.comment;
     if (outcome.requiresComment) {
       commentCtrl.setValidators([Validators.required]);
@@ -263,30 +247,7 @@ export class WorkflowTaskDetailComponent implements OnInit {
   protected canSubmitComplete(): boolean {
     if (this.completeForm.invalid || this.isSubmitting()) return false;
     if (!this.isRedirectSelected()) return true;
-    const { redirectGroupId, redirectDepartmentId } = this.completeForm.getRawValue();
-    return !!redirectGroupId || !!redirectDepartmentId;
-  }
-
-  protected onRedirectGroupChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.completeForm.patchValue({
-      redirectGroupId: value,
-      redirectDepartmentId: value ? '' : this.completeForm.controls.redirectDepartmentId.value,
-    });
-  }
-
-  protected onRedirectDepartmentChange(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.completeForm.patchValue({
-      redirectDepartmentId: value,
-      redirectGroupId: value ? '' : this.completeForm.controls.redirectGroupId.value,
-    });
-  }
-
-  protected departmentLabel(dept: WorkflowDepartmentDto): string {
-    return this.locale.isRtl()
-      ? dept.nameAr || dept.name || dept.code || '—'
-      : dept.name || dept.nameAr || dept.code || '—';
+    return this.redirectRoleIds().length > 0;
   }
 
   protected outcomeLabel(outcome: WorkflowActivityOutcomeView): string {
@@ -299,8 +260,7 @@ export class WorkflowTaskDetailComponent implements OnInit {
     if (!this.canSubmitComplete()) return;
     const id = this.item()?.id;
     if (!id) return;
-    const { actionTaken, comment, redirectGroupId, redirectDepartmentId } =
-      this.completeForm.getRawValue();
+    const { actionTaken, comment } = this.completeForm.getRawValue();
     if (
       this.item()?.selectedForm &&
       !this.isRedirectSelected() &&
@@ -326,8 +286,7 @@ export class WorkflowTaskDetailComponent implements OnInit {
               }),
             ),
         comment,
-        redirectAssignmentGroupId: this.isRedirectSelected() ? redirectGroupId || null : null,
-        redirectDepartmentId: this.isRedirectSelected() ? redirectDepartmentId || null : null,
+        redirectRoleIds: this.isRedirectSelected() ? this.redirectRoleIds() : null,
       })
       .subscribe({
         next: (updated) => {
@@ -364,32 +323,22 @@ export class WorkflowTaskDetailComponent implements OnInit {
 
   protected reassign(): void {
     const id = this.item()?.id;
-    const groupId = this.reassignGroupId();
-    if (!id || !groupId) return;
+    const roleIds = this.reassignRoleIds();
+    if (!id || roleIds.length === 0) return;
     this.isSubmitting.set(true);
     this.submitError.set(null);
-    this.workItemsService.reassign(id, groupId).subscribe({
+    this.workItemsService.reassign(id, roleIds).subscribe({
       next: (updated) => {
         // Reassignment ends this user's attempt even if the response carries no (or the same) draft key.
         this.adopt(updated, true);
         this.isSubmitting.set(false);
-        this.reassignGroupId.set('');
+        this.reassignRoleIds.set([]);
       },
       error: (err: unknown) => {
         this.submitError.set(workflowApiErrorKey(err));
         this.isSubmitting.set(false);
       },
     });
-  }
-
-  protected onReassignGroupChange(event: Event): void {
-    this.reassignGroupId.set((event.target as HTMLSelectElement).value);
-  }
-
-  protected groupLabel(group: WorkflowAssignmentGroupDto): string {
-    return this.locale.isRtl()
-      ? group.nameAr || group.name || group.code || '—'
-      : group.name || group.nameAr || group.code || '—';
   }
 
   protected serviceName(item: WorkflowWorkItemView): string {

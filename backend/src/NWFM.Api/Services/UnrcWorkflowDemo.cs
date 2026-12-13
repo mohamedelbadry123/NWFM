@@ -84,14 +84,7 @@ internal static class UnrcWorkflowDemo
             participant = WorkflowParticipant.Create(tenant, administrator, "Local administrator", "administrator@localhost", now);
             db.Participants.Add(participant);
         }
-        var group = await db.AssignmentGroups.SingleOrDefaultAsync(g => g.Code == "UNRC-LOCAL");
-        if (group is null)
-        {
-            group = WorkflowAssignmentGroup.Create(tenant, "UNRC-LOCAL", "UNRC — Local reviewers", AssignmentStrategy.RoundRobin, now);
-            db.AssignmentGroups.Add(group);
-        }
-        if (!await db.GroupMembers.AnyAsync(m => m.AssignmentGroupId == group.Id && m.ParticipantId == participant.Id))
-            db.GroupMembers.Add(WorkflowGroupMember.Create(group.Id, participant.Id, true, true, now));
+        var roles = await DemoRoles.StepRolesAsync(auth);
         await db.SaveChangesAsync();
 
         async Task<FormDefinition> Form(string code, string name, params (string Key, string Label, string Type, bool Required)[] fields)
@@ -168,7 +161,7 @@ internal static class UnrcWorkflowDemo
                 rejectTargetNodeKey = previous,
                 outputMappingJson = mappings is null ? "{}" : Json(mappings),
                 formSteps = new[] { new { id = key + "-form", formId = form.Id, versionNo = form.CurrentVersionNo, name = form.NameEn, rules = rules ?? Array.Empty<object>(), otherwise = otherwise ?? new { kind = "Next" } } }
-            }, order, group.Id);
+            }, order, roles);
         XElement Event(string key, string name, string path, int order, object mappings, string body, bool required = true, object? binding = null)
             => Node(key, "ServiceTask", name, new
             {
@@ -248,20 +241,19 @@ internal static class UnrcWorkflowDemo
         Console.WriteLine($"UNRC ready: /admin/workflow/definitions/{main.Id}/versions/{mainVersion}/designer");
     }
 
-    private static XElement Node(string key, string type, string name, object? config, int order, Guid? group = null)
+    private static XElement Node(string key, string type, string name, object? config, int order, Guid[]? roles = null)
     {
         var element = new XElement(Ns + "Activity", new XAttribute("nodeKey", key), new XAttribute("type", type), new XAttribute("name", name),
             new XAttribute("positionX", 240), new XAttribute("positionY", 40 + 150 * order),
-            config is null ? null : new XAttribute("configurationJson", Json(config)), type == "ServiceTask" ? new XAttribute("actionKey", "http.request") : null,
-            group is null ? null : new XAttribute("assignmentGroupId", group));
+            config is null ? null : new XAttribute("configurationJson", Json(config)), type == "ServiceTask" ? new XAttribute("actionKey", "http.request") : null);
         if (config is not null)
         {
             // An absent trigger is a sequence event, not an invalid lifecycle binding.
             var json = System.Text.Json.Nodes.JsonNode.Parse(Json(config))!.AsObject();
             if (json.ContainsKey("triggerBinding") && json["triggerBinding"] is null) json.Remove("triggerBinding");
-            element.SetAttributeValue("configurationJson", json.ToJsonString());
+            element.SetAttributeValue("configurationJson", roles is null ? json.ToJsonString() : DemoRoles.Configure(json.ToJsonString(), roles));
         }
-        if (group is not null) element.Add(new XElement(Ns + "Outcomes",
+        if (roles is not null) element.Add(new XElement(Ns + "Outcomes",
             new XElement(Ns + "Outcome", new XAttribute("key", "APPROVE"), new XAttribute("name", "Accept"), new XAttribute("isDefault", true)),
             new XElement(Ns + "Outcome", new XAttribute("key", "REJECT"), new XAttribute("name", "Reject"), new XAttribute("requiresComment", true))));
         return element;

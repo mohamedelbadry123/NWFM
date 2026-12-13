@@ -329,6 +329,7 @@ try {
       DatabaseStartup__ApplySqlObjects: 'true',
       WorkflowDemo__Enabled: 'true',
       UnrcDemo__Enabled: 'true',
+      ClientDemo__SeedOnInitialize: 'false',
       WorkflowDemo__HttpAddress: `http://127.0.0.1:${e2ePorts.httpTransport}`,
       WorkflowDemo__SmtpPort: String(e2ePorts.smtpTransport),
       WorkflowDemo__CallbackKey: randomBytes(32).toString('hex'),
@@ -379,8 +380,8 @@ try {
       database,
     );
     // These two suites exercise the seeded UNRC team's tasks as real current actors.
-    // Seed only their disposable principals into that team; administrator status alone
-    // intentionally does not bypass the runtime's group membership checks.
+    // Seed only their disposable principals into that team; assignment is role based, and
+    // these accounts already hold the Administrator role the seeded tasks are assigned to.
     const unrcUsers = designerFixtureUsers
       .filter((name) => /^designer-(?:routing-runtime|unrc)-/.test(name))
       .map((name) => `N'${(name + '@localhost').toUpperCase()}'`)
@@ -392,14 +393,7 @@ try {
        FROM Auth.Users users CROSS JOIN Workflow.workflow_participants source
        JOIN Auth.Users admin ON admin.Id=source.UserId
        WHERE admin.NormalizedUserName=N'ADMINISTRATOR@LOCALHOST'
-         AND users.NormalizedUserName IN (${unrcUsers});
-       INSERT Workflow.workflow_group_members
-       (Id,AssignmentGroupId,ParticipantId,CanClaim,IsPrimary,CreatedAt,UpdatedAt)
-       SELECT NEWID(), groups.Id, participants.Id, 1, 0, SYSUTCDATETIME(), SYSUTCDATETIME()
-       FROM Workflow.workflow_participants participants
-       JOIN Auth.Users users ON users.Id=participants.UserId
-       JOIN Workflow.workflow_assignment_groups groups ON groups.OrganizationId=participants.OrganizationId
-       WHERE groups.Code=N'UNRC-LOCAL' AND users.NormalizedUserName IN (${unrcUsers});`,
+         AND users.NormalizedUserName IN (${unrcUsers});`,
       database,
     );
     // Explicitly bounded schema grants preserve dynamic form publication while excluding

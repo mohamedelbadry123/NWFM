@@ -25,9 +25,6 @@ public sealed class CompleteWorkItemCommandHandler
     private readonly IWorkflowInstanceRepository _instances;
     private readonly IWorkflowVersionRepository _versions;
     private readonly IActivityInstanceRepository _activities;
-    private readonly IWorkflowAssignmentGroupRepository _groupRepo;
-    private readonly IWorkflowDepartmentRepository _departmentRepo;
-    private readonly IWorkflowCandidateFactory _candidateFactory;
     private readonly IWorkItemCandidateRepository _candidateRepo;
     private readonly IFormGateway? _forms;
     private readonly Workflow.Application.Mapping.IStepMappingRuntime? _stepMappings;
@@ -41,9 +38,6 @@ public sealed class CompleteWorkItemCommandHandler
         IWorkflowInstanceRepository instances,
         IWorkflowVersionRepository versions,
         IActivityInstanceRepository activities,
-        IWorkflowAssignmentGroupRepository groupRepo,
-        IWorkflowDepartmentRepository departmentRepo,
-        IWorkflowCandidateFactory candidateFactory,
         IWorkItemCandidateRepository candidateRepo, IFormGateway? forms = null, IWorkflowRoleAssignments? roles = null, Workflow.Application.Mapping.IStepMappingRuntime? stepMappings = null)
     {
         _roles = roles;
@@ -56,9 +50,6 @@ public sealed class CompleteWorkItemCommandHandler
         _instances = instances;
         _versions = versions;
         _activities = activities;
-        _groupRepo = groupRepo;
-        _departmentRepo = departmentRepo;
-        _candidateFactory = candidateFactory;
         _candidateRepo = candidateRepo;
         _forms = forms;
     }
@@ -93,12 +84,9 @@ public sealed class CompleteWorkItemCommandHandler
 
         var workspaceInstance = await _instances.GetByIdAsync(item.WorkflowInstanceId, cancellationToken);
         var workspaceVersion = workspaceInstance is null ? null : await _versions.GetByIdWithProjectionAsync(workspaceInstance.PinnedWorkflowVersionId, cancellationToken);
-        if (workspaceVersion?.WorkspaceJson is not null || item.AssignmentGroupId == Guid.Empty)
         {
-            if (item.AssignmentGroupId == Guid.Empty
-                ? _roles is null || !await _roles.CanAccessAsync(item, request.UserId, cancellationToken)
-                : !await _groupRepo.IsUserMemberOfGroupAsync(item.AssignmentGroupId, request.UserId, request.OrganizationId, cancellationToken))
-                return Result.Failure<WorkItemDto>(new Error("Workflow.Assignment.Membership", "The user is no longer eligible for the assigned roles or group."));
+            if (_roles is null || !await _roles.CanAccessAsync(item, request.UserId, cancellationToken))
+                return Result.Failure<WorkItemDto>(new Error("Workflow.Assignment.Membership", "The user is no longer eligible for the assigned roles."));
             var execution = await _activities.GetByIdAsync(item.ActivityInstanceId, cancellationToken);
             if (execution?.ActivityType == ActivityType.MainActivity && execution.Phase != "AwaitingApproval")
                 return Result.Failure<WorkItemDto>(new Error("Workflow.Main.ChildPending", "Complete the child workflow before approving its parent."));
@@ -265,38 +253,24 @@ public sealed class CompleteWorkItemCommandHandler
         CompleteWorkItemCommand request,
         CancellationToken cancellationToken)
     {
-        var targetGroupId = request.RedirectAssignmentGroupId;
-        if (!targetGroupId.HasValue && request.RedirectDepartmentId.HasValue)
-        {
-            var dept = await _departmentRepo.GetByIdAsync(
-                request.RedirectDepartmentId.Value, request.OrganizationId, cancellationToken);
-            if (dept is null || !dept.IsActive)
-                return Result.Failure<WorkItemDto>(WorkflowErrors.WorkItem.RedirectTargetRequired);
-            if (!dept.DefaultAssignmentGroupId.HasValue)
-                return Result.Failure<WorkItemDto>(WorkflowErrors.WorkItem.DepartmentHasNoDefaultGroup);
-            targetGroupId = dept.DefaultAssignmentGroupId;
-        }
-
-        if (!targetGroupId.HasValue)
+        var roleIds = request.RedirectRoleIds?.Where(r => r != Guid.Empty).Distinct().ToList() ?? [];
+        if (roleIds.Count == 0 || _roles is null)
             return Result.Failure<WorkItemDto>(WorkflowErrors.WorkItem.RedirectTargetRequired);
 
-        var group = await _groupRepo.GetByIdAsync(targetGroupId.Value, request.OrganizationId, cancellationToken);
-        if (group is null || !group.IsActive)
-            return Result.Failure<WorkItemDto>(WorkflowErrors.AssignmentGroup.NotFound);
-
         var now = DateTime.UtcNow;
-        item.Reassign(targetGroupId.Value, now);
+        IReadOnlyList<WorkItemCandidate> candidates;
+        try { candidates = await _roles.CreateCandidatesAsync(request.OrganizationId, item.Id, roleIds, now, cancellationToken); }
+        catch (InvalidOperationException ex) { return Result.Failure<WorkItemDto>(new Error("Workflow.Assignment.Roles", ex.Message)); }
+        await _candidateRepo.RemoveForWorkItemAsync(item.Id, cancellationToken);
+        item.Reassign(now);
         await _workItemRepo.SaveChangesAsync(cancellationToken);
-
-        var candidates = await _candidateFactory.CreateCandidatesAsync(
-            request.OrganizationId, item.Id, targetGroupId.Value, now, cancellationToken);
         await _candidateRepo.AddRangeAsync(candidates, cancellationToken);
 
         await _events.AppendAsync(
             request.OrganizationId, item.WorkflowInstanceId,
             WorkflowEventType.WorkItemReassigned, now,
             actorUserId: request.UserId,
-            payloadJson: $"{{\"workItemId\":\"{item.Id}\",\"outcome\":\"{WorkflowOutcomeKeys.Redirect}\",\"newGroupId\":\"{targetGroupId.Value}\"}}",
+            payloadJson: $"{{\"workItemId\":\"{item.Id}\",\"outcome\":\"{WorkflowOutcomeKeys.Redirect}\",\"newRoleIds\":\"{string.Join(',', roleIds)}\"}}",
             cancellationToken: cancellationToken);
 
         return Result.Success(await _assembler.ToDtoAsync(item, includeOutcomes: true, cancellationToken));

@@ -41,17 +41,8 @@ public static class DatabaseInitializer
             if (!await db.Participants.AnyAsync(p => p.UserId == actors[i]))
                 db.Participants.Add(WorkflowParticipant.Create(options.TenantId, actors[i], $"Reviewer {i + 1}", $"reviewer{i + 1}@example.test", now, $"مراجع {i + 1}"));
         await db.SaveChangesAsync();
-        var group = await db.AssignmentGroups.SingleOrDefaultAsync(g => g.Code == "REVIEWERS");
-        if (group is null)
-        {
-            group = WorkflowAssignmentGroup.Create(options.TenantId, "REVIEWERS", "Reviewers", AssignmentStrategy.RoundRobin, now, "المراجعون");
-            db.AssignmentGroups.Add(group);
-            await db.SaveChangesAsync();
-        }
-        foreach (var p in await db.Participants.Where(p => actors.Contains(p.UserId)).ToListAsync())
-            if (!await db.GroupMembers.AnyAsync(m => m.AssignmentGroupId == group.Id && m.ParticipantId == p.Id))
-                db.GroupMembers.Add(WorkflowGroupMember.Create(group.Id, p.Id, true, p.UserId == actors[0], now));
-        await db.SaveChangesAsync();
+        var stepRoles = await DemoRoles.StepRolesAsync(services.GetRequiredService<Auth.Infrastructure.Persistence.AuthDbContext>());
+        var roleJson = string.Join(",", stepRoles.Select(r => "&quot;" + r + "&quot;"));
         if (!await db.WorkflowDefinitions.AnyAsync(d => d.DefinitionKey == "SIMPLE_APPROVAL"))
         {
             var definition = WorkflowDefinition.Create(options.TenantId, "SIMPLE_APPROVAL", "Simple approval", now, "موافقة بسيطة");
@@ -64,7 +55,7 @@ public static class DatabaseInitializer
             <Workflow xmlns="https://privora.io/workflow/v1">
               <Activities>
                 <Activity nodeKey="start" type="Start" name="Start" positionX="80" positionY="160" />
-                <Activity nodeKey="review" type="UserTask" name="Review request" positionX="260" positionY="140" assignmentGroupId="{{group.Id}}" configurationJson="{&quot;taskTypeId&quot;:&quot;{{demoForm.TaskTypeId}}&quot;,&quot;formDefinitionId&quot;:&quot;{{demoForm.FormId}}&quot;,&quot;formVersionNo&quot;:{{demoForm.VersionNo}}}" />
+                <Activity nodeKey="review" type="UserTask" name="Review request" positionX="260" positionY="140" configurationJson="{&quot;assignmentRoleIds&quot;:[{{roleJson}}],&quot;taskTypeId&quot;:&quot;{{demoForm.TaskTypeId}}&quot;,&quot;formDefinitionId&quot;:&quot;{{demoForm.FormId}}&quot;,&quot;formVersionNo&quot;:{{demoForm.VersionNo}}}" />
                 <Activity nodeKey="end" type="End" name="Completed" positionX="620" positionY="160" />
               </Activities>
               <Transitions>

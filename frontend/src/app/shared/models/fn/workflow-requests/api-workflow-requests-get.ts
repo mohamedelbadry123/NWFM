@@ -17,7 +17,6 @@ export interface ApiWorkflowRequestsGet$Params {
   status?: WorkflowDomainEnumsWorkflowInstanceStatus;
   service?: string;
   currentStep?: string;
-  originalGroupId?: string;
   fromUtc?: string;
   toUtc?: string;
   slaStatus?: string;
@@ -33,7 +32,6 @@ export function apiWorkflowRequestsGet(http: HttpClient, rootUrl: string, params
     rb.query('status', params.status, {});
     rb.query('service', params.service, {});
     rb.query('currentStep', params.currentStep, {});
-    rb.query('originalGroupId', params.originalGroupId, {});
     rb.query('fromUtc', params.fromUtc, {});
     rb.query('toUtc', params.toUtc, {});
     rb.query('slaStatus', params.slaStatus, {});

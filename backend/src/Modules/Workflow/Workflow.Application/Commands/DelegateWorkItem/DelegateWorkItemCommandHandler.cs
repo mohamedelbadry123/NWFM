@@ -15,7 +15,6 @@ public sealed class DelegateWorkItemCommandHandler
     private readonly IWorkflowRoleAssignments? _roles;
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkItemRepository _workItemRepo;
-    private readonly IWorkflowAssignmentGroupRepository _groupRepo;
     private readonly IWorkflowParticipantRepository _participantRepo;
     private readonly IWorkflowEventAppender _events;
     private readonly IWorkflowRequestProjector _projector;
@@ -23,7 +22,6 @@ public sealed class DelegateWorkItemCommandHandler
     public DelegateWorkItemCommandHandler(
         IWorkflowFeatureGate gate,
         IWorkItemRepository workItemRepo,
-        IWorkflowAssignmentGroupRepository groupRepo,
         IWorkflowParticipantRepository participantRepo,
         IWorkflowEventAppender events,
         IWorkflowRequestProjector projector, IWorkflowRoleAssignments? roles = null)
@@ -31,7 +29,6 @@ public sealed class DelegateWorkItemCommandHandler
         _roles = roles;
         _gate = gate;
         _workItemRepo = workItemRepo;
-        _groupRepo = groupRepo;
         _participantRepo = participantRepo;
         _events = events;
         _projector = projector;
@@ -58,13 +55,9 @@ public sealed class DelegateWorkItemCommandHandler
         if (!delegateIsParticipant)
             return Result.Failure<WorkItemDto>(WorkflowErrors.Participant.NotFound);
 
-        var isMember = item.AssignmentGroupId == Guid.Empty
-            ? _roles is not null && await _roles.CanAccessAsync(item, request.DelegateToUserId, cancellationToken)
-            : await _groupRepo.IsUserMemberOfGroupAsync(item.AssignmentGroupId, request.DelegateToUserId, request.OrganizationId, cancellationToken);
-        if (!isMember)
-            return Result.Failure<WorkItemDto>(item.AssignmentGroupId == Guid.Empty ? WorkflowErrors.WorkItem.NotAssignedRole : WorkflowErrors.WorkItem.NotGroupMember);
-
-        if (item.AssignmentGroupId == Guid.Empty && (_roles is null || !await _roles.CanAccessAsync(item, request.ActorUserId, cancellationToken)))
+        if (_roles is null || !await _roles.CanAccessAsync(item, request.DelegateToUserId, cancellationToken))
+            return Result.Failure<WorkItemDto>(WorkflowErrors.WorkItem.NotAssignedRole);
+        if (!await _roles.CanAccessAsync(item, request.ActorUserId, cancellationToken))
             return Result.Failure<WorkItemDto>(WorkflowErrors.WorkItem.NotAssignedRole);
         var now = DateTime.UtcNow;
         item.Delegate(request.DelegateToUserId, now);
@@ -77,7 +70,7 @@ public sealed class DelegateWorkItemCommandHandler
             payloadJson: $"{{\"workItemId\":\"{item.Id}\",\"toUserId\":\"{request.DelegateToUserId}\",\"comment\":{System.Text.Json.JsonSerializer.Serialize(request.Comment)}}}",
             cancellationToken: cancellationToken);
         await _projector.SyncAssignmentAsync(
-            item.WorkflowInstanceId, request.OrganizationId, item.AssignmentGroupId,
+            item.WorkflowInstanceId, request.OrganizationId,
             request.DelegateToUserId, now, cancellationToken);
 
         return Result.Success(ClaimWorkItemCommandHandler.MapToDto(item));

@@ -31,8 +31,6 @@ public sealed class WorkflowRequestConfiguration : IEntityTypeConfiguration<Work
         builder.Property(x => x.CurrentActivityInstanceId);
         builder.Property(x => x.CurrentActivityNameEn).HasMaxLength(200);
         builder.Property(x => x.CurrentActivityNameAr).HasMaxLength(200);
-        builder.Property(x => x.OriginalAssignedGroupId);
-        builder.Property(x => x.CurrentAssignedGroupId);
         builder.Property(x => x.CurrentTaskSlaMinutes);
         builder.Property(x => x.CurrentTaskDueAtUtc);
         builder.Property(x => x.CompletedAtUtc);
@@ -45,7 +43,6 @@ public sealed class WorkflowRequestConfiguration : IEntityTypeConfiguration<Work
         builder.HasIndex(x => new { x.OrganizationId, x.RequestNumber }).IsUnique();
         builder.HasIndex(x => new { x.OrganizationId, x.WorkflowInstanceId }).IsUnique();
         builder.HasIndex(x => new { x.OrganizationId, x.Status });
-        builder.HasIndex(x => new { x.OrganizationId, x.CurrentAssignedGroupId, x.Status });
         builder.HasIndex(x => x.CurrentTaskDueAtUtc);
     }
 }

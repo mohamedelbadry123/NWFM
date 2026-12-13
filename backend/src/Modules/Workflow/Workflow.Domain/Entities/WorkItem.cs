@@ -15,12 +15,9 @@ public sealed class WorkItem : Entity, ITenantAware
     public Guid WorkflowInstanceId { get; private set; }
     public Guid ActivityInstanceId { get; private set; }
 
-    /// <summary>The legacy assignment group. Empty for role assignments, whose recipients are recorded as Role candidates.</summary>
-    public Guid AssignmentGroupId { get; private set; }
-
     /// <summary>
     /// A field team (Auth Team) holding the task. While set, only that team's users may claim and act;
-    /// the configured roles or group no longer can. Cleared by a group reassignment or by returning it.
+    /// the configured roles no longer can. Cleared by a reassignment or by returning it.
     /// </summary>
     public Guid? AssignedTeamId { get; private set; }
 
@@ -75,7 +72,6 @@ public sealed class WorkItem : Entity, ITenantAware
         Guid organizationId,
         Guid workflowInstanceId,
         Guid activityInstanceId,
-        Guid assignmentGroupId,
         DateTime createdAt,
         DateTime? dueAt = null)
     {
@@ -85,7 +81,6 @@ public sealed class WorkItem : Entity, ITenantAware
             OrganizationId = organizationId,
             WorkflowInstanceId = workflowInstanceId,
             ActivityInstanceId = activityInstanceId,
-            AssignmentGroupId = assignmentGroupId,
             Status = WorkItemStatus.Pending,
             DueAt = dueAt,
             CreatedAt = createdAt,
@@ -135,12 +130,11 @@ public sealed class WorkItem : Entity, ITenantAware
         SetUpdated(cancelledAt);
     }
 
-    public void Reassign(Guid newAssignmentGroupId, DateTime reassignedAt)
+    public void Reassign(DateTime reassignedAt)
     {
         if (Status is WorkItemStatus.Completed or WorkItemStatus.Cancelled)
             throw new InvalidOperationException("Cannot reassign a completed or cancelled work item.");
 
-        AssignmentGroupId = newAssignmentGroupId;
         AssignedTeamId = null;
         FormReceiptAttempt = Guid.NewGuid();
         ClaimedByUserId = null;

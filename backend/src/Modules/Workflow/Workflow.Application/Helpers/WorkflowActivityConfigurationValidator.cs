@@ -77,21 +77,18 @@ public static class WorkflowActivityConfigurationValidator
                         {
                             if (roleIds.ValueKind != JsonValueKind.Array || roleIds.GetArrayLength() > 50 || roleIds.EnumerateArray().Any(id => id.ValueKind != JsonValueKind.String || !Guid.TryParse(id.GetString(), out var value) || value == Guid.Empty))
                                 Error("ASSIGNMENT_ROLES_INVALID", "Select at most 50 existing account roles.");
-                            else if (roleIds.GetArrayLength() > 0 && (activity.AssignmentRules.Count > 0 || !string.IsNullOrWhiteSpace(activity.AssignmentGroupId) || !string.IsNullOrWhiteSpace(activity.AssignmentKey)))
-                                Error("ASSIGNMENT_ROLES_MIXED", "Select roles or retain the legacy group assignment, not both.");
                         }
                         if (root.TryGetProperty("nodePriority", out var priority) && priority.ValueKind == JsonValueKind.Number && (!priority.TryGetDecimal(out var priorityValue) || priorityValue != 0))
                             Error("TASK_PRIORITY_UNSUPPORTED", "Task queue priority is not supported. Set it to zero; routing priority is configured on transitions.");
                         foreach (var flag in new[] { "requiresClaim", "allowSelfClaim" })
                             if (root.TryGetProperty(flag, out var claimFlag) && claimFlag.ValueKind == JsonValueKind.False)
-                                Error("TASK_CLAIM_UNSUPPORTED", "Tasks use group-member claiming. Disabling claiming or self-claim is not supported.");
+                                Error("TASK_CLAIM_UNSUPPORTED", "Tasks are claimed by users holding the assigned roles. Disabling claiming or self-claim is not supported.");
                         if (root.TryGetProperty("formSchemaJson", out var schema) && schema.ValueKind != JsonValueKind.Null && schema.ToString().Length > 0)
                             Error("TASK_SCHEMA_UNSUPPORTED", "Use the form field editor. Arbitrary JSON Schema forms are not supported.");
                         if (activity.Outcomes.Any(o => o.RequiresAttachment))
                             Error("TASK_ATTACHMENT_UNSUPPORTED", "Required attachments need an upload provider, which is not installed. Remove this requirement before publishing.");
                         foreach (var rule in activity.AssignmentRules)
                         {
-                            if (!string.Equals(rule.AssigneeTypeName, "AssignmentGroup", StringComparison.OrdinalIgnoreCase)) Error("TASK_ASSIGNEE_UNSUPPORTED", "Assign a workflow group; individual, role and department assignment rules are not supported.");
                             if (!string.IsNullOrWhiteSpace(rule.Expression) && !WorkflowCondition.IsValid(rule.Expression)) Error("ASSIGNMENT_CONDITION_INVALID", "Assignment conditions must use the supported comparison language.");
                         }
                         try

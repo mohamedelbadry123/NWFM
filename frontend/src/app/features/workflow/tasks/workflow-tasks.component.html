@@ -132,8 +132,8 @@
                 </td>
                 <td>
                   <p class="text-sm text-ink-700 dark:text-dark-200">{{ currentStep(item) }}</p>
-                  @if (item.assignmentGroupName) {
-                    <p class="mt-0.5 text-xs text-ink-400 dark:text-dark-400">{{ item.assignmentGroupName }}</p>
+                  @if (item.assignedToName) {
+                    <p class="mt-0.5 text-xs text-ink-400 dark:text-dark-400">{{ item.assignedToName }}</p>
                   }
                 </td>
                 <td class="whitespace-nowrap text-ink-500 dark:text-dark-300">{{ item.requestDate | date:'mediumDate' }}</td>

@@ -20,7 +20,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         directory.Setup(d => d.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
             new(first, "REVIEWER", "Reviewer", "Reviewer"), new(second, "OPERATOR", "Operator", "Operator")]);
         directory.Setup(d => d.GetUserIdsForRolesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
-        return (new(_db, directory.Object, Mock.Of<IWorkflowAssignmentGroupRepository>()), directory, first, second);
+        return (new(_db, directory.Object), directory, first, second);
     }
 
     [Fact]
@@ -43,17 +43,16 @@ public sealed partial class WorkflowRuntimeEnginePathTests
     }
 
     [Fact]
-    public async Task Roles_RuntimeCreatesOneTaskWithTwoRoleCandidates_WithoutResolvingAGroup()
+    public async Task Roles_RuntimeCreatesOneTaskWithTwoRoleCandidates()
     {
         var roles = RoleAssignments(); var now = DateTime.UtcNow;
         var seed = SeedSingleActivity(ActivityType.UserTask, Config(new { assignmentRoleIds = new[] { roles.First, roles.Second } }), now);
         var started = await BuildEngine(_db, roleAssignments: roles.Service).StartAsync(_orgId, seed.Binding.Id, "roles", "roles-once", now, pinnedWorkflowVersionId: seed.Version);
         started.IsSuccess.Should().BeTrue(started.IsFailure ? started.Error.Message : "");
-        var task = await _db.WorkItems.SingleAsync(); task.AssignmentGroupId.Should().BeEmpty();
+        var task = await _db.WorkItems.SingleAsync();
         var candidates = await _db.WorkItemCandidates.Where(c => c.WorkItemId == task.Id).ToListAsync();
         candidates.Should().HaveCount(2).And.OnlyContain(c => c.CandidateType == WorkItemCandidateType.Role);
         candidates.Select(c => c.ReferenceId).Should().BeEquivalentTo(new Guid?[] { roles.First, roles.Second });
-        _assignmentResolver.Verify(r => r.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -62,7 +61,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var roles = RoleAssignments(); var user = Guid.NewGuid(); var now = DateTime.UtcNow;
         var participant = WorkflowParticipant.Create(_orgId, user, "Reviewer", "reviewer@example.test", now);
         _db.Participants.Add(participant);
-        var task = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.Empty, now, now.AddMinutes(-1));
+        var task = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), now, now.AddMinutes(-1));
         _db.WorkItems.Add(task);
         _db.WorkItemCandidates.AddRange(await roles.Service.CreateCandidatesAsync(_orgId, task.Id, [roles.First, roles.Second], now, default));
         await _db.SaveChangesAsync();
@@ -84,12 +83,12 @@ public sealed partial class WorkflowRuntimeEnginePathTests
     {
         var roles = RoleAssignments(); var user = Guid.NewGuid();
         roles.Directory.Setup(d => d.GetRoleIdsForUserAsync(user, It.IsAny<CancellationToken>())).ReturnsAsync([roles.First]);
-        var item = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.Empty, DateTime.UtcNow);
+        var item = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
         _db.WorkItems.Add(item); _db.WorkItemCandidates.AddRange(await roles.Service.CreateCandidatesAsync(_orgId, item.Id, [roles.First], DateTime.UtcNow, default));
         await _db.SaveChangesAsync();
         (await roles.Service.CanAccessAsync(item, user, default)).Should().BeFalse();
         _db.Participants.Add(WorkflowParticipant.Create(_orgId, user, "Reviewer", "reviewer@example.test", DateTime.UtcNow)); await _db.SaveChangesAsync();
-        var foreign = WorkItem.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.Empty, DateTime.UtcNow);
+        var foreign = WorkItem.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
         (await roles.Service.CanAccessAsync(foreign, user, default)).Should().BeFalse();
         (await roles.Service.AvailableAsync(foreign.OrganizationId, user, false, default)).Should().BeEmpty();
     }
@@ -149,10 +148,10 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var gate = new Mock<global::Workflow.Application.Abstractions.IWorkflowFeatureGate>();
         gate.Setup(g => g.EnsureEnabled()).Returns(NWFM.Shared.Results.Result.Success());
         if (!available) roles.Directory.Setup(d => d.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
-        var readiness = new global::Workflow.Application.Queries.GetWorkflowBindingReadiness.GetWorkflowBindingReadinessQueryHandler(gate.Object, bindings.Object, versionRepo.Object, Mock.Of<IWorkflowAssignmentGroupRepository>(), roles.Directory.Object);
+        var readiness = new global::Workflow.Application.Queries.GetWorkflowBindingReadiness.GetWorkflowBindingReadinessQueryHandler(gate.Object, bindings.Object, versionRepo.Object, roles.Directory.Object);
         var ready = await readiness.Handle(new(binding.Id), default);
         ready.IsSuccess.Should().BeTrue(); ready.Value.IsReady.Should().Be(available);
-        var activation = new global::Workflow.Application.Commands.ActivateWorkflowBinding.ActivateWorkflowBindingCommandHandler(gate.Object, bindings.Object, versionRepo.Object, Mock.Of<IWorkflowAssignmentGroupRepository>(), Mock.Of<IWorkflowDefinitionRepository>(), roles.Directory.Object);
+        var activation = new global::Workflow.Application.Commands.ActivateWorkflowBinding.ActivateWorkflowBindingCommandHandler(gate.Object, bindings.Object, versionRepo.Object, Mock.Of<IWorkflowDefinitionRepository>(), roles.Directory.Object);
         (await activation.Handle(new(binding.Id), default)).IsSuccess.Should().Be(available);
     }
 }

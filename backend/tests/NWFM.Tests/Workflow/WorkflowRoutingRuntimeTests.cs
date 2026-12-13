@@ -13,8 +13,6 @@ public sealed partial class WorkflowRuntimeEnginePathTests
 {
     private void RoutingAssignments()
     {
-        _assignmentResolver.Setup(r => r.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(Guid.Empty));
-        _candidateFactory.Setup(c => c.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
     }
     private async Task<(WorkflowBinding Binding, Guid Version)> SeedRoutingAsync(string mode = "All", string policy = "Continue", Action<WorkflowVersion>? configure = null)
     {
@@ -30,7 +28,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var nodes = graph.Nodes.Select(n => ActivityDefinition.Create(version.Id, n.Key,
             n.Key is "one" or "two" or "event16" ? ActivityType.WaitEvent : Enum.Parse<ActivityType>(n.Type), n.Name, now,
             configurationJson: n.Key is "one" or "two" or "event16" ? Config(new EventActivityConfiguration { ConnectionId = connection, EventKey = n.Key })
-                : n.Routing is null ? "{}" : JsonSerializer.Serialize(new { routing = n.Routing }, IntegrationJson.Options))).ToDictionary(n => n.NodeKey);
+                : n.Routing is null ? RoleConfig : JsonSerializer.Serialize(new { routing = n.Routing, assignmentRoleIds = new[] { Guid.Parse("11111111-1111-1111-1111-111111111111") } }, IntegrationJson.Options))).ToDictionary(n => n.NodeKey);
         _db.ActivityDefinitions.AddRange(nodes.Values);
         _db.WorkflowTransitions.AddRange(graph.Connections.Select(e => WorkflowTransition.Create(version.Id, nodes[e.From].Id, nodes[e.To].Id, e.Key, 0, now)));
         var binding = WorkflowBinding.Create(definition.Id, _orgId, "Test", "Routing", "Created", now, mode: WorkflowBindingMode.Active); _db.WorkflowBindings.Add(binding);

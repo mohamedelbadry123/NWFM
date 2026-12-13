@@ -17,6 +17,13 @@ internal sealed class WorkItemCandidateRepository : IWorkItemCandidateRepository
         await _db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task RemoveForWorkItemAsync(Guid workItemId, CancellationToken cancellationToken = default)
+    {
+        var existing = await _db.WorkItemCandidates.Where(c => c.WorkItemId == workItemId).ToListAsync(cancellationToken);
+        _db.WorkItemCandidates.RemoveRange(existing);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<WorkItemCandidate>> GetByWorkItemIdAsync(
         Guid workItemId, CancellationToken cancellationToken = default)
     {

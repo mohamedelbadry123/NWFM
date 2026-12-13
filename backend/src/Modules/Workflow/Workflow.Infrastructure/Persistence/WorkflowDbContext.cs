@@ -23,8 +23,6 @@ public sealed partial class WorkflowDbContext : BaseDbContext
     public DbSet<WorkflowParticipant> Participants => Set<WorkflowParticipant>();
     public DbSet<WorkflowWorkspaceAction> WorkspaceActions => Set<WorkflowWorkspaceAction>();
     public DbSet<OperationsSavedView> OperationsSavedViews => Set<OperationsSavedView>();
-    public DbSet<WorkflowAssignmentGroup> AssignmentGroups => Set<WorkflowAssignmentGroup>();
-    public DbSet<WorkflowGroupMember> GroupMembers => Set<WorkflowGroupMember>();
     public DbSet<WorkflowDepartment> Departments => Set<WorkflowDepartment>();
     public DbSet<WorkflowDepartmentMember> DepartmentMembers => Set<WorkflowDepartmentMember>();
     public DbSet<WorkflowDefinition> WorkflowDefinitions => Set<WorkflowDefinition>();
@@ -36,7 +34,6 @@ public sealed partial class WorkflowDbContext : BaseDbContext
     public DbSet<ActivityOutcomeDefinition> ActivityOutcomeDefinitions => Set<ActivityOutcomeDefinition>();
     public DbSet<ActivityActionDefinition> ActivityActionDefinitions => Set<ActivityActionDefinition>();
     public DbSet<WorkflowBinding> WorkflowBindings => Set<WorkflowBinding>();
-    public DbSet<WorkflowBindingAssignmentMapping> WorkflowBindingAssignmentMappings => Set<WorkflowBindingAssignmentMapping>();
 
     // Runtime entities
     public DbSet<WorkflowInstance> WorkflowInstances => Set<WorkflowInstance>();
@@ -159,9 +156,6 @@ public sealed partial class WorkflowDbContext : BaseDbContext
         // navigations to filtered principals do not return unexpected orphan rows.
         modelBuilder.Entity<WorkflowDepartmentMember>()
             .HasQueryFilter(m => m.Department.OrganizationId == CurrentTenant.OrganizationId);
-
-        modelBuilder.Entity<WorkflowGroupMember>()
-            .HasQueryFilter(m => m.AssignmentGroup.OrganizationId == CurrentTenant.OrganizationId);
 
         modelBuilder.Entity<WorkflowVersion>().HasQueryFilter(v => WorkflowDefinitions.Any(d => d.Id == v.WorkflowDefinitionId));
         modelBuilder.Entity<ActivityDefinition>().HasQueryFilter(a => WorkflowVersions.Any(v => v.Id == a.WorkflowVersionId));

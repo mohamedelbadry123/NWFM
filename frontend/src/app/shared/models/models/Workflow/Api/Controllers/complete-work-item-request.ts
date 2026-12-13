@@ -8,6 +8,5 @@ export interface CompleteWorkItemRequest {
 [key: string]: any;
 }) | null;
   formVisitId?: string | null;
-  redirectAssignmentGroupId?: string | null;
-  redirectDepartmentId?: string | null;
+  redirectRoleIds?: Array<string> | null;
 }

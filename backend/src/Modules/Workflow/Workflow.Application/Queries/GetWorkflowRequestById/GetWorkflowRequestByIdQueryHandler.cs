@@ -14,16 +14,13 @@ public sealed class GetWorkflowRequestByIdQueryHandler
 {
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkflowRequestRepository _repo;
-    private readonly IWorkflowAssignmentGroupRepository _groups;
 
     public GetWorkflowRequestByIdQueryHandler(
         IWorkflowFeatureGate gate,
-        IWorkflowRequestRepository repo,
-        IWorkflowAssignmentGroupRepository groups)
+        IWorkflowRequestRepository repo)
     {
         _gate = gate;
         _repo = repo;
-        _groups = groups;
     }
 
     public async Task<Result<WorkflowRequestDto>> Handle(
@@ -36,7 +33,7 @@ public sealed class GetWorkflowRequestByIdQueryHandler
         if (entity is null)
             return Result.Failure<WorkflowRequestDto>(WorkflowErrors.Request.NotFound);
 
-        return Result.Success(await MapAsync(entity, request.OrganizationId, cancellationToken));
+        return Result.Success(ListWorkflowRequestsQueryHandler.Map(entity));
     }
 
     public async Task<Result<WorkflowRequestDto>> Handle(
@@ -49,18 +46,6 @@ public sealed class GetWorkflowRequestByIdQueryHandler
         if (entity is null)
             return Result.Failure<WorkflowRequestDto>(WorkflowErrors.Request.NotFound);
 
-        return Result.Success(await MapAsync(entity, request.OrganizationId, cancellationToken));
-    }
-
-    private async Task<WorkflowRequestDto> MapAsync(
-        Domain.Entities.WorkflowRequest entity, Guid organizationId, CancellationToken cancellationToken)
-    {
-        var ids = new[] { entity.OriginalAssignedGroupId, entity.CurrentAssignedGroupId }
-            .Where(id => id is not null)
-            .Select(id => id!.Value)
-            .Distinct()
-            .ToList();
-        var names = await _groups.GetNamesByIdsAsync(organizationId, ids, cancellationToken);
-        return ListWorkflowRequestsQueryHandler.Map(entity, names);
+        return Result.Success(ListWorkflowRequestsQueryHandler.Map(entity));
     }
 }

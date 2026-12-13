@@ -34,12 +34,12 @@ public sealed class UpdateWorkflowDepartmentCommandHandler
             return Result.Failure<WorkflowDepartmentDto>(WorkflowErrors.Department.NotFound);
 
         dept.Update(request.Name, request.NameAr, request.Code,
-            request.DefaultAssignmentGroupId, DateTime.UtcNow);
+            DateTime.UtcNow);
         await _repo.SaveChangesAsync(cancellationToken);
 
         return Result.Success(new WorkflowDepartmentDto(
             dept.Id, dept.OrganizationId, dept.Name, dept.NameAr,
-            dept.Code, dept.DefaultAssignmentGroupId, dept.IsActive,
+            dept.Code, dept.IsActive,
             dept.Members.Count, dept.CreatedAt, dept.UpdatedAt));
     }
 }

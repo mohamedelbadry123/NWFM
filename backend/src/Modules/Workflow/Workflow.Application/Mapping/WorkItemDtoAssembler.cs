@@ -16,7 +16,6 @@ using Workflow.Domain.Repositories;
 public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
 {
     private readonly IWorkflowRequestRepository _requests;
-    private readonly IWorkflowAssignmentGroupRepository _groups;
     private readonly IWorkflowInstanceRepository _instances;
     private readonly IActivityInstanceRepository _activities;
     private readonly IWorkflowVersionRepository _versions;
@@ -33,13 +32,11 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
 
     public WorkItemDtoAssembler(
         IWorkflowRequestRepository requests,
-        IWorkflowAssignmentGroupRepository groups,
         IWorkflowInstanceRepository instances,
         IActivityInstanceRepository activities,
         IWorkflowVersionRepository versions, IWorkflowVariableRepository? variables = null, IFormGateway? forms = null, IWorkflowRoleAssignments? roles = null, IStepMappingRuntime? stepMappings = null)
     {
         _requests = requests;
-        _groups = groups;
         _instances = instances;
         _activities = activities;
         _versions = versions;
@@ -150,31 +147,14 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
 
         var orgId = items[0].OrganizationId;
         var instanceIds = items.Select(i => i.WorkflowInstanceId).Distinct().ToList();
-        var groupIds = items.Select(i => i.AssignmentGroupId).Distinct().ToList();
 
         var requests = await _requests.GetByInstanceIdsAsync(orgId, instanceIds, cancellationToken);
         var requestByInstance = requests.ToDictionary(r => r.WorkflowInstanceId);
-        var names = await _groups.GetNamesByIdsAsync(orgId, groupIds, cancellationToken);
-
-        var originalIds = requests
-            .Where(r => r.OriginalAssignedGroupId is not null)
-            .Select(r => r.OriginalAssignedGroupId!.Value)
-            .Distinct()
-            .ToList();
-        var originalNames = originalIds.Count == 0
-            ? new Dictionary<Guid, string>()
-            : await _groups.GetNamesByIdsAsync(orgId, originalIds, cancellationToken);
-
-        var roleNames = _roles is null ? new Dictionary<Guid, string>() : await _roles.NamesAsync(items.Where(w => w.AssignmentGroupId == Guid.Empty).Select(w => w.Id).ToArray(), cancellationToken);
+        var roleNames = _roles is null ? new Dictionary<Guid, string>() : await _roles.NamesAsync(items.Select(w => w.Id).ToArray(), cancellationToken);
         var now = DateTime.UtcNow;
         return items.Select(item =>
         {
             requestByInstance.TryGetValue(item.WorkflowInstanceId, out var request);
-            names.TryGetValue(item.AssignmentGroupId, out var groupName);
-            string? originalName = null;
-            if (request?.OriginalAssignedGroupId is Guid og)
-                originalNames.TryGetValue(og, out originalName);
-
             int? remaining = null;
             if (item.DueAt is DateTime due
                 && item.Status is WorkItemStatus.Pending or WorkItemStatus.Claimed)
@@ -189,7 +169,7 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
             var baseDto = ClaimWorkItemCommandHandler.MapToDto(item);
             return baseDto with
             {
-                AssignmentGroupName = item.AssignmentGroupId == Guid.Empty ? roleNames.GetValueOrDefault(item.Id) : groupName,
+                AssignedToName = roleNames.GetValueOrDefault(item.Id),
                 RequestNumber = request?.RequestNumber,
                 ServiceNameEn = request?.ServiceNameEn,
                 ServiceNameAr = request?.ServiceNameAr,
@@ -198,7 +178,6 @@ public sealed class WorkItemDtoAssembler : IWorkItemDtoAssembler
                 CurrentStepNameAr = request?.CurrentActivityNameAr,
                 SlaDurationMinutes = slaMinutes,
                 RemainingSlaMinutes = remaining,
-                OriginalGroupName = originalName,
             };
         }).ToList();
     }

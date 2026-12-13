@@ -65,7 +65,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var catalog = new Mock<IWorkflowTaskTypeCatalog>();
         catalog.Setup(c => c.IsActiveAsync(typeId, It.IsAny<CancellationToken>())).ReturnsAsync(!retired);
         var workspace = new WorkflowWorkspace(_db, new StubTenant(_orgId), null!, BuildEngine(_db),
-            Mock.Of<IWorkflowGroupDirectory>(), null!, new WorkflowVersionRepository(_db), new WorkflowActivityEvents(_db, Integrations()),
+            null!, new WorkflowVersionRepository(_db), new WorkflowActivityEvents(_db, Integrations()),
             Mock.Of<IOrgScopeProvider>(), Mock.Of<IOrgDirectory>(), taskTypes: catalog.Object);
         var first = await workspace.OpenChildAsync(new(parent.Id, "activity"), Guid.NewGuid(), default);
         var second = await workspace.OpenChildAsync(new(parent.Id, "activity"), Guid.NewGuid(), default);

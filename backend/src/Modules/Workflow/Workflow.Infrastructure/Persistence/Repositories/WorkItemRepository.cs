@@ -14,31 +14,6 @@ internal sealed class WorkItemRepository : IWorkItemRepository
     public Task<WorkItem?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => _db.WorkItems.FirstOrDefaultAsync(w => w.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<WorkItem>> GetPendingByGroupAsync(
-        Guid organizationId, Guid assignmentGroupId, CancellationToken cancellationToken = default)
-    {
-        return await _db.WorkItems
-            .Where(w => w.OrganizationId == organizationId
-                     && w.AssignmentGroupId == assignmentGroupId
-                     && w.Status == WorkItemStatus.Pending)
-            .OrderBy(w => w.CreatedAt)
-            .ToListAsync(cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<WorkItem>> GetPendingForGroupIdsAsync(
-        Guid organizationId, IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken = default)
-    {
-        if (groupIds.Count == 0)
-            return [];
-
-        return await _db.WorkItems
-            .Where(w => w.OrganizationId == organizationId
-                     && groupIds.Contains(w.AssignmentGroupId)
-                     && w.Status == WorkItemStatus.Pending)
-            .OrderBy(w => w.CreatedAt)
-            .ToListAsync(cancellationToken);
-    }
-
     public async Task<IReadOnlyList<WorkItem>> GetPendingForOrganizationAsync(
         Guid organizationId, CancellationToken cancellationToken = default)
     {
@@ -69,24 +44,6 @@ internal sealed class WorkItemRepository : IWorkItemRepository
                      && w.ClaimedByUserId == userId
                      && w.Status == WorkItemStatus.Claimed)
             .OrderBy(w => w.ClaimedAt)
-            .ToListAsync(cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<WorkItem>> GetOverdueForUserAsync(
-        Guid organizationId,
-        Guid userId,
-        IReadOnlyCollection<Guid> groupIds,
-        DateTime asOfUtc,
-        CancellationToken cancellationToken = default)
-    {
-        return await _db.WorkItems
-            .Where(w => w.OrganizationId == organizationId
-                     && w.DueAt != null
-                     && w.DueAt < asOfUtc
-                     && (w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed)
-                     && ((w.Status == WorkItemStatus.Pending && groupIds.Contains(w.AssignmentGroupId))
-                         || (w.Status == WorkItemStatus.Claimed && w.ClaimedByUserId == userId)))
-            .OrderBy(w => w.DueAt)
             .ToListAsync(cancellationToken);
     }
 
@@ -140,29 +97,6 @@ internal sealed class WorkItemRepository : IWorkItemRepository
             .OrderByDescending(w => w.ClaimedAt)
             .Select(w => w.ClaimedAt)
             .FirstOrDefaultAsync(cancellationToken);
-    }
-
-    public async Task<IReadOnlyList<(Guid GroupId, string GroupName, int PendingCount, int OverdueCount, int ClaimedCount)>> GetWorkloadByGroupAsync(
-        Guid organizationId, DateTime asOfUtc, CancellationToken cancellationToken = default)
-    {
-        var rows = await (
-            from w in _db.WorkItems
-            join g in _db.AssignmentGroups on w.AssignmentGroupId equals g.Id
-            where w.OrganizationId == organizationId
-                  && (w.Status == WorkItemStatus.Pending || w.Status == WorkItemStatus.Claimed)
-            group w by new { g.Id, g.Name } into grp
-            select new
-            {
-                GroupId = grp.Key.Id,
-                GroupName = grp.Key.Name,
-                PendingCount = grp.Count(x => x.Status == WorkItemStatus.Pending),
-                OverdueCount = grp.Count(x => x.DueAt != null && x.DueAt < asOfUtc),
-                ClaimedCount = grp.Count(x => x.Status == WorkItemStatus.Claimed),
-            }).ToListAsync(cancellationToken);
-
-        return rows
-            .Select(r => (r.GroupId, r.GroupName, r.PendingCount, r.OverdueCount, r.ClaimedCount))
-            .ToList();
     }
 
     public async Task<(int Open, int Overdue, int CompletedToday)> GetWorkloadTotalsAsync(

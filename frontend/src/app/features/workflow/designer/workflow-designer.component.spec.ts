@@ -102,7 +102,7 @@ describe('WorkflowDesignerComponent scale', () => {
         { provide: WorkflowActionsCatalogService, useValue: { getAll: () => of([]) } },
         {
           provide: WorkflowBindingsService,
-          useValue: { listByDefinition: () => of([]), listOrgGroups: () => of([]) },
+          useValue: { listByDefinition: () => of([]) },
         },
         {
           provide: WorkflowSlaPoliciesService,

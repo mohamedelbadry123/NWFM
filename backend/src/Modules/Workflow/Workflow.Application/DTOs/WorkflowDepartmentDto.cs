@@ -6,7 +6,6 @@ public sealed record WorkflowDepartmentDto(
     string Name,
     string? NameAr,
     string? Code,
-    Guid? DefaultAssignmentGroupId,
     bool IsActive,
     int MemberCount,
     DateTime CreatedAt,

@@ -22,7 +22,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         row.RootInstanceId.Should().Be(scenario.Root.Id);
         row.DefinitionId.Should().Be(scenario.Definition);
         row.Reference.Should().Be("OPS-1");
-        row.AssignedGroup.Should().Be("Operations reviewers");
+        row.AssignedTo.Should().Be("Operations reviewers");
         row.Status.Should().Be(nameof(WorkItemStatus.Pending));
         row.Eligible.Should().BeTrue();
         row.CompletedAt.Should().BeNull();

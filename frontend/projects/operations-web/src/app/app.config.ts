@@ -4,6 +4,7 @@ import {
   provideAppInitializer,
   provideZoneChangeDetection,
 } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
@@ -15,6 +16,7 @@ import { AppConfigService } from '@nwfm/core/config/app-config.service';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { sharedApiInterceptor } from './core/interceptors/shared-api.interceptor';
+import { StatusCatalogService } from './core/api/status-catalog';
 import { WaterPreset } from './core/theme/water-preset';
 
 export const appConfig: ApplicationConfig = {
@@ -42,5 +44,7 @@ export const appConfig: ApplicationConfig = {
     provideTranslateHttpLoader({ prefix: '/assets/i18n/', suffix: '.json' }),
     // The Google Maps key, read before the first map is drawn.
     provideAppInitializer(() => inject(AppConfigService).load()),
+    // Status labels, colours and open/closed flags come from the API, never from this app.
+    provideAppInitializer(() => firstValueFrom(inject(StatusCatalogService).load())),
   ],
 };

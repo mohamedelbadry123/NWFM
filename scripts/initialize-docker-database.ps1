@@ -5,10 +5,10 @@ trap {
     exit 1
 }
 
-# Initializes the NWFM database on the SQL Server installed on this machine for the Docker stack.
+# Initializes the NWFM_MeterAndCorrectiveDemo database on the SQL Server installed on this machine for the Docker stack.
 # Nothing runs in a container here and no extra SQL login is created:
 #   1. the API initializes the database natively with the local connection from appsettings.json
-#      (Server=localhost;Database=NWFM;Integrated Security=True), i.e. your Windows identity:
+#      (Server=localhost;Database=NWFM_MeterAndCorrectiveDemo;Integrated Security=True), i.e. your Windows identity:
 #      migrations, SQL objects and the administrator and operator accounts
 #   2. the restricted nwfm_request login is provisioned with the same Windows identity
 # The containers then reach the host with nwfm_request only, because they cannot use Windows authentication.
@@ -32,7 +32,7 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'Install th
 # Initialization needs the request hosts stopped.
 & cmd.exe /d /c 'docker compose stop backend operations-backend >nul 2>&1'
 
-Write-Host 'Initializing the NWFM database on this machine with your Windows identity...'
+Write-Host 'Initializing the NWFM_MeterAndCorrectiveDemo database on this machine with your Windows identity...'
 $variables = @{
     ASPNETCORE_ENVIRONMENT  = 'Development'
     Application__TenantId   = $settings['NWFM_TENANT_ID']

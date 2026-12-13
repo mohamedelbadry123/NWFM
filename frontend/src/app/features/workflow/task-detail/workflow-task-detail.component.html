@@ -42,7 +42,7 @@
               {{
                 item()!.currentStepNameEn ||
                   item()!.currentStepNameAr ||
-                  item()!.assignmentGroupName ||
+                  item()!.assignedToName ||
                   '—'
               }}
             </p>
@@ -67,18 +67,10 @@
           <dl class="grid grid-cols-2 gap-px bg-ink-100 text-sm dark:bg-dark-700 lg:grid-cols-3">
             <div class="bg-white px-6 py-4 dark:bg-dark-800">
               <dt class="text-xs text-ink-500 dark:text-dark-300">
-                {{ 'workflow.runtime.col_group' | translate }}
+                {{ 'workflow.runtime.col_assigned_to' | translate }}
               </dt>
               <dd class="mt-1 font-medium text-ink-900 dark:text-white">
-                {{ item()!.assignmentGroupName ?? '—' }}
-              </dd>
-            </div>
-            <div class="bg-white px-6 py-4 dark:bg-dark-800">
-              <dt class="text-xs text-ink-500 dark:text-dark-300">
-                {{ 'workflow.runtime.col_group_owner' | translate }}
-              </dt>
-              <dd class="mt-1 font-medium text-ink-900 dark:text-white">
-                {{ item()!.originalGroupName ?? '—' }}
+                {{ item()!.assignedToName ?? '—' }}
               </dd>
             </div>
             <div class="bg-white px-6 py-4 dark:bg-dark-800">
@@ -188,28 +180,15 @@
             </p>
             <div class="flex flex-wrap items-end gap-2">
               <div class="min-w-[12rem] flex-1">
-                <label
-                  class="mb-1 block text-xs text-ink-500 dark:text-dark-300"
-                  for="reassignGroup"
-                >
-                  {{ 'workflow.runtime.task_detail.reassign_group' | translate }}
-                </label>
-                <select
-                  id="reassignGroup"
-                  class="wf-input"
-                  [value]="reassignGroupId()"
-                  (change)="onReassignGroupChange($event)"
-                >
-                  <option value="">{{ 'workflow.runtime.requests.group_all' | translate }}</option>
-                  @for (group of groups(); track group.id) {
-                    <option [value]="group.id">{{ groupLabel(group) }}</option>
-                  }
-                </select>
+                <app-workflow-role-assignment
+                  [roleIds]="reassignRoleIds()"
+                  (roleIdsChange)="reassignRoleIds.set($event)"
+                />
               </div>
               <button
                 type="button"
                 (click)="reassign()"
-                [disabled]="!reassignGroupId() || isSubmitting()"
+                [disabled]="reassignRoleIds().length === 0 || isSubmitting()"
                 class="wf-btn-secondary border-amber-200 text-amber-800 hover:bg-amber-50 dark:border-amber-800/40 dark:text-amber-200 dark:hover:bg-amber-900/20"
               >
                 {{ 'workflow.runtime.task_detail.reassign_btn' | translate }}
@@ -465,51 +444,10 @@
                 <p class="text-xs text-ink-500 dark:text-dark-300">
                   {{ 'workflow.runtime.task_detail.redirect_hint' | translate }}
                 </p>
-                <div class="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      class="mb-1 block text-xs text-ink-500 dark:text-dark-300"
-                      for="redirectGroup"
-                    >
-                      {{ 'workflow.runtime.task_detail.redirect_group' | translate }}
-                      <span class="text-red-400 ms-0.5">*</span>
-                    </label>
-                    <select
-                      id="redirectGroup"
-                      class="wf-input"
-                      [value]="completeForm.controls.redirectGroupId.value"
-                      (change)="onRedirectGroupChange($event)"
-                    >
-                      <option value="">
-                        {{ 'workflow.runtime.task_detail.redirect_select_group' | translate }}
-                      </option>
-                      @for (group of groups(); track group.id) {
-                        <option [value]="group.id">{{ groupLabel(group) }}</option>
-                      }
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      class="mb-1 block text-xs text-ink-500 dark:text-dark-300"
-                      for="redirectDept"
-                    >
-                      {{ 'workflow.runtime.task_detail.redirect_department' | translate }}
-                    </label>
-                    <select
-                      id="redirectDept"
-                      class="wf-input"
-                      [value]="completeForm.controls.redirectDepartmentId.value"
-                      (change)="onRedirectDepartmentChange($event)"
-                    >
-                      <option value="">
-                        {{ 'workflow.runtime.task_detail.redirect_select_department' | translate }}
-                      </option>
-                      @for (dept of departments(); track dept.id) {
-                        <option [value]="dept.id">{{ departmentLabel(dept) }}</option>
-                      }
-                    </select>
-                  </div>
-                </div>
+                <app-workflow-role-assignment
+                  [roleIds]="redirectRoleIds()"
+                  (roleIdsChange)="redirectRoleIds.set($event)"
+                />
               </div>
             }
 

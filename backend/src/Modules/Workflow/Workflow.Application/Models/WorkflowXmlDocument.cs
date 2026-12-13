@@ -18,7 +18,6 @@ public sealed class ActivityXmlNode
     public string? NameAr { get; init; }
     public string? ActionKey { get; init; }
     public string? AssignmentKey { get; init; }
-    public string? AssignmentGroupId { get; init; }
     public string? AssignmentPurpose { get; init; }
     public string? ConfigurationJson { get; init; }
     public double? PositionX { get; init; }

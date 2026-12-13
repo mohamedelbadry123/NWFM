@@ -8,15 +8,11 @@ using Microsoft.AspNetCore.Mvc;
 using NWFM.Shared.Results;
 using Workflow.Application.Commands.ActivateWorkflowBinding;
 using Workflow.Application.Commands.CreateWorkflowBinding;
-using Workflow.Application.Commands.CreateWorkflowBindingAssignmentMapping;
 using Workflow.Application.Commands.DeactivateWorkflowBinding;
-using Workflow.Application.Commands.DeleteWorkflowBindingAssignmentMapping;
 using Workflow.Application.Commands.UpdateWorkflowBinding;
-using Workflow.Application.Commands.UpdateWorkflowBindingAssignmentMapping;
 using Workflow.Application.DTOs;
 using Workflow.Application.Queries.GetWorkflowBindingById;
 using Workflow.Application.Queries.GetWorkflowBindingReadiness;
-using Workflow.Application.Queries.ListWorkflowBindingAssignmentMappings;
 using Workflow.Application.Queries.ListWorkflowBindingsByDefinition;
 using Workflow.Domain.Enums;
 
@@ -212,97 +208,6 @@ public sealed class WorkflowBindingsController : WorkflowControllerBase
         return NoContent();
     }
 
-    // ── Assignment Mappings ─────────────────────────────────────────────────
-
-    /// <summary>Lists all assignment key→group mappings for a binding in a specific organization.</summary>
-    [HttpGet("{bindingId:guid}/organizations/{organizationId:guid}/mappings")]
-    [ProducesResponseType(typeof(List<WorkflowBindingAssignmentMappingDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> ListMappings(
-        Guid definitionId, Guid bindingId, Guid organizationId, CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(
-            new ListWorkflowBindingAssignmentMappingsQuery(bindingId, organizationId), cancellationToken);
-
-        if (result.IsFailure && result.Error.Code == "Workflow.Binding.NotFound")
-            return NotFound(new { result.Error.Code, result.Error.Message });
-
-        if (result.IsFailure)
-            return BadRequest(new { result.Error.Code, result.Error.Message });
-
-        return Ok(result.Value);
-    }
-
-    /// <summary>Creates a new assignment mapping (AssignmentKey → AssignmentGroup) for a binding.</summary>
-    [HttpPost("{bindingId:guid}/organizations/{organizationId:guid}/mappings")]
-    [ProducesResponseType(typeof(WorkflowBindingAssignmentMappingDto), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> CreateMapping(
-        Guid definitionId, Guid bindingId, Guid organizationId,
-        [FromBody] CreateWorkflowBindingAssignmentMappingRequest request,
-        CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(
-            new CreateWorkflowBindingAssignmentMappingCommand(
-                bindingId, organizationId, request.AssignmentKey, request.AssignmentGroupId),
-            cancellationToken);
-
-        if (result.IsFailure && result.Error.Code == "Workflow.AssignmentMapping.DuplicateKey")
-            return Conflict(new { result.Error.Code, result.Error.Message });
-
-        if (result.IsFailure)
-            return BadRequest(new { result.Error.Code, result.Error.Message });
-
-        return StatusCode(StatusCodes.Status201Created, result.Value);
-    }
-
-    /// <summary>Updates the AssignmentGroup for an existing mapping.</summary>
-    [HttpPut("{bindingId:guid}/organizations/{organizationId:guid}/mappings/{mappingId:guid}")]
-    [ProducesResponseType(typeof(WorkflowBindingAssignmentMappingDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> UpdateMapping(
-        Guid definitionId, Guid bindingId, Guid organizationId, Guid mappingId,
-        [FromBody] UpdateWorkflowBindingAssignmentMappingRequest request,
-        CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(
-            new UpdateWorkflowBindingAssignmentMappingCommand(mappingId, organizationId, request.AssignmentGroupId),
-            cancellationToken);
-
-        if (result.IsFailure && result.Error.Code == "Workflow.AssignmentMapping.NotFound")
-            return NotFound(new { result.Error.Code, result.Error.Message });
-
-        if (result.IsFailure)
-            return BadRequest(new { result.Error.Code, result.Error.Message });
-
-        return Ok(result.Value);
-    }
-
-    /// <summary>Deactivates (soft-deletes) an assignment mapping.</summary>
-    [HttpDelete("{bindingId:guid}/organizations/{organizationId:guid}/mappings/{mappingId:guid}")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> DeleteMapping(
-        Guid definitionId, Guid bindingId, Guid organizationId, Guid mappingId,
-        CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(
-            new DeleteWorkflowBindingAssignmentMappingCommand(mappingId, organizationId),
-            cancellationToken);
-
-        if (result.IsFailure && result.Error.Code == "Workflow.AssignmentMapping.NotFound")
-            return NotFound(new { result.Error.Code, result.Error.Message });
-
-        if (result.IsFailure)
-            return BadRequest(new { result.Error.Code, result.Error.Message });
-
-        return NoContent();
-    }
 }
 
 public sealed record CreateWorkflowBindingRequest(
@@ -338,9 +243,3 @@ public sealed record UpdateWorkflowBindingRequest(
     string? ConditionJson = null,
     WorkflowExecutionPolicy? ExecutionPolicy = null);
 
-public sealed record CreateWorkflowBindingAssignmentMappingRequest(
-    string AssignmentKey,
-    Guid AssignmentGroupId);
-
-public sealed record UpdateWorkflowBindingAssignmentMappingRequest(
-    Guid AssignmentGroupId);

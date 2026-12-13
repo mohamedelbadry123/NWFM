@@ -139,8 +139,6 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var now = DateTime.UtcNow; var integrations = Integrations(); var connection = await Connection(integrations, "Http", "http://127.0.0.1:5091", "None");
         var config = Config(new { events = new[] { new { id = "required", name = "Required API", trigger = "OnApprove", kind = "Http", required = true, configuration = new { connectionId = connection, outputMappings = new { externalId = "body.id" } } } } });
         var seeded = SeedSingleActivity(ActivityType.UserTask, config, now);
-        _assignmentResolver.Setup(r => r.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(Guid.NewGuid()));
-        _candidateFactory.Setup(f => f.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
         var engine = BuildEngine(_db, integrations); var instance = (await engine.StartAsync(_orgId, seeded.Binding.Id, "case", "required", now, pinnedWorkflowVersionId: seeded.Version)).Value;
         var task = await _db.WorkItems.SingleAsync(); var actor = Guid.NewGuid(); task.Claim(actor, now); task.Complete(actor, "APPROVE", now); await _db.SaveChangesAsync();
         (await engine.AdvanceAsync(instance.Id, task.Id, now)).IsSuccess.Should().BeTrue();
@@ -181,8 +179,6 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         version.SetWorkspace("{\"kind\":\"Main\",\"clusterCode\":\"CC\",\"regionCode\":\"R1\",\"cityCode\":\"C1\"}");
         version.PinChildVersions(JsonSerializer.Serialize(new Dictionary<string, Guid> { ["activity"] = childVersion.Id }));
         var group = Guid.NewGuid();
-        _assignmentResolver.Setup(r => r.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(group));
-        _candidateFactory.Setup(f => f.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
         _db.SaveChanges(); return (parent.Binding, parent.Version, childVersion.Id);
     }
 

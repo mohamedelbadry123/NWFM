@@ -13,7 +13,6 @@ using Workflow.Application.Commands.ReleaseWorkItem;
 using Workflow.Application.DTOs;
 using Workflow.Application.Queries.GetWorkItemById;
 using Workflow.Application.Queries.ListAvailableWorkItems;
-using Workflow.Application.Queries.ListGroupInboxWorkItems;
 using Workflow.Application.Queries.ListMyWorkItems;
 using Workflow.Application.Queries.ListOverdueWorkItems;
 
@@ -63,17 +62,6 @@ public sealed class WorkItemsController : WorkflowControllerBase
     {
         var result = await _sender.Send(
             new ListOverdueWorkItemsQuery(GetUserId(), GetOrgId()), cancellationToken);
-        if (result.IsFailure) return BadRequest(new { result.Error.Code, result.Error.Message });
-        return Ok(result.Value);
-    }
-
-    /// <summary>List pending work items in a specific assignment group.</summary>
-    [HttpGet("group/{groupId:guid}")]
-    [ProducesResponseType(typeof(IReadOnlyList<WorkItemDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetGroupInbox(Guid groupId, CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(
-            new ListGroupInboxWorkItemsQuery(groupId, GetOrgId()), cancellationToken);
         if (result.IsFailure) return BadRequest(new { result.Error.Code, result.Error.Message });
         return Ok(result.Value);
     }
@@ -129,13 +117,13 @@ public sealed class WorkItemsController : WorkflowControllerBase
             new CompleteWorkItemCommand(
                 workItemId, GetUserId(), GetOrgId(),
                 body.ActionTaken, body.Comment,
-                body.RedirectAssignmentGroupId, body.RedirectDepartmentId, body.FormValues, body.FormVisitId),
+                body.RedirectRoleIds, body.FormValues, body.FormVisitId),
             cancellationToken);
         if (result.IsFailure) return BadRequest(new { result.Error.Code, result.Error.Message });
         return Ok(result.Value);
     }
 
-    /// <summary>Reassign a work item to a different assignment group (releases any claim).</summary>
+    /// <summary>Reassign a work item to different roles (releases any claim).</summary>
     [HttpPost("{workItemId:guid}/reassign")]
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> Reassign(
@@ -144,13 +132,13 @@ public sealed class WorkItemsController : WorkflowControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _sender.Send(
-            new ReassignWorkItemCommand(workItemId, GetOrgId(), GetUserId(), body.NewAssignmentGroupId),
+            new ReassignWorkItemCommand(workItemId, GetOrgId(), GetUserId(), body.NewRoleIds),
             cancellationToken);
         if (result.IsFailure) return BadRequest(new { result.Error.Code, result.Error.Message });
         return Ok(result.Value);
     }
 
-    /// <summary>Delegate a claimed work item to another member of the same assignment group.</summary>
+    /// <summary>Delegate a claimed work item to another user holding one of its roles.</summary>
     [HttpPost("{workItemId:guid}/delegate")]
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> Delegate(
@@ -169,9 +157,8 @@ public sealed class WorkItemsController : WorkflowControllerBase
 public sealed record CompleteWorkItemRequest(
     string ActionTaken,
     string? Comment = null,
-    Guid? RedirectAssignmentGroupId = null,
-    Guid? RedirectDepartmentId = null,
+    IReadOnlyList<Guid>? RedirectRoleIds = null,
     Dictionary<string, System.Text.Json.JsonElement>? FormValues = null,
     Guid? FormVisitId = null);
-public sealed record ReassignWorkItemRequest(Guid NewAssignmentGroupId);
+public sealed record ReassignWorkItemRequest(IReadOnlyList<Guid> NewRoleIds);
 public sealed record DelegateWorkItemRequest(Guid DelegateToUserId, string? Comment = null);

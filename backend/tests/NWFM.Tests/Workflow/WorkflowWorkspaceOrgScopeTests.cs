@@ -31,10 +31,8 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         directory.Setup(d => d.IsValidLocationAsync(It.IsAny<OrgLocation>(), It.IsAny<CancellationToken>())).ReturnsAsync(locationIsValid);
         directory.Setup(d => d.GetUnitNamesAsync(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, OrgUnitName>());
-        var groups = new Mock<IWorkflowGroupDirectory>();
-        groups.Setup(g => g.IsMemberAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        return new WorkflowWorkspace(_db, new StubTenant(_orgId), null!, BuildEngine(_db), groups.Object, null!,
-            new WorkflowVersionRepository(_db), new WorkflowActivityEvents(_db, Integrations()), scopes.Object, directory.Object);
+        return new WorkflowWorkspace(_db, new StubTenant(_orgId), null!, BuildEngine(_db), null!,
+            new WorkflowVersionRepository(_db), new WorkflowActivityEvents(_db, Integrations()), scopes.Object, directory.Object, roleAssignments: TestRoles.AllowAll());
     }
 
     private async Task<Guid> SeededDefinitionAsync(Guid version) => (await _db.WorkflowVersions.FindAsync(version))!.WorkflowDefinitionId;

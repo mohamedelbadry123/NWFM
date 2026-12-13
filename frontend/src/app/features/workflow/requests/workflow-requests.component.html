@@ -33,17 +33,6 @@
         <option value="Suspended">{{ 'workflow.runtime.status_OnHold' | translate }}</option>
       </select>
     </div>
-    <div class="w-48">
-      <label class="mb-1 block text-xs font-medium text-ink-500 dark:text-dark-300" for="requestGroup">
-        {{ 'workflow.runtime.col_group_owner' | translate }}
-      </label>
-      <select id="requestGroup" formControlName="originalGroupId" class="wf-input">
-        <option value="">{{ 'workflow.runtime.requests.group_all' | translate }}</option>
-        @for (group of groups(); track group.id) {
-          <option [value]="group.id">{{ groupLabel(group) }}</option>
-        }
-      </select>
-    </div>
     <div class="w-40">
       <label class="mb-1 block text-xs font-medium text-ink-500 dark:text-dark-300" for="requestSla">
         {{ 'workflow.runtime.col_remaining_sla' | translate }}
@@ -118,7 +107,6 @@
               <th>{{ 'workflow.runtime.col_request_id' | translate }}</th>
               <th>{{ 'workflow.runtime.col_service_name' | translate }}</th>
               <th>{{ 'workflow.runtime.col_current_step' | translate }}</th>
-              <th>{{ 'workflow.runtime.col_group_owner' | translate }}</th>
               <th>{{ 'workflow.runtime.col_request_date' | translate }}</th>
               <th>{{ 'workflow.runtime.col_status' | translate }}</th>
               <th>{{ 'workflow.runtime.col_sla_duration' | translate }}</th>
@@ -138,7 +126,6 @@
                   <p class="font-medium text-ink-900 dark:text-white">{{ serviceName(item) }}</p>
                 </td>
                 <td class="text-sm text-ink-700 dark:text-dark-200">{{ currentStep(item) }}</td>
-                <td class="text-sm text-ink-600 dark:text-dark-300">{{ item.originalAssignedGroupName ?? '—' }}</td>
                 <td class="whitespace-nowrap text-ink-500 dark:text-dark-300">{{ item.requestDate | date:'mediumDate' }}</td>
                 <td>
                   <prv-status-pill [tone]="statusTone(item.status)" [labelKey]="'workflow.runtime.status_' + displayStatus(item.status)" />

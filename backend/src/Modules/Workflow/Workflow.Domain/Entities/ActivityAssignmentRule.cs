@@ -13,13 +13,12 @@ public sealed class ActivityAssignmentRule : Entity
     public string? AssignmentPurpose { get; private set; }
 
     /// <summary>
-    /// Group code copied from the selected assignment group (display / SLA escalation).
-    /// Runtime prefers <see cref="ReferenceId"/> (the group's Id) when present.
+    /// Optional key identifying the assignment (display only).
     /// </summary>
     public string? AssignmentKey { get; private set; }
 
     /// <summary>
-    /// For AssigneeType.AssignmentGroup this is the organization's WorkflowAssignmentGroup.Id.
+    /// The referenced user, department or role id, depending on the assignee type.
     /// </summary>
     public Guid? ReferenceId { get; private set; }
     public string? Expression { get; private set; }

@@ -15,7 +15,6 @@ public sealed class ClaimWorkItemCommandHandler
     private readonly NWFM.Shared.Integration.Workflow.IWorkflowRoleDirectory? _directory;
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkItemRepository _workItemRepo;
-    private readonly IWorkflowAssignmentGroupRepository _groupRepo;
     private readonly IWorkflowParticipantRepository _participantRepo;
     private readonly IWorkflowEventAppender _events;
     private readonly IWorkItemDtoAssembler _assembler;
@@ -24,7 +23,6 @@ public sealed class ClaimWorkItemCommandHandler
     public ClaimWorkItemCommandHandler(
         IWorkflowFeatureGate gate,
         IWorkItemRepository workItemRepo,
-        IWorkflowAssignmentGroupRepository groupRepo,
         IWorkflowParticipantRepository participantRepo,
         IWorkflowEventAppender events,
         IWorkItemDtoAssembler assembler,
@@ -35,7 +33,6 @@ public sealed class ClaimWorkItemCommandHandler
         _directory = directory;
         _gate = gate;
         _workItemRepo = workItemRepo;
-        _groupRepo = groupRepo;
         _participantRepo = participantRepo;
         _events = events;
         _assembler = assembler;
@@ -61,7 +58,6 @@ public sealed class ClaimWorkItemCommandHandler
             return Result.Failure<WorkItemDto>(WorkflowErrors.Participant.NotFound);
 
         var eligible = await Helpers.WorkItemEligibility.CheckAsync(item, request.UserId,
-            (groupId, ct) => _groupRepo.IsUserMemberOfGroupAsync(groupId, request.UserId, request.OrganizationId, ct),
             _roles, _directory, cancellationToken);
         if (eligible.IsFailure)
             return Result.Failure<WorkItemDto>(eligible.Error);
@@ -96,7 +92,7 @@ public sealed class ClaimWorkItemCommandHandler
 
     internal static WorkItemDto MapToDto(Domain.Entities.WorkItem item) => new(
         item.Id, item.WorkflowInstanceId, item.ActivityInstanceId, item.OrganizationId,
-        item.AssignmentGroupId, null, item.ClaimedByUserId, item.ClaimedAt,
+        null, item.ClaimedByUserId, item.ClaimedAt,
         item.CompletedByUserId, item.CompletedAt, item.DueAt, item.Status,
         item.ActionTaken, item.CommentText, item.CreatedAt, item.UpdatedAt);
 }

@@ -50,12 +50,10 @@ public static class DependencyInjection
         services.AddScoped<Workflow.Application.Workspace.IWorkflowWorkspacePublisher, WorkflowWorkspacePublisher>();
         services.AddTransient(typeof(MediatR.IPipelineBehavior<,>), typeof(WorkflowRuntimeCommandLock<,>));
         services.AddScoped<IWorkflowParticipantRepository, WorkflowParticipantRepository>();
-        services.AddScoped<IWorkflowAssignmentGroupRepository, WorkflowAssignmentGroupRepository>();
         services.AddScoped<IWorkflowDepartmentRepository, WorkflowDepartmentRepository>();
         services.AddScoped<IWorkflowDefinitionRepository, WorkflowDefinitionRepository>();
         services.AddScoped<IWorkflowVersionRepository, WorkflowVersionRepository>();
         services.AddScoped<IWorkflowBindingRepository, WorkflowBindingRepository>();
-        services.AddScoped<IWorkflowBindingAssignmentMappingRepository, WorkflowBindingAssignmentMappingRepository>();
         services.AddScoped<IWorkflowXmlCompiler, WorkflowXmlCompiler>();
 
         // Runtime repositories
@@ -86,8 +84,6 @@ public static class DependencyInjection
         services.AddScoped<IWorkflowTransitionEvaluator, WorkflowTransitionEvaluator>();
         services.AddScoped<IWorkflowVersionResolver, WorkflowVersionResolver>();
         services.AddScoped<IWorkflowBindingResolver, WorkflowBindingResolver>();
-        services.AddScoped<IWorkflowAssignmentResolver, WorkflowAssignmentResolver>();
-        services.AddScoped<IWorkflowCandidateFactory, WorkflowCandidateFactory>();
         services.AddScoped<IWorkflowRoleAssignments, WorkflowRoleAssignments>();
         services.AddScoped<IWorkflowInboxWriter, WorkflowInboxWriter>();
         services.AddScoped<WorkflowRuntimeEngine>();
@@ -104,7 +100,6 @@ public static class DependencyInjection
         services.AddScoped<Workflow.Application.Workspace.IWorkflowOperationsBoard, WorkflowOperationsBoard>();
         services.AddScoped<Workflow.Application.Workspace.IWorkflowActivityDetails, WorkflowActivityDetails>();
         services.AddScoped<Workflow.Application.Workspace.IOperationsSavedViews, OperationsSavedViews>();
-        services.AddScoped<Workflow.Application.Workspace.IWorkflowGroupDirectory, WorkflowGroupDirectory>();
         services.AddScoped<NWFM.Shared.Integration.Workflow.IWorkflowActionProvider, HttpWorkflowActionProvider>();
         services.AddScoped<NWFM.Shared.Integration.Workflow.IWorkflowActionProvider, WorkflowVariableActionProvider>();
         services.AddScoped<NWFM.Shared.Integration.Workflow.IWorkflowTriggerService, WorkflowTriggerService>();

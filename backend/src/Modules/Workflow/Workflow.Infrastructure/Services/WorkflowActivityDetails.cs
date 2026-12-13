@@ -22,7 +22,7 @@ namespace Workflow.Infrastructure.Services;
 /// caller's coverage contributes no step, task or form, though what it calls is still followed.
 /// </summary>
 internal sealed class WorkflowActivityDetails(WorkflowDbContext db, ICurrentTenant tenant, IOrgScopeProvider scopes, IOrgDirectory directory,
-    IWorkflowVersionRepository versions, IWorkItemDtoAssembler assembler, IWorkflowGroupDirectory groups, IWorkItemMoreInfo moreInfo,
+    IWorkflowVersionRepository versions, IWorkItemDtoAssembler assembler, IWorkItemMoreInfo moreInfo,
     IWorkflowRoleAssignments? roleAssignments = null, IWorkflowTaskTypeCatalog? taskTypes = null) : IWorkflowActivityDetails
 {
     /// <summary>The engine's own nesting limit; deeper trees are rejected at publication.</summary>
@@ -336,7 +336,7 @@ internal sealed class WorkflowActivityDetails(WorkflowDbContext db, ICurrentTena
             {
                 if (!running.TryGetValue(instance.Id, out var canRun))
                     running[instance.Id] = canRun = await WorkflowTreeGuard.CanRunAsync(db, instance.Id, ct);
-                var task = await WorkflowWorkspace.DescribeTaskAsync(db, assembler, groups, roleAssignments, instance, scope, config, canRun, item, actor, ct,
+                var task = await WorkflowWorkspace.DescribeTaskAsync(db, assembler, roleAssignments, instance, scope, config, canRun, item, actor, ct,
                     formPreviews: true);
                 if (!access.MayAct) task = task with { CanAct = false, DisabledReason = FollowOnly };
                 var holder = holders[item.Id];
@@ -361,12 +361,9 @@ internal sealed class WorkflowActivityDetails(WorkflowDbContext db, ICurrentTena
 
     private sealed record Holder(string? AssignedTo, string? TeamName, string? ClaimedBy, string? CompletedBy);
 
-    /// <summary>Who holds each task: its group or roles, a field team, who claimed and who completed it — names only.</summary>
+    /// <summary>Who holds each task: its roles, a field team, who claimed and who completed it — names only.</summary>
     private async Task<Dictionary<Guid, Holder>> HoldersAsync(IReadOnlyList<WorkItem> items, CancellationToken ct)
     {
-        var groupIds = items.Select(i => i.AssignmentGroupId).Where(g => g != Guid.Empty).Distinct().ToList();
-        var groupNames = groupIds.Count == 0 ? new Dictionary<Guid, string>() : await db.AssignmentGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id))
-            .ToDictionaryAsync(g => g.Id, g => g.Name, ct);
         var roleNames = roleAssignments is null || items.Count == 0
             ? new Dictionary<Guid, string>() : await roleAssignments.NamesAsync(items.Select(i => i.Id).ToList(), ct);
         var teamIds = items.Select(i => i.AssignedTeamId).OfType<Guid>().Distinct().ToList();
@@ -377,7 +374,7 @@ internal sealed class WorkflowActivityDetails(WorkflowDbContext db, ICurrentTena
             : (await db.Participants.AsNoTracking().Where(p => userIds.Contains(p.UserId)).Select(p => new { p.UserId, p.DisplayName }).ToListAsync(ct))
                 .GroupBy(p => p.UserId).ToDictionary(g => g.Key, g => g.First().DisplayName);
         return items.ToDictionary(i => i.Id, i => new Holder(
-            i.AssignmentGroupId != Guid.Empty ? groupNames.GetValueOrDefault(i.AssignmentGroupId) : roleNames.GetValueOrDefault(i.Id),
+            roleNames.GetValueOrDefault(i.Id),
             i.AssignedTeamId is Guid team ? teams.GetValueOrDefault(team) : null,
             i.ClaimedByUserId is Guid claimer ? people.GetValueOrDefault(claimer) : null,
             i.CompletedByUserId is Guid completer ? people.GetValueOrDefault(completer) : null));

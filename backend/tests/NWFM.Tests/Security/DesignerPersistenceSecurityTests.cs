@@ -101,7 +101,7 @@ public sealed class DesignerPersistenceSecurityTests
         async Task<bool> Admit(WorkflowInstance root)
         {
             await using var db = Context();
-            var item = WorkItem.Create(tenant, root.Id, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+            var item = WorkItem.Create(tenant, root.Id, Guid.NewGuid(), DateTime.UtcNow);
             item.Claim(Guid.NewGuid(), DateTime.UtcNow);
             var call = WorkflowMappingInvocation.Create(tenant, Guid.NewGuid(), item.ActivityInstanceId, null,
                 item.ClaimedByUserId!.Value, Guid.NewGuid(), Guid.NewGuid(), "call", "Callable", "{}", item.Id.ToString(), DateTime.UtcNow);
@@ -159,7 +159,7 @@ public sealed class DesignerPersistenceSecurityTests
             return new(builder.Options, new Tenant(tenant), Options.Create(new WorkflowSettings { MaxPendingPerQueue = 1 }));
         }
         await using (var db = Context()) await db.Database.MigrateAsync();
-        var item = WorkItem.Create(tenant, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow); var actor = Guid.NewGuid(); item.Claim(actor, DateTime.UtcNow);
+        var item = WorkItem.Create(tenant, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow); var actor = Guid.NewGuid(); item.Claim(actor, DateTime.UtcNow);
         var receipt = item.FormReceiptKey(item.Id, actor);
         var invocation = WorkflowMappingInvocation.Create(tenant, item.WorkflowInstanceId, item.ActivityInstanceId, null, actor,
             item.WorkflowInstanceId, Guid.NewGuid(), "event", "Callable", "{}", "atomic", DateTime.UtcNow);

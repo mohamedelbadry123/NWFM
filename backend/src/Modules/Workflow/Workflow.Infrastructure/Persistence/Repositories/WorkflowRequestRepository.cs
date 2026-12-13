@@ -40,7 +40,6 @@ internal sealed class WorkflowRequestRepository : IWorkflowRequestRepository
         WorkflowInstanceStatus? status,
         string? service,
         string? currentStep,
-        Guid? originalGroupId,
         DateTime? fromUtc,
         DateTime? toUtc,
         string? slaStatus,
@@ -53,8 +52,6 @@ internal sealed class WorkflowRequestRepository : IWorkflowRequestRepository
         if (status is not null)
             query = query.Where(r => r.Status == status);
 
-        if (originalGroupId is not null)
-            query = query.Where(r => r.OriginalAssignedGroupId == originalGroupId);
 
         if (fromUtc is not null)
             query = query.Where(r => r.RequestDate >= fromUtc);

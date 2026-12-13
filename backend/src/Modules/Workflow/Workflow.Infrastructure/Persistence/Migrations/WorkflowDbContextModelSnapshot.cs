@@ -723,9 +723,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("AssignedTeamId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("AssignmentGroupId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<DateTime?>("ClaimedAt")
                         .HasColumnType("datetime2");
 
@@ -787,9 +784,9 @@ namespace Workflow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("WorkflowInstanceId");
 
-                    b.HasIndex("OrganizationId", "AssignedTeamId", "Status");
+                    b.HasIndex("OrganizationId", "Status");
 
-                    b.HasIndex("OrganizationId", "AssignmentGroupId", "Status");
+                    b.HasIndex("OrganizationId", "AssignedTeamId", "Status");
 
                     b.HasIndex("OrganizationId", "ClaimedByUserId", "Status");
 
@@ -871,60 +868,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("work_item_more_info", "Workflow");
-                });
-
-            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowAssignmentGroup", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("AssignmentStrategy")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("NameAr")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<Guid>("OrganizationId")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("OrganizationId");
-
-                    b.HasIndex("OrganizationId", "Code")
-                        .IsUnique();
-
-                    b.ToTable("workflow_assignment_groups", "Workflow");
                 });
 
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowBinding", b =>
@@ -1034,54 +977,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.ToTable("workflow_bindings", "Workflow");
                 });
 
-            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowBindingAssignmentMapping", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("AssignmentGroupId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("AssignmentKey")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
-                    b.Property<Guid>("OrganizationId")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid>("WorkflowBindingId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("OrganizationId");
-
-                    b.HasIndex("WorkflowBindingId");
-
-                    b.HasIndex("OrganizationId", "WorkflowBindingId", "AssignmentKey")
-                        .IsUnique();
-
-                    b.ToTable("workflow_binding_assignment_mappings", "Workflow");
-                });
-
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowDefinition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1151,9 +1046,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
-
-                    b.Property<Guid?>("DefaultAssignmentGroupId")
-                        .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -1481,46 +1373,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.HasIndex("WorkItemId");
 
                     b.ToTable("form_receipt_reservations", "Workflow");
-                });
-
-            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowGroupMember", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("AssignmentGroupId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<bool>("CanClaim")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("IsPrimary")
-                        .HasColumnType("bit");
-
-                    b.Property<Guid>("ParticipantId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("ValidFrom")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("ValidTo")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ParticipantId");
-
-                    b.HasIndex("AssignmentGroupId", "ParticipantId")
-                        .IsUnique();
-
-                    b.ToTable("workflow_group_members", "Workflow");
                 });
 
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowIncident", b =>
@@ -2463,9 +2315,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
-                    b.Property<Guid?>("CurrentAssignedGroupId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<Guid?>("CurrentClaimedByUserId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2477,9 +2326,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("OrganizationId")
                         .IsConcurrencyToken()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("OriginalAssignedGroupId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("RequestDate")
@@ -2549,8 +2395,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrganizationId", "WorkflowInstanceId")
                         .IsUnique();
-
-                    b.HasIndex("OrganizationId", "CurrentAssignedGroupId", "Status");
 
                     b.ToTable("workflow_requests", "Workflow");
                 });
@@ -3182,25 +3026,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Navigation("Participant");
                 });
 
-            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowGroupMember", b =>
-                {
-                    b.HasOne("Workflow.Domain.Entities.WorkflowAssignmentGroup", "AssignmentGroup")
-                        .WithMany("Members")
-                        .HasForeignKey("AssignmentGroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Workflow.Domain.Entities.WorkflowParticipant", "Participant")
-                        .WithMany()
-                        .HasForeignKey("ParticipantId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("AssignmentGroup");
-
-                    b.Navigation("Participant");
-                });
-
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowMoreInfoInputs", b =>
                 {
                     b.HasOne("Workflow.Domain.Entities.WorkflowInstance", null)
@@ -3242,11 +3067,6 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                     b.Navigation("Holidays");
 
                     b.Navigation("Periods");
-                });
-
-            modelBuilder.Entity("Workflow.Domain.Entities.WorkflowAssignmentGroup", b =>
-                {
-                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("Workflow.Domain.Entities.WorkflowDepartment", b =>

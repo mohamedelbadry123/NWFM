@@ -12,21 +12,18 @@ public sealed class ListAvailableWorkItemsQueryHandler
     private readonly IWorkflowRoleAssignments? _roles;
     private readonly IWorkflowFeatureGate _gate;
     private readonly IWorkItemRepository _workItems;
-    private readonly IWorkflowAssignmentGroupRepository _groups;
     private readonly IWorkflowParticipantRepository _participants;
     private readonly IWorkItemDtoAssembler _assembler;
 
     public ListAvailableWorkItemsQueryHandler(
         IWorkflowFeatureGate gate,
         IWorkItemRepository workItems,
-        IWorkflowAssignmentGroupRepository groups,
         IWorkflowParticipantRepository participants,
         IWorkItemDtoAssembler assembler, IWorkflowRoleAssignments? roles = null)
     {
         _roles = roles;
         _gate = gate;
         _workItems = workItems;
-        _groups = groups;
         _participants = participants;
         _assembler = assembler;
     }
@@ -39,18 +36,10 @@ public sealed class ListAvailableWorkItemsQueryHandler
 
         var roleItems = _roles is null ? Array.Empty<Workflow.Domain.Entities.WorkItem>()
             : await _roles.AvailableAsync(request.OrganizationId, request.UserId, false, cancellationToken);
-        var groupIds = await _groups.GetGroupIdsForUserAsync(
-            request.UserId, request.OrganizationId, cancellationToken);
-        if (groupIds.Count > 0)
-        {
-            var mine = await _workItems.GetPendingForGroupIdsAsync(
-                request.OrganizationId, groupIds, cancellationToken);
-            return Result.Success(await _assembler.ToDtoListAsync(mine.Concat(roleItems).DistinctBy(w => w.Id).OrderBy(w => w.CreatedAt).ToList(), cancellationToken));
-        }
 
         // Org owners are often not registered as participants. Show every pending
         // item in the tenant so they can see work exists. Claim still requires
-        // being an active member of the work item's assignment group.
+        // holding one of the work item's assigned roles.
         var isParticipant = await _participants.ExistsActiveForUserAsync(
             request.UserId, request.OrganizationId, cancellationToken);
         if (!isParticipant)

@@ -50,17 +50,6 @@ import { ReferenceItem, WorkflowWorkspaceService } from '../workspace/workflow-w
           )
         }}
       </p>
-      @if (legacyGroup) {
-        <p class="legacy-note">
-          {{ t('Saved assignment group: ', 'مجموعة الإسناد المحفوظة: ') }}{{ legacyGroup }}.
-          {{
-            t(
-              'Selecting roles replaces this legacy assignment.',
-              'يؤدي اختيار الأدوار إلى استبدال الإسناد القديم.'
-            )
-          }}
-        </p>
-      }
       @if (!loading() && !error() && unavailable().length) {
         <p role="alert">
           {{
@@ -101,11 +90,6 @@ import { ReferenceItem, WorkflowWorkspaceService } from '../workspace/workflow-w
         line-height: 1.6;
         color: var(--ds-text-3);
       }
-      .legacy-note {
-        padding: 10px;
-        border: 1px solid var(--ds-border);
-        border-radius: 8px;
-      }
       button {
         color: var(--ds-primary);
         text-decoration: underline;
@@ -122,7 +106,6 @@ export class WorkflowRoleAssignmentComponent implements OnInit {
   readonly controlId = 'workflow-assignment-roles-' + WorkflowRoleAssignmentComponent.nextId++;
   @Input() roleIds: string[] = [];
   @Input() readonly = false;
-  @Input() legacyGroup = '';
   @Output() roleIdsChange = new EventEmitter<string[]>();
   private readonly api = inject(WorkflowWorkspaceService);
   private readonly locale = inject(LocaleService);

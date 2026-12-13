@@ -193,10 +193,6 @@ public sealed partial class WorkflowRuntimeEnginePathTests
         var gate = Mock.Of<IWorkflowFeatureGate>(g => g.EnsureEnabled() == Result.Success());
         var moreInfo = new WorkItemMoreInfo(_db, resolver, access.Object, gate);
         var engine = BuildEngine(_db, moreInfo: moreInfo);
-        _assignmentResolver.Setup(r => r.ResolveGroupAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(),
-            It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result.Success(Guid.NewGuid()));
-        _candidateFactory.Setup(c => c.CreateCandidatesAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(),
-            It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<WorkItemCandidate>());
 
         var started = await engine.StartAsync(_orgId, child.Binding.Id, "case", "child", now, parentInstanceId: root.Id,
             pinnedWorkflowVersionId: childVersion.Id);

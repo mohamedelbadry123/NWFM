@@ -13,11 +13,9 @@ import { TranslateModule } from '@ngx-translate/core';
 import { debounceTime, distinctUntilChanged } from 'rxjs';
 import { WorkflowDepartmentsService } from '../workflow-departments.service';
 import { WorkflowParticipantsService } from '../workflow-participants.service';
-import { WorkflowAssignmentGroupsService } from '../workflow-assignment-groups.service';
 import { ToastService } from '@core/notifications/toast.service';
 import type { WorkflowDepartmentDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-department-dto';
 import type { WorkflowParticipantDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-participant-dto';
-import type { WorkflowAssignmentGroupDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-assignment-group-dto';
 import { PrvEmptyStateComponent, PrvStatusPillComponent } from '@shared/components';
 import { WorkflowPageHeaderComponent } from '../ui/workflow-page-header.component';
 import { WorkflowTableShellComponent } from '../ui/workflow-table-shell.component';
@@ -38,7 +36,6 @@ import { WorkflowTableShellComponent } from '../ui/workflow-table-shell.componen
 export class WorkflowDepartmentsComponent implements OnInit {
   private readonly service        = inject(WorkflowDepartmentsService);
   private readonly participantSvc = inject(WorkflowParticipantsService);
-  private readonly groupsSvc      = inject(WorkflowAssignmentGroupsService);
   private readonly toast          = inject(ToastService);
   private readonly fb             = inject(FormBuilder);
   private readonly destroyRef     = inject(DestroyRef);
@@ -55,9 +52,6 @@ export class WorkflowDepartmentsComponent implements OnInit {
   protected readonly editTarget = signal<WorkflowDepartmentDto | null>(null);
   protected readonly saving     = signal(false);
 
-  // Active groups for the default group selector
-  protected readonly activeGroups        = signal<WorkflowAssignmentGroupDto[]>([]);
-  protected readonly activeGroupsLoading = signal(false);
 
   // Members panel
   protected readonly showMembers       = signal(false);
@@ -74,7 +68,6 @@ export class WorkflowDepartmentsComponent implements OnInit {
     name:                    ['', [Validators.required, Validators.maxLength(200)]],
     nameAr:                  [''],
     code:                    [''],
-    defaultAssignmentGroupId: [null as string | null],
   });
 
   protected readonly addMemberForm = this.fb.group({
@@ -127,22 +120,10 @@ export class WorkflowDepartmentsComponent implements OnInit {
     });
   }
 
-  private loadActiveGroups(): void {
-    this.activeGroupsLoading.set(true);
-    this.groupsSvc.getPaged(1, 100).subscribe({
-      next: r => {
-        this.activeGroups.set((r.items ?? []).filter(g => g.isActive));
-        this.activeGroupsLoading.set(false);
-      },
-      error: () => { this.activeGroupsLoading.set(false); },
-    });
-  }
-
   protected openCreate(): void {
     this.editTarget.set(null);
     this.deptForm.reset();
     this.showForm.set(true);
-    this.loadActiveGroups();
   }
 
   protected openEdit(d: WorkflowDepartmentDto): void {
@@ -151,10 +132,8 @@ export class WorkflowDepartmentsComponent implements OnInit {
       name: d.name ?? '',
       nameAr: d.nameAr ?? '',
       code: d.code ?? '',
-      defaultAssignmentGroupId: d.defaultAssignmentGroupId ?? null,
     });
     this.showForm.set(true);
-    this.loadActiveGroups();
   }
 
   protected closeForm(): void { this.showForm.set(false); }
@@ -170,13 +149,11 @@ export class WorkflowDepartmentsComponent implements OnInit {
           name: v.name!,
           nameAr: v.nameAr ?? null,
           code: v.code ?? null,
-          defaultAssignmentGroupId: v.defaultAssignmentGroupId ?? null,
         })
       : this.service.create({
           name: v.name!,
           nameAr: v.nameAr ?? null,
           code: v.code ?? null,
-          defaultAssignmentGroupId: v.defaultAssignmentGroupId ?? null,
         });
 
     obs.subscribe({
@@ -255,11 +232,6 @@ export class WorkflowDepartmentsComponent implements OnInit {
         this.toast.error(err?.error?.message ?? 'Failed to remove member.');
       },
     });
-  }
-
-  protected groupName(id: string | null | undefined): string {
-    if (!id) return '—';
-    return this.activeGroups().find(g => g.id === id)?.name ?? '—';
   }
 
   protected prevPage(): void { if (this.page() <= 1) return; this.page.update(p => p - 1); this.load(); }

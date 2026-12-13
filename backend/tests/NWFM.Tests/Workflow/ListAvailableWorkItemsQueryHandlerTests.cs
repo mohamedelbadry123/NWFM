@@ -13,7 +13,7 @@ public sealed class ListAvailableWorkItemsQueryHandlerTests
 {
     private readonly Mock<IWorkflowFeatureGate> _gate = new();
     private readonly Mock<IWorkItemRepository> _workItems = new();
-    private readonly Mock<IWorkflowAssignmentGroupRepository> _groups = new();
+    private readonly Mock<IWorkflowRoleAssignments> _roles = new();
     private readonly Mock<IWorkflowParticipantRepository> _participants = new();
     private readonly Mock<IWorkItemDtoAssembler> _assembler = new();
 
@@ -27,16 +27,15 @@ public sealed class ListAvailableWorkItemsQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenUserIsGroupMember_ReturnsThoseGroupsOnly()
+    public async Task Handle_WhenParticipantHoldsTheRole_ReturnsThoseTasks()
     {
         var orgId = Guid.NewGuid();
         var userId = Guid.NewGuid();
-        var groupId = Guid.NewGuid();
-        var mine = WorkItem.Create(orgId, Guid.NewGuid(), Guid.NewGuid(), groupId, DateTime.UtcNow);
+        var mine = WorkItem.Create(orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
 
-        _groups.Setup(g => g.GetGroupIdsForUserAsync(userId, orgId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new[] { groupId });
-        _workItems.Setup(r => r.GetPendingForGroupIdsAsync(orgId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+        _participants.Setup(p => p.ExistsActiveForUserAsync(userId, orgId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _roles.Setup(r => r.AvailableAsync(orgId, userId, false, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { mine });
 
         var result = await Handler().Handle(new ListAvailableWorkItemsQuery(userId, orgId), default);
@@ -51,10 +50,10 @@ public sealed class ListAvailableWorkItemsQueryHandlerTests
     {
         var orgId = Guid.NewGuid();
         var userId = Guid.NewGuid();
-        var pending = WorkItem.Create(orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+        var pending = WorkItem.Create(orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
 
-        _groups.Setup(g => g.GetGroupIdsForUserAsync(userId, orgId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<Guid>());
+        _roles.Setup(r => r.AvailableAsync(orgId, userId, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<WorkItem>());
         _participants.Setup(p => p.ExistsActiveForUserAsync(userId, orgId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         _workItems.Setup(r => r.GetPendingForOrganizationAsync(orgId, It.IsAny<CancellationToken>()))
@@ -67,13 +66,13 @@ public sealed class ListAvailableWorkItemsQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenParticipantHasNoGroup_ReturnsEmpty()
+    public async Task Handle_WhenParticipantHoldsNoAssignedRole_ReturnsEmpty()
     {
         var orgId = Guid.NewGuid();
         var userId = Guid.NewGuid();
 
-        _groups.Setup(g => g.GetGroupIdsForUserAsync(userId, orgId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<Guid>());
+        _roles.Setup(r => r.AvailableAsync(orgId, userId, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<WorkItem>());
         _participants.Setup(p => p.ExistsActiveForUserAsync(userId, orgId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -85,11 +84,11 @@ public sealed class ListAvailableWorkItemsQueryHandlerTests
     }
 
     private ListAvailableWorkItemsQueryHandler Handler() => new(
-        _gate.Object, _workItems.Object, _groups.Object, _participants.Object, _assembler.Object);
+        _gate.Object, _workItems.Object, _participants.Object, _assembler.Object, _roles.Object);
 
     private static WorkItemDto ToDto(WorkItem item) => new(
         item.Id, item.WorkflowInstanceId, item.ActivityInstanceId, item.OrganizationId,
-        item.AssignmentGroupId, null, item.ClaimedByUserId, item.ClaimedAt,
+        null, item.ClaimedByUserId, item.ClaimedAt,
         item.CompletedByUserId, item.CompletedAt, item.DueAt, item.Status,
         item.ActionTaken, item.CommentText, item.CreatedAt, item.UpdatedAt);
 }

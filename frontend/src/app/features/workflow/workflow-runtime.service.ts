@@ -137,7 +137,6 @@ export class WorkflowRuntimeService {
     if (params.status) httpParams = httpParams.set('status', params.status);
     if (params.service) httpParams = httpParams.set('service', params.service);
     if (params.currentStep) httpParams = httpParams.set('currentStep', params.currentStep);
-    if (params.originalGroupId) httpParams = httpParams.set('originalGroupId', params.originalGroupId);
     if (params.fromUtc) httpParams = httpParams.set('fromUtc', params.fromUtc);
     if (params.toUtc) httpParams = httpParams.set('toUtc', params.toUtc);
     if (params.slaStatus) httpParams = httpParams.set('slaStatus', params.slaStatus);

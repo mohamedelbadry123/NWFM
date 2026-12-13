@@ -13,7 +13,6 @@ public sealed record ListWorkflowRequestsQuery(
     WorkflowInstanceStatus? Status = null,
     string? Service = null,
     string? CurrentStep = null,
-    Guid? OriginalGroupId = null,
     DateTime? FromUtc = null,
     DateTime? ToUtc = null,
     string? SlaStatus = null,

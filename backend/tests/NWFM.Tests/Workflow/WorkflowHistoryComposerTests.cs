@@ -20,7 +20,7 @@ public sealed class WorkflowHistoryComposerTests
             versionId, "privacy", ActivityType.UserTask, "Privacy Review", now, "مراجعة الخصوصية");
         var activity = ActivityInstance.Start(
             orgId, instanceId, "privacy", ActivityType.UserTask, "User Task", now.AddMinutes(-5));
-        var item = WorkItem.Create(orgId, instanceId, activity.Id, Guid.NewGuid(), now.AddMinutes(-5));
+        var item = WorkItem.Create(orgId, instanceId, activity.Id, now.AddMinutes(-5));
         item.Claim(userId, now.AddMinutes(-4));
         item.Complete(userId, "Approve", now, "Looks good");
 

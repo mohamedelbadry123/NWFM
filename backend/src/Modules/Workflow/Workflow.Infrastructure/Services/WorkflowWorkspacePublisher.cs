@@ -41,7 +41,6 @@ internal sealed partial class WorkflowWorkspacePublisher(WorkflowDbContext db, I
                 availableRoles ??= roleDirectory is null ? [] : await roleDirectory.ListAsync(ct);
                 if (assignments.Count > 50 || assignments.Distinct().Count() != assignments.Count || assignments.Any(id => id == Guid.Empty || !availableRoles.Any(r => r.Id == id)))
                     errors.Add(new("ASSIGNMENT_ROLES_INVALID", "One or more selected account roles are unavailable. Review Assignment before publishing.", node.NodeKey));
-                if (node.AssignmentRules.Any(r => r.IsActive)) errors.Add(new("ASSIGNMENT_ROLES_MIXED", "Role and legacy group assignments cannot be combined.", node.NodeKey));
             }
             catch (JsonException) { errors.Add(new("ASSIGNMENT_ROLES_INVALID", "Assignment role settings are invalid.", node.NodeKey)); }
         }
@@ -139,9 +138,6 @@ internal sealed partial class WorkflowWorkspacePublisher(WorkflowDbContext db, I
             {
                 if (!await references.IsValidFieldActivityAsync(config.DepartmentCode ?? "", config.FieldActivityCode ?? "", ct))
                     Error("ACTIVITY_FIELD_TYPE", "The activity needs an active SLA classification. Select a form with a Department and Field Activity Type.");
-                foreach (var rule in activity.AssignmentRules.Where(r => r.IsActive))
-                    if (rule.ReferenceId is Guid group && !await db.AssignmentGroups.AnyAsync(g => g.Id == group && g.IsActive, ct))
-                        Error("ACTIVITY_GROUP", "Select an active assigned group in this tenant.");
                 if (!simplified && config.SlaDurationHours is null or <= 0 && config.SlaPolicyId is null)
                     Error("ACTIVITY_SLA", "Set a positive SLA duration or choose an SLA policy.");
                 if (!simplified && config.SlaPolicyId is Guid policyId && !await db.SlaPolicies.AnyAsync(p => p.Id == policyId && p.IsActive, ct))

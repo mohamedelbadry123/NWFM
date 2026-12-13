@@ -88,7 +88,7 @@ public sealed partial class WorkflowRuntimeEnginePathTests
     [Fact]
     public async Task CancelledStepSettlementReadmitsBeforeChangingPreparingWorkItem()
     {
-        var s = MappingServices(); var item = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+        var s = MappingServices(); var item = WorkItem.Create(_orgId, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
         item.WaitForMapping();
         var invocation = WorkflowMappingInvocation.Create(_orgId, item.WorkflowInstanceId, item.ActivityInstanceId, null,
             Guid.NewGuid(), item.WorkflowInstanceId, Guid.NewGuid(), "step", "Step", "{}", "cancelled-step", DateTime.UtcNow);

@@ -8,16 +8,12 @@ namespace NWFM.Api.Services;
 
 /// <summary>
 /// Makes the seeded operations account a real workflow participant, so it can take tasks in the
-/// operations application as itself. Additive only: it joins the example groups the seeds created and
-/// never touches a group an administrator made.
+/// operations application as itself. Steps are assigned by account role, and the operator holds the
+/// Supervisor role, so no further assignment is needed.
 /// </summary>
 public static class OperationsOperatorSeed
 {
     public const string UserName = "operator@localhost";
-
-    /// <summary>The assignment groups created by the database and demo seeds.</summary>
-    public static readonly string[] SeededGroupCodes =
-        ["REVIEWERS", "UNRC-LOCAL", "DEMO-WORKSPACE-0", "DEMO-WORKSPACE-1", "DEMO-WORKSPACE-2", "DEMO-OPS-TEAM"];
 
     public static async Task InitializeAsync(IServiceProvider services)
     {
@@ -36,11 +32,5 @@ public static class OperationsOperatorSeed
             db.Participants.Add(participant);
             await db.SaveChangesAsync();
         }
-
-        var groups = await db.AssignmentGroups.Where(g => SeededGroupCodes.Contains(g.Code)).Select(g => g.Id).ToListAsync();
-        foreach (var groupId in groups)
-            if (!await db.GroupMembers.AnyAsync(m => m.AssignmentGroupId == groupId && m.ParticipantId == participant.Id))
-                db.GroupMembers.Add(WorkflowGroupMember.Create(groupId, participant.Id, canClaim: true, isPrimary: false, now));
-        await db.SaveChangesAsync();
     }
 }

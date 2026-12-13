@@ -9,7 +9,7 @@ public sealed class WorkItemTests
     private static WorkItem MakePending() =>
         WorkItem.Create(
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            Guid.NewGuid(), DateTime.UtcNow);
+            DateTime.UtcNow);
 
     [Fact]
     public void Create_SetsStatusToPending()
@@ -106,7 +106,7 @@ public sealed class WorkItemTests
         var due = DateTime.UtcNow.AddDays(3);
         var item = WorkItem.Create(
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            Guid.NewGuid(), DateTime.UtcNow, due);
+            DateTime.UtcNow, due);
         item.DueAt.Should().Be(due);
     }
 }

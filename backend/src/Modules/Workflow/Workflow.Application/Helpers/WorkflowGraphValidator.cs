@@ -85,8 +85,6 @@ public static class WorkflowGraphValidator
         {
             if (ut.ActivityTypeName == "MainActivity" &&
                 Workflow.Application.Workspace.WorkspaceDesign.IsHierarchical(doc.WorkspaceJson)) continue;
-            var hasGroup = ut.AssignmentRules.Any(r =>
-                !string.IsNullOrWhiteSpace(r.ReferenceId) || !string.IsNullOrWhiteSpace(r.AssignmentKey));
             var hasRoles = false;
             try
             {
@@ -94,10 +92,10 @@ public static class WorkflowGraphValidator
                 hasRoles = config.RootElement.TryGetProperty("assignmentRoleIds", out var ids) && ids.ValueKind == System.Text.Json.JsonValueKind.Array && ids.GetArrayLength() > 0;
             }
             catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { /* Configuration validation reports invalid JSON. */ }
-            if (!hasRoles && !hasGroup && string.IsNullOrWhiteSpace(ut.AssignmentGroupId) && string.IsNullOrWhiteSpace(ut.AssignmentKey))
+            if (!hasRoles)
             {
                 errors.Add(new WorkflowValidationIssueDto("USER_TASK_NO_ASSIGNMENT",
-                    $"UserTask '{ut.NodeKey}' must select account roles or an organization group.", ut.NodeKey));
+                    $"UserTask '{ut.NodeKey}' must select account roles.", ut.NodeKey));
             }
         }
 

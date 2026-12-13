@@ -18,7 +18,7 @@ public interface IWorkflowRequestProjector
 
     Task SyncClaimAsync(Guid workflowInstanceId, Guid organizationId, Guid? claimedByUserId, DateTime now, CancellationToken cancellationToken = default);
 
-    Task SyncAssignmentAsync(Guid workflowInstanceId, Guid organizationId, Guid assignmentGroupId,
+    Task SyncAssignmentAsync(Guid workflowInstanceId, Guid organizationId,
         Guid? claimedByUserId, DateTime now, CancellationToken cancellationToken = default);
 
     Task BackfillMissingForOrgAsync(Guid organizationId, CancellationToken cancellationToken = default);

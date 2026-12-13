@@ -9,7 +9,6 @@ using NWFM.Shared.Results;
 using Workflow.Application.Commands.SimulateWorkflowBinding;
 using Workflow.Application.DTOs;
 using Workflow.Application.Queries.GetWorkflowBindingForSuperAdmin;
-using Workflow.Application.Queries.ListActiveGroupsForOrg;
 using Workflow.Application.Queries.ListAllWorkflowBindings;
 
 /// <summary>
@@ -106,24 +105,6 @@ public sealed class WorkflowBindingsCatalogController : WorkflowControllerBase
         return Ok(result.Value);
     }
 
-    /// <summary>
-    /// Returns all active assignment groups for a specific organization.
-    /// Used by the SuperAdmin binding wizard to populate assignment-key mapping dropdowns.
-    /// </summary>
-    [HttpGet("organizations/{organizationId:guid}/groups")]
-    [ProducesResponseType(typeof(IReadOnlyList<WorkflowAssignmentGroupDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<IActionResult> ListOrgGroups(
-        Guid organizationId, CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(
-            new ListActiveGroupsForOrgQuery(organizationId), cancellationToken);
-
-        if (result.IsFailure)
-            return BadRequest(new { result.Error.Code, result.Error.Message });
-
-        return Ok(result.Value);
-    }
 }
 
 public sealed record SimulateWorkflowBindingRequest(Guid? OrganizationId, string? SamplePayloadJson);

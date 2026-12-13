@@ -129,13 +129,11 @@ import { workflowApiErrorMessage } from '../workflow-api-error';
 import { WorkflowVersionsService } from '../workflow-versions.service';
 import { WorkflowDefinitionsService } from '../workflow-definitions.service';
 import { WorkflowActionsCatalogService } from '../workflow-actions-catalog.service';
-import { WorkflowBindingsService } from '../workflow-bindings.service';
 import { WorkflowSlaPoliciesService } from '../workflow-sla-policies.service';
 import type { ActivityDefinitionDto } from '@shared/models/models/Workflow/Application/DTOs/activity-definition-dto';
 import type { WorkflowVersionDetailDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-version-detail-dto';
 import type { WorkflowVersionDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-version-dto';
 import type { WorkflowActionCatalogEntryDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-action-catalog-entry-dto';
-import type { WorkflowAssignmentGroupDto } from '@shared/models/models/Workflow/Application/DTOs/workflow-assignment-group-dto';
 import type { SlaPolicyDto } from '@shared/models/models/Workflow/Application/DTOs/sla-policy-dto';
 import { ToastService } from '@core/notifications/toast.service';
 import { ThemeService } from '@core/theme/theme.service';
@@ -240,7 +238,6 @@ export interface CanvasNode {
   nameAr: string;
   actionKey: string;
   assignmentKey: string;
-  assignmentGroupId: string;
   assignmentPurpose: string;
   configurationJson: string;
   x: number;
@@ -293,7 +290,6 @@ export function buildNWFMXml(state: CanvasState): string {
         n.nameAr ? `nameAr="${escXml(n.nameAr)}"` : '',
         n.actionKey ? `actionKey="${escXml(n.actionKey)}"` : '',
         n.assignmentKey ? `assignmentKey="${escXml(n.assignmentKey)}"` : '',
-        n.assignmentGroupId ? `assignmentGroupId="${escXml(n.assignmentGroupId)}"` : '',
         n.assignmentPurpose ? `assignmentPurpose="${escXml(n.assignmentPurpose)}"` : '',
         n.configurationJson ? `configurationJson="${escXml(n.configurationJson)}"` : '',
         `positionX="${Math.round(n.x)}"`,
@@ -339,12 +335,7 @@ export function buildNWFMXml(state: CanvasState): string {
           return `        <Action ${aAttrs} />`;
         });
 
-      const assignmentLines =
-        n.assignmentGroupId || n.assignmentKey
-          ? [
-              `        <AssignmentRule assigneeType="AssignmentGroup"${n.assignmentGroupId ? ` assignmentGroupId="${escXml(n.assignmentGroupId)}"` : ''}${n.assignmentKey ? ` assignmentKey="${escXml(n.assignmentKey)}"` : ''}${n.assignmentPurpose ? ` assignmentPurpose="${escXml(n.assignmentPurpose)}"` : ''} />`,
-            ]
-          : [];
+      const assignmentLines: string[] = [];
 
       const hasChildren =
         outcomeLines.length > 0 || actionLines.length > 0 || assignmentLines.length > 0;
@@ -634,8 +625,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     if (n.type === 'MainActivity' && (!c['taskTypeId'] || !c['versionId'])) return 'child';
     if (
       ['UserTask', 'MainActivity'].includes(n.type) &&
-      !(Array.isArray(c['assignmentRoleIds']) && c['assignmentRoleIds'].length) &&
-      !n.assignmentGroupId
+      !(Array.isArray(c['assignmentRoleIds']) && c['assignmentRoleIds'].length)
     )
       return 'assignment';
     if (n.type === 'ServiceTask' && !c['connectionId']) return 'event';
@@ -738,8 +728,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       list.push({
         label: t('Choose the assigned roles', 'اختر الأدوار المكلفة'),
         done:
-          (Array.isArray(config['assignmentRoleIds']) && config['assignmentRoleIds'].length > 0) ||
-          !!node.assignmentGroupId,
+          Array.isArray(config['assignmentRoleIds']) && config['assignmentRoleIds'].length > 0,
       });
     if (node.type === 'ServiceTask')
       list.push({
@@ -1457,7 +1446,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   private readonly versionsService = inject(WorkflowVersionsService);
   private readonly definitionsService = inject(WorkflowDefinitionsService);
   private readonly catalogService = inject(WorkflowActionsCatalogService);
-  private readonly bindingsService = inject(WorkflowBindingsService);
   private readonly slaPoliciesService = inject(WorkflowSlaPoliciesService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -1940,7 +1928,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     nodePriority: [0],
     actionKey: [''],
     assignmentKey: [''],
-    assignmentGroupId: [''],
     assignmentPurpose: [''],
     fallbackAssignmentKey: [''],
     requiresClaim: [false],
@@ -2258,8 +2245,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
   protected readonly actionCatalog = signal<WorkflowActionCatalogEntryDto[]>([]);
   protected readonly catalogLoading = signal(false);
 
-  protected readonly assignmentGroups = signal<WorkflowAssignmentGroupDto[]>([]);
-  protected readonly assignmentGroupsLoading = signal(false);
   protected readonly organizationId = signal('');
 
   // ── SLA policies
@@ -2713,7 +2698,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
             configurationJson: n.configurationJson ?? '',
             actionKey: n.actionKey ?? '',
             assignmentKey: n.assignmentKey ?? '',
-            assignmentGroupId: n.assignmentGroupId ?? '',
             assignmentPurpose: n.assignmentPurpose ?? '',
             outcomes: n.outcomes ?? [],
             actions: n.actions ?? [],
@@ -2765,7 +2749,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       nameAr: a.nameAr ?? '',
       actionKey: a.actionKey ?? '',
       assignmentKey: a.assignmentRules?.[0]?.assignmentKey ?? '',
-      assignmentGroupId: a.assignmentRules?.[0]?.referenceId ?? '',
       assignmentPurpose:
         (a.assignmentRules?.[0] as { assignmentPurpose?: string } | undefined)?.assignmentPurpose ??
         '',
@@ -2900,42 +2883,9 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
           this.definitionName.set(d.name ?? '');
           const orgId = d.organizationId ?? '';
           this.organizationId.set(orgId);
-          if (orgId) this.loadAssignmentGroups(orgId);
         },
         error: () => {},
       });
-  }
-
-  private loadAssignmentGroups(orgId: string): void {
-    this.assignmentGroupsLoading.set(true);
-    this.bindingsService
-      .listOrgGroups(orgId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (groups) => {
-          this.assignmentGroups.set(groups.filter((g) => g.isActive !== false));
-          this.assignmentGroupsLoading.set(false);
-        },
-        error: () => this.assignmentGroupsLoading.set(false),
-      });
-  }
-
-  protected assignmentGroupLabel(group: WorkflowAssignmentGroupDto): string {
-    return group.name || group.code || group.id || '';
-  }
-
-  protected selectedAssignmentGroupName(groupId: string | null | undefined): string {
-    if (!groupId) return '';
-    const g = this.assignmentGroups().find((x) => x.id === groupId);
-    return g ? this.assignmentGroupLabel(g) : '';
-  }
-
-  protected onAssignmentGroupChange(groupId: string): void {
-    const g = this.assignmentGroups().find((x) => x.id === groupId);
-    this.propsForm.patchValue({
-      assignmentGroupId: groupId,
-      assignmentKey: g?.code ?? '',
-    });
   }
 
   protected readonly selectedAssignmentRoleIds = computed(() => {
@@ -2955,7 +2905,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
     };
     this.propsForm.patchValue(
       {
-        assignmentGroupId: '',
         assignmentKey: '',
         assignmentPurpose: '',
         fallbackAssignmentKey: '',
@@ -2969,7 +2918,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
           ? {
               ...n,
               configurationJson: JSON.stringify(configuration),
-              assignmentGroupId: '',
               assignmentKey: '',
               assignmentPurpose: '',
             }
@@ -3039,7 +2987,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       nameAr: 'البداية',
       actionKey: '',
       assignmentKey: '',
-      assignmentGroupId: '',
       assignmentPurpose: '',
       configurationJson: '',
       x: 200,
@@ -3350,7 +3297,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
             nameAr: '',
             actionKey: ev.kind === 'Email' ? '' : 'http.request',
             assignmentKey: '',
-            assignmentGroupId: '',
             assignmentPurpose: '',
             outcomes: [],
             actions: [],
@@ -3690,7 +3636,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       nameAr: '',
       actionKey: '',
       assignmentKey: '',
-      assignmentGroupId: '',
       assignmentPurpose: '',
       configurationJson: '',
       x: px,
@@ -5135,7 +5080,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       node.nameAr === (v.nameAr ?? '') &&
       node.actionKey === (v.actionKey ?? '') &&
       node.assignmentKey === (v.assignmentKey ?? '') &&
-      node.assignmentGroupId === (v.assignmentGroupId ?? '') &&
       node.assignmentPurpose === (v.assignmentPurpose ?? '') &&
       node.configurationJson === configurationJson
     )
@@ -5150,7 +5094,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
               nameAr: v.nameAr ?? '',
               actionKey: v.actionKey ?? '',
               assignmentKey: v.assignmentKey ?? '',
-              assignmentGroupId: v.assignmentGroupId ?? '',
               assignmentPurpose: v.assignmentPurpose ?? '',
               configurationJson,
             }
@@ -5773,7 +5716,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
         nodePriority: typeof cfg['nodePriority'] === 'number' ? (cfg['nodePriority'] as number) : 0,
         actionKey: node.actionKey,
         assignmentKey: node.assignmentKey,
-        assignmentGroupId: node.assignmentGroupId ?? '',
         assignmentPurpose: node.assignmentPurpose ?? '',
         fallbackAssignmentKey:
           typeof cfg['fallbackAssignmentKey'] === 'string'
@@ -6473,7 +6415,7 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       const roles = this.parseConfig(n.configurationJson || '{}')['assignmentRoleIds'];
       if (Array.isArray(roles) && roles.length)
         return roles.length + (this.locale.locale() === 'ar' ? ' أدوار' : ' roles');
-      return this.selectedAssignmentGroupName(n.assignmentGroupId) || n.assignmentKey || '';
+      return n.assignmentKey || '';
     }
     if (n.type === 'ServiceTask' && n.actionKey) return n.actionKey;
     if (n.type === 'CallActivity') {
@@ -6548,7 +6490,6 @@ export class WorkflowDesignerComponent implements OnInit, OnDestroy {
       nameAr: '',
       actionKey: '',
       assignmentKey: '',
-      assignmentGroupId: '',
       assignmentPurpose: '',
       configurationJson: '',
       x,

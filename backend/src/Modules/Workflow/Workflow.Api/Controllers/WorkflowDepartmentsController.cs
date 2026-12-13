@@ -60,7 +60,7 @@ public sealed class WorkflowDepartmentsController : WorkflowControllerBase
         if (!TryGetOrganizationId(out var orgId)) return Forbid();
 
         var command = new CreateWorkflowDepartmentCommand(
-            orgId, request.Name, request.NameAr, request.Code, request.DefaultAssignmentGroupId);
+            orgId, request.Name, request.NameAr, request.Code);
         var result = await _sender.Send(command, cancellationToken);
 
         if (result.IsFailure)
@@ -82,7 +82,7 @@ public sealed class WorkflowDepartmentsController : WorkflowControllerBase
         if (!TryGetOrganizationId(out var orgId)) return Forbid();
 
         var command = new UpdateWorkflowDepartmentCommand(
-            id, orgId, request.Name, request.NameAr, request.Code, request.DefaultAssignmentGroupId);
+            id, orgId, request.Name, request.NameAr, request.Code);
         var result = await _sender.Send(command, cancellationToken);
 
         if (result.IsFailure && result.Error.Code == "Workflow.Department.NotFound")
@@ -150,13 +150,11 @@ public sealed class WorkflowDepartmentsController : WorkflowControllerBase
 public sealed record CreateDepartmentRequest(
     string Name,
     string? NameAr,
-    string? Code,
-    Guid? DefaultAssignmentGroupId);
+    string? Code);
 
 public sealed record UpdateDepartmentRequest(
     string Name,
     string? NameAr,
-    string? Code,
-    Guid? DefaultAssignmentGroupId);
+    string? Code);
 
 public sealed record AddDepartmentMemberRequest(Guid ParticipantId);
