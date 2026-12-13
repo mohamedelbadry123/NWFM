@@ -13,6 +13,7 @@ public sealed class FieldActivityTypeConfiguration : IEntityTypeConfiguration<Fi
         builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
         builder.Property(x => x.NameEn).HasMaxLength(200).IsRequired();
         builder.Property(x => x.NameAr).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.ParametersSchemaJson);
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasMany(x => x.Sources).WithOne().HasForeignKey(x => x.FieldActivityTypeId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(x => x.Sources).UsePropertyAccessMode(PropertyAccessMode.Field);

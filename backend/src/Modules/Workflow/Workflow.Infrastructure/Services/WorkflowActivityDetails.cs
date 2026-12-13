@@ -258,7 +258,7 @@ internal sealed class WorkflowActivityDetails(WorkflowDbContext db, ICurrentTena
         return new(root.Id, definition.Id, definition.Name, definition.NameAr, root.Status.ToString(), root.BusinessStatus, root.CorrelationId,
             root.Priority, root.DepartmentCode, department?.NameEn, department?.NameAr, root.DueAt, root.Notes, root.Latitude, root.Longitude,
             root.Address, await WorkflowWorkspace.LocationPartsAsync(directory, root.Location, ct), root.StartedAt, starter, root.CompletedAt,
-            access.MayManage && EditableStatuses.Contains(root.Status));
+            access.MayManage && EditableStatuses.Contains(root.Status), root.ParametersSchemaJson, root.ParametersJson);
     }
 
     /// <summary>

@@ -54,8 +54,10 @@ import {
   assignmentState,
   canFillTask,
   businessStatusName,
+  distinctStatusName,
   dayParam,
   isOpenTask,
+  isSuccessStatus,
   locationText,
   narrowestCode,
   newRequestId,
@@ -265,7 +267,11 @@ export class TaskListPageComponent implements OnInit {
         step: task.stepName,
         statusLabel: statusView(task.status, lang).label,
         severity: statusSeverity(task.status),
-        businessStatus: businessStatusName(task.businessStatus, lang) ?? '',
+        businessStatus:
+          distinctStatusName(
+            businessStatusName(task.businessStatus, lang),
+            statusView(task.status, lang).label,
+          ) ?? '',
         priority: priority.value,
         priorityLabel: lang === 'ar' ? priority.ar : priority.en,
         prioritySeverity: priority.severity as TagSeverity,
@@ -295,7 +301,7 @@ export class TaskListPageComponent implements OnInit {
   );
   protected readonly overdueCount = computed(() => this.rows().filter((r) => r.overdue).length);
   protected readonly completedCount = computed(
-    () => this.rows().filter((r) => r.status === 'Completed').length,
+    () => this.rows().filter((r) => isSuccessStatus(r.status)).length,
   );
 
   private loadToken = 0;

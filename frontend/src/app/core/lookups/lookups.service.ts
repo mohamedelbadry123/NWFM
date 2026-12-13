@@ -30,6 +30,8 @@ export interface LookupItem {
   url?: string | null;
   /** Activity types only: the sources allowed to create one. */
   sourceCodes?: string[] | null;
+  /** Activity types only: the parameters asked for when one is started, as a form-builder schema. */
+  parametersSchemaJson?: string | null;
 }
 
 /** What a lookup is created and edited with; each type reads the fields it has. */
@@ -40,6 +42,7 @@ export interface LookupWrite {
   kind?: ActivitySourceKind | null;
   url?: string | null;
   sourceCodes?: string[] | null;
+  parametersSchemaJson?: string | null;
 }
 
 const PATHS: Record<LookupType, string> = {

@@ -103,12 +103,15 @@ export class OperationsApiService {
     requestId: string,
     location: OrgLocation | null,
     fields: MainDataFields,
+    parameters: Record<string, unknown> | null = null,
   ): Observable<string> {
     return this.http
       .post<{ instanceId: string }>(`${this.base}/workflows/${definitionId}/instances`, {
         requestId,
         location,
         ...cleanFields(fields),
+        // What the activity type asks for besides the common fields; omitted when it asks for nothing.
+        ...(parameters && Object.keys(parameters).length ? { parameters } : {}),
       })
       .pipe(map((r) => r.instanceId));
   }

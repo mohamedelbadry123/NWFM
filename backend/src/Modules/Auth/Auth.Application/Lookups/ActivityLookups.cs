@@ -2,6 +2,7 @@ using Auth.Application.Common.Interfaces;
 using Auth.Application.Lookups.Queries;
 using Auth.Domain.Entities.Lookups;
 using Microsoft.EntityFrameworkCore;
+using NWFM.Shared.Integration.Forms;
 using NWFM.Shared.Results;
 
 namespace Auth.Application.Lookups;
@@ -40,14 +41,37 @@ internal static class ActivityLookups
         return null;
     }
 
+    public static readonly int ParametersSchemaMaxLength = 200_000;
+
+    /// <summary>A parameters schema must be a usable form-builder document; blank means the type asks for none.</summary>
+    public static Error? CheckParametersSchema(IFormSchemaChecks? checks, string? schemaJson)
+    {
+        if (string.IsNullOrWhiteSpace(schemaJson)) return null;
+        if (schemaJson.Length > ParametersSchemaMaxLength)
+            return new Error("Auth.ActivityParametersInvalid", "The parameters schema is too large.");
+        var message = checks?.CheckSchema(schemaJson);
+        return message is null ? null : new Error("Auth.ActivityParametersInvalid", message);
+    }
+
     public static LookupItemDto Map(FieldActivityType x) => new()
     {
-        Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive,
-        SourceCodes = x.Sources.Select(s => s.SourceCode).OrderBy(c => c).ToList()
+        Id = x.Id,
+        Code = x.Code,
+        NameEn = x.NameEn,
+        NameAr = x.NameAr,
+        IsActive = x.IsActive,
+        SourceCodes = x.Sources.Select(s => s.SourceCode).OrderBy(c => c).ToList(),
+        ParametersSchemaJson = x.ParametersSchemaJson
     };
 
     public static LookupItemDto Map(ActivitySource x) => new()
     {
-        Id = x.Id, Code = x.Code, NameEn = x.NameEn, NameAr = x.NameAr, IsActive = x.IsActive, Kind = x.Kind, Url = x.Url
+        Id = x.Id,
+        Code = x.Code,
+        NameEn = x.NameEn,
+        NameAr = x.NameAr,
+        IsActive = x.IsActive,
+        Kind = x.Kind,
+        Url = x.Url
     };
 }

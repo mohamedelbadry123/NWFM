@@ -17,6 +17,12 @@ public sealed class FieldActivityType : Entity
     public string NameAr { get; private set; } = "";
     public bool IsActive { get; private set; }
 
+    /// <summary>
+    /// The parameters an activity of this type asks for when it is started, as a form-builder schema; null when it asks for none.
+    /// A started activity keeps a copy, so changing this never rewrites one already running.
+    /// </summary>
+    public string? ParametersSchemaJson { get; private set; }
+
     /// <summary>The sources allowed to create an activity of this type.</summary>
     public IReadOnlyCollection<FieldActivityTypeSource> Sources => _sources.AsReadOnly();
 
@@ -41,6 +47,13 @@ public sealed class FieldActivityType : Entity
         _sources.RemoveAll(s => !codes.Contains(s.SourceCode, StringComparer.OrdinalIgnoreCase));
         foreach (var code in codes.Where(c => !_sources.Any(s => string.Equals(s.SourceCode, c, StringComparison.OrdinalIgnoreCase))))
             _sources.Add(new FieldActivityTypeSource(Id, code));
+        SetUpdated(DateTime.UtcNow);
+    }
+
+    /// <summary>Sets the parameters schema; blank clears it. The caller has already checked it is a usable schema.</summary>
+    public void SetParametersSchema(string? schemaJson)
+    {
+        ParametersSchemaJson = string.IsNullOrWhiteSpace(schemaJson) ? null : schemaJson.Trim();
         SetUpdated(DateTime.UtcNow);
     }
 

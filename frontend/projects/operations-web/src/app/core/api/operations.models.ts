@@ -546,6 +546,9 @@ export interface ActivityHeader {
   completedAt: string | null;
   /** Active, and the caller may manage requests: edit and cancel are offered. */
   editable: boolean;
+  /** The parameters its activity type asked for when it was started: the schema it was filled against, and the answers. */
+  parametersSchemaJson?: string | null;
+  parametersJson?: string | null;
 }
 
 /** How many Task Types are in progress: the server never picks one of several. */

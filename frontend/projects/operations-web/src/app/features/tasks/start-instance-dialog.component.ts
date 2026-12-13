@@ -1,10 +1,20 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PrimeTemplate } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
 import { Select } from 'primeng/select';
+import { DynamicFormRendererComponent } from '@nwfm/shared/components/dynamic-form/dynamic-form-renderer.component';
 import { OperationsApiService, apiErrorMessage } from '@ops/core/api/operations-api.service';
 import { OperationsWorkflow, OrgLocation } from '@ops/core/api/operations.models';
 import { LocaleService } from '@ops/core/i18n/locale.service';
@@ -37,6 +47,7 @@ const NO_TYPE = '';
     MessageModule,
     Select,
     InstanceFieldsComponent,
+    DynamicFormRendererComponent,
   ],
   template: `
     <p-dialog
@@ -107,6 +118,15 @@ const NO_TYPE = '';
           </div>
 
           <ops-instance-fields [(value)]="draft" [locationSeed]="seed()" [disabled]="busy()" />
+
+          @if (parametersDefinition(); as definition) {
+            <section class="flex flex-col gap-2" data-testid="activity-parameters">
+              <h3 class="text-sm font-semibold">
+                {{ t('Activity parameters', 'معاملات النشاط') }}
+              </h3>
+              <app-dynamic-form-renderer [definition]="definition" [readOnly]="busy()" />
+            </section>
+          }
         } @else {
           <p class="text-sm text-[var(--p-text-muted-color)]">
             {{ t('Choose the activity type to continue.', 'اختر نوع النشاط للمتابعة.') }}
@@ -154,6 +174,8 @@ export class StartInstanceDialogComponent implements OnInit {
   readonly workflows = input.required<OperationsWorkflow[]>();
   /** Activity type names by code, for the choice list. */
   readonly activityTypeNames = input<Map<string, string>>(new Map());
+  /** Each activity type's parameters schema by code: what is asked besides the common fields. */
+  readonly activityTypeSchemas = input<Map<string, string | null>>(new Map());
   /** A workflow to start with (the grid's workflow filter), when it is one of \`workflows\`. */
   readonly preselectedWorkflowId = input<string | null>(null);
   readonly started = output<string>();
@@ -198,6 +220,20 @@ export class StartInstanceDialogComponent implements OnInit {
       value: w.id,
     })),
   );
+
+  private readonly renderer = viewChild(DynamicFormRendererComponent);
+
+  /** The chosen activity type's parameters as a form definition, or null when it asks for none. */
+  protected readonly parametersDefinition = computed<Record<string, unknown> | null>(() => {
+    const key = this.typeKey();
+    const json = key ? this.activityTypeSchemas().get(key) : null;
+    if (!json) return null;
+    try {
+      return JSON.parse(json) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  });
 
   protected readonly workflow = computed(
     () => this.workflows().find((w) => w.id === this.workflowId()) ?? null,
@@ -259,13 +295,30 @@ export class StartInstanceDialogComponent implements OnInit {
     this.touched.set(true);
     const workflow = this.workflow();
     if (this.busy() || !workflow || this.problems().length) return;
+    // The server checks the answers again; this stops an obviously incomplete form before the round trip.
+    const renderer = this.parametersDefinition() ? this.renderer() : null;
+    if (renderer && !renderer.validate()) {
+      this.error.set(
+        this.t(
+          `Complete the highlighted parameters (${renderer.invalidCount()} left).`,
+          `أكمل المعاملات المحددة (المتبقي ${renderer.invalidCount()}).`,
+        ),
+      );
+      return;
+    }
     this.busy.set(true);
     this.error.set('');
     this.api
-      .start(workflow.id, this.requestId, this.draft().location, {
-        ...draftFields(this.draft()),
-        departmentCode: null,
-      })
+      .start(
+        workflow.id,
+        this.requestId,
+        this.draft().location,
+        {
+          ...draftFields(this.draft()),
+          departmentCode: null,
+        },
+        renderer ? renderer.payload() : null,
+      )
       .subscribe({
         next: (id) => this.started.emit(id),
         error: (e) => {

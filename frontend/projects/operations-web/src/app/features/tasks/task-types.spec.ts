@@ -1,3 +1,4 @@
+import { seedTestStatuses } from '@ops/core/api/status-catalog.testing';
 import type {
   BusinessStatus,
   MoreInfoField,
@@ -224,3 +225,6 @@ describe('task More Info', () => {
     expect(taskTypeStateView('Unavailable', 'ar').label).toBe('غير متوفر');
   });
 });
+
+// The app reads the status catalog from the API; specs seed the same entries.
+beforeEach(() => seedTestStatuses());

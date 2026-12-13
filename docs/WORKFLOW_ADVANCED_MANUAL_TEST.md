@@ -42,7 +42,7 @@ Open <http://localhost:4200>. On a fresh development database, sign in with `adm
 3. Open **Workflows** and search for **Demo — Water isolation — Visual**. Open **Versions and designer**. Inspect the three Main Activities, their pinned child definitions, the sequence **Send completion record** API Request, and the event nodes linked by dashed trigger lines. Open a child definition such as **Demo — Request Review steps — Visual** and inspect its User Task.
 4. Open **Admin → Workflow → Integrations**. Confirm the demo HTTP, email, and callback connections exist. The callback entry shows its webhook URL. These are local test connections.
 
-**Pass:** The main workflow and its children are published. Each Main Activity shows a department, Field Activity Type, assignment group, SLA, Accept and Reject, and a child workflow. Triggered event nodes have a source activity and no normal sequence arrow.
+**Pass:** The main workflow and its children are published. Each Main Activity shows a department, Field Activity Type, assigned roles, SLA, Accept and Reject, and a child workflow. Triggered event nodes have a source activity and no normal sequence arrow.
 
 ## 3. Run the complete approval and rework story
 
@@ -106,21 +106,21 @@ Use a unique reference such as `MANUAL-WATER-001`.
 
 Use **new drafts** for these checks so the published demo remains reusable. For each draft: save, leave the page, reopen it, validate, and inspect any node-specific error before publication. Publish only a graph whose configuration and local connections you have checked.
 
-| Feature | Small test and expected result |
-| --- | --- |
-| Versions | Clone a published demo version to a draft, change its summary, and confirm the published version remains read-only. Validate the draft before Publish. |
-| Start, End, User Task | Draw Start → User Task → End. Configure group, instructions, required form field, Accept/Reject and SLA. A missing required field or blank Reject comment must block submission. |
-| Decision | Route a declared variable through two labelled conditions and a default. Run values for each route; exactly one path should continue. |
-| Inclusive Gateway | Configure two matching branches and a Join; check that only activated branches are waited for. Repeat with one match and fallback. |
-| Parallel Fork and Join | Put separate user tasks on two branches; complete them in opposite orders. End should be reached only after both finish. |
-| Timer | Place a short duration Timer in a disposable draft. After publication, check that it waits, fires once, and survives a page refresh or API restart. |
-| API Request | Configure the demo HTTP connection, method/path/body and response mapping. **Send Test** should show status, elapsed time, and mapped output without advancing an instance. Then run it as a sequence node. |
-| Email and SMS | Use the local connections. Check recipient/message templates, required versus background behavior, and delivery records. |
-| Wait for Event | Use the demo callback connection with an event key, correlation variable, timeout and explicit timeout route. Check matching and mismatched correlation values. |
-| Main Activity / child | Confirm its pinned published child runs first and final parent Accept waits for child completion. Reject reruns the chosen earlier activity. |
-| Assignment | In the organization workflow pages, inspect Participants and Assignment Groups. Test claim, release, delegate, and completion with accounts that are actually members of the selected group. |
-| Monitoring | Check Tasks, Requests, Workload, Notifications, Instances, Incidents and Dead Letters. A failed operation should be diagnosable from history and, where offered, recoverable. |
-| Binding | If the module catalog is configured, create a test binding for a published workflow, simulate it, check group mappings and readiness, then exercise Shadow and Active modes with a test event. Do not switch a business binding to Active as part of this disposable test. |
+| Feature                | Small test and expected result                                                                                                                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Versions               | Clone a published demo version to a draft, change its summary, and confirm the published version remains read-only. Validate the draft before Publish.                                                                                                                     |
+| Start, End, User Task  | Draw Start → User Task → End. Configure group, instructions, required form field, Accept/Reject and SLA. A missing required field or blank Reject comment must block submission.                                                                                           |
+| Decision               | Route a declared variable through two labelled conditions and a default. Run values for each route; exactly one path should continue.                                                                                                                                      |
+| Inclusive Gateway      | Configure two matching branches and a Join; check that only activated branches are waited for. Repeat with one match and fallback.                                                                                                                                         |
+| Parallel Fork and Join | Put separate user tasks on two branches; complete them in opposite orders. End should be reached only after both finish.                                                                                                                                                   |
+| Timer                  | Place a short duration Timer in a disposable draft. After publication, check that it waits, fires once, and survives a page refresh or API restart.                                                                                                                        |
+| API Request            | Configure the demo HTTP connection, method/path/body and response mapping. **Send Test** should show status, elapsed time, and mapped output without advancing an instance. Then run it as a sequence node.                                                                |
+| Email and SMS          | Use the local connections. Check recipient/message templates, required versus background behavior, and delivery records.                                                                                                                                                   |
+| Wait for Event         | Use the demo callback connection with an event key, correlation variable, timeout and explicit timeout route. Check matching and mismatched correlation values.                                                                                                            |
+| Main Activity / child  | Confirm its pinned published child runs first and final parent Accept waits for child completion. Reject reruns the chosen earlier activity.                                                                                                                               |
+| Assignment             | In the organization workflow pages, inspect Participants. Test claim, release, delegate, and completion with accounts that hold one of the roles selected on the step.                                                                                                     |
+| Monitoring             | Check Tasks, Requests, Workload, Notifications, Instances, Incidents and Dead Letters. A failed operation should be diagnosable from history and, where offered, recoverable.                                                                                              |
+| Binding                | If the module catalog is configured, create a test binding for a published workflow, simulate it, check group mappings and readiness, then exercise Shadow and Active modes with a test event. Do not switch a business binding to Active as part of this disposable test. |
 
 The visual palette has Start, End, Decision, Inclusive Gateway, Parallel Fork, Join, Main Activity, User Task, API Request, Email, SMS, Timer, and Wait for Event. Older **Call Activity** and **Set Variables** nodes can still load in existing graphs but are omitted from the new-node palette. Test them on an existing compatible definition or through the dedicated integration tests, not by searching for new palette tiles.
 

@@ -12,7 +12,8 @@ public sealed record WorkspaceCreated(Guid DefinitionId, Guid VersionId);
 public sealed record WorkspaceChildInput(Guid ParentVersionId, string NodeKey, string? ExpectedRevision = null);
 public sealed record ChildOutline(Guid TaskTypeId, IReadOnlyList<ChildOutlineNode> Nodes);
 public sealed record ChildOutlineNode(string Key, string Name, string? NameAr, string Type, IReadOnlyList<string> Next, IReadOnlyList<string> Events);
-public sealed record WorkspaceStartInput(Guid RequestId, string? Reference, bool IsDemo = false, OrgLocation? Location = null, WorkspaceMainData? MainData = null);
+public sealed record WorkspaceStartInput(Guid RequestId, string? Reference, bool IsDemo = false, OrgLocation? Location = null, WorkspaceMainData? MainData = null,
+    Dictionary<string, JsonElement>? Parameters = null);
 /// <summary>A request's main data beyond its reference and location: what it is about, how urgent, where exactly.</summary>
 public sealed record WorkspaceMainData(string? DepartmentCode = null, string? Priority = null, DateTime? DueAt = null, string? Notes = null,
     decimal? Latitude = null, decimal? Longitude = null, string? Address = null);

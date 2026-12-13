@@ -1,3 +1,4 @@
+import { DynamicFormRendererComponent } from '@nwfm/shared/components/dynamic-form/dynamic-form-renderer.component';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -59,8 +60,11 @@ import {
   TagSeverity,
   answerText,
   businessStatusName,
+  distinctStatusName,
   newRequestId,
   schemaFields,
+  isOpenTask,
+  isSuccessStatus,
   statusSeverity,
   statusView,
   submitOutcome,
@@ -154,7 +158,7 @@ export function submittedForms(task: WorkItem): SubmittedForm[] {
     }));
   }
   if (
-    task.status === 'Completed' &&
+    isSuccessStatus(task.status) &&
     task.selectedForm &&
     task.formValues &&
     Object.keys(task.formValues).length
@@ -237,7 +241,7 @@ function previewSchema(
 }
 
 function isOpen(task: WorkItem): boolean {
-  return task.status === 'Pending' || task.status === 'Claimed';
+  return isOpenTask(task.status);
 }
 
 /**
@@ -261,6 +265,7 @@ function isOpen(task: WorkItem): boolean {
     Select,
     Tag,
     Textarea,
+    DynamicFormRendererComponent,
     GeoMapComponent,
     LiveGraphComponent,
     MoreInfoPanelComponent,
@@ -376,6 +381,25 @@ export class InstanceDetailComponent {
   protected readonly map = computed(() => this.view()?.map ?? this.details()?.map ?? null);
   protected readonly selectedType = computed(() => this.view()?.taskType ?? null);
   protected readonly taskTypes = computed(() => this.details()?.taskTypes ?? []);
+  /** What the activity type asked for when it was started: the schema it was filled against and the answers, or null when it asked for none. */
+  protected readonly parameters = computed<{
+    definition: Record<string, unknown>;
+    answers: Record<string, unknown>;
+  } | null>(() => {
+    const activity = this.activity();
+    if (!activity?.parametersSchemaJson) return null;
+    try {
+      return {
+        definition: JSON.parse(activity.parametersSchemaJson) as Record<string, unknown>,
+        answers: activity.parametersJson
+          ? (JSON.parse(activity.parametersJson) as Record<string, unknown>)
+          : {},
+      };
+    } catch {
+      return null;
+    }
+  });
+
   protected readonly activitySteps = computed(() => this.details()?.activitySteps ?? []);
   protected readonly currentVisits = computed<ActivityTaskTypeVisit[]>(
     () =>
@@ -491,6 +515,14 @@ export class InstanceDetailComponent {
   /** A business status in the reader's language, or null when the workflow sets none. */
   protected statusName(status: BusinessStatus | null | undefined): string | null {
     return businessStatusName(status, this.locale.locale());
+  }
+
+  /** The business status to show beside an engine status, or null when it would just repeat it. */
+  protected extraStatus(
+    status: BusinessStatus | null | undefined,
+    engineStatus: string,
+  ): string | null {
+    return distinctStatusName(this.statusName(status), this.label(engineStatus));
   }
 
   protected visitName(visit: ActivityTaskTypeVisit): string {

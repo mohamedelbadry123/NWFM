@@ -29,6 +29,7 @@ import {
   LookupsService,
 } from '../../core/lookups/lookups.service';
 import { LocaleService } from '../../core/i18n/locale.service';
+import { ActivityParametersEditorComponent } from './activity-parameters-editor.component';
 import { FieldCatalogComponent } from '../form-engine/field-catalog/field-catalog.component';
 import { TaskTypeListComponent } from '../tasks/types/task-type-list.component';
 import { C2mActionMappingListComponent } from '../tasks/c2m/c2m-action-mapping-list.component';
@@ -81,6 +82,7 @@ interface PageTab {
     FieldCatalogComponent,
     TaskTypeListComponent,
     C2mActionMappingListComponent,
+    ActivityParametersEditorComponent,
   ],
   providers: [MessageService],
   templateUrl: './lookups.component.html',
@@ -207,6 +209,7 @@ export class LookupsComponent implements OnInit, OnDestroy {
       Validators.pattern(/^https?:\/\/\S+$/i),
     ]),
     sourceCodes: this.fb.control<string[]>([]),
+    parametersSchemaJson: this.fb.control<string | null>(null),
   });
 
   /** The open tab edits activity sources: each is Internal or External, the latter reached at a URL. */
@@ -222,6 +225,9 @@ export class LookupsComponent implements OnInit, OnDestroy {
   protected urlMissing(): boolean {
     return this.form.controls.kind.value === 'External' && !this.form.controls.url.value?.trim();
   }
+
+  /** Whether every parameter the activity type asks for is complete; an incomplete one blocks saving. */
+  protected readonly parametersValid = signal(true);
 
   protected sourcesMissing(): boolean {
     return (this.form.controls.sourceCodes.value ?? []).length === 0;
@@ -305,6 +311,7 @@ export class LookupsComponent implements OnInit, OnDestroy {
       kind: 'Internal',
       url: null,
       sourceCodes: [],
+      parametersSchemaJson: null,
     });
     this.form.controls.code.enable();
     this.loadParents();
@@ -322,6 +329,7 @@ export class LookupsComponent implements OnInit, OnDestroy {
       kind: item.kind ?? 'Internal',
       url: item.url ?? null,
       sourceCodes: item.sourceCodes ?? [],
+      parametersSchemaJson: item.parametersSchemaJson ?? null,
     });
     this.form.controls.code.disable();
     this.loadParents();
@@ -334,7 +342,7 @@ export class LookupsComponent implements OnInit, OnDestroy {
     const invalid =
       this.form.invalid ||
       (tab.type === 'ActivitySource' && this.urlMissing()) ||
-      (tab.type === 'FieldActivityType' && this.sourcesMissing());
+      (tab.type === 'FieldActivityType' && (this.sourcesMissing() || !this.parametersValid()));
     if (invalid) {
       this.form.markAllAsTouched();
       return;
@@ -345,7 +353,12 @@ export class LookupsComponent implements OnInit, OnDestroy {
       nameAr: raw.nameAr!,
       parentCode: raw.parentCode,
       ...(tab.type === 'ActivitySource' ? { kind: raw.kind, url: raw.url?.trim() || null } : {}),
-      ...(tab.type === 'FieldActivityType' ? { sourceCodes: raw.sourceCodes ?? [] } : {}),
+      ...(tab.type === 'FieldActivityType'
+        ? {
+            sourceCodes: raw.sourceCodes ?? [],
+            parametersSchemaJson: raw.parametersSchemaJson || null,
+          }
+        : {}),
     };
     this.saving.set(true);
     const editing = this.editing();

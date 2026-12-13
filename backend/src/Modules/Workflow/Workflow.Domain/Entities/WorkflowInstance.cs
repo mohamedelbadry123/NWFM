@@ -95,6 +95,12 @@ public sealed class WorkflowInstance : Entity, ITenantAware
     public DateTime? DueAt { get; private set; }
     public string? Notes { get; private set; }
 
+    /// <summary>The parameters the activity type asked for when this was started, as the form-builder schema it was filled against.</summary>
+    public string? ParametersSchemaJson { get; private set; }
+
+    /// <summary>The answers given to <see cref="ParametersSchemaJson"/>, as a JSON object keyed by field name.</summary>
+    public string? ParametersJson { get; private set; }
+
     /// <summary>
     /// The request's main data: what it is about and where. Validated like a field task's location —
     /// a point inside ±90/±180 that is not 0,0 — so a missing pin is never stored as the Gulf of Guinea.
@@ -115,6 +121,14 @@ public sealed class WorkflowInstance : Entity, ITenantAware
         Priority = level;
         DueAt = dueAt;
         Notes = notes;
+        SetUpdated(updatedAt);
+    }
+
+    /// <summary>Records the activity type's parameters and what was answered. Both are kept, so a later change to the type never rewrites this activity.</summary>
+    public void SetParameters(string? schemaJson, string? valuesJson, DateTime updatedAt)
+    {
+        ParametersSchemaJson = string.IsNullOrWhiteSpace(schemaJson) ? null : schemaJson;
+        ParametersJson = string.IsNullOrWhiteSpace(valuesJson) ? null : valuesJson;
         SetUpdated(updatedAt);
     }
 

@@ -20,7 +20,8 @@ public sealed record OperationsWorkflow(Guid Id, string Name, string? NameAr, st
 
 public sealed record OperationsStartRequest(Guid RequestId, string? Reference, OrgLocation? Location = null,
     string? DepartmentCode = null, string? Priority = null, DateTime? DueAt = null, string? Notes = null,
-    decimal? Latitude = null, decimal? Longitude = null, string? Address = null);
+    decimal? Latitude = null, decimal? Longitude = null, string? Address = null,
+    Dictionary<string, System.Text.Json.JsonElement>? Parameters = null);
 
 /// <summary>
 /// The filters the Field activities grid sends. <see cref="WorkflowId"/> narrows to one main workflow;
@@ -85,7 +86,7 @@ public sealed class OperationsWorkflowsController(IWorkflowWorkspace workspace, 
     public async Task<IActionResult> Start(Guid definitionId, OperationsStartRequest input, CancellationToken ct)
     {
         var result = await workspace.StartAsync(definitionId, new WorkspaceStartInput(input.RequestId, input.Reference, IsDemo: false, input.Location,
-                new WorkspaceMainData(input.DepartmentCode, input.Priority, input.DueAt, input.Notes, input.Latitude, input.Longitude, input.Address)),
+                new WorkspaceMainData(input.DepartmentCode, input.Priority, input.DueAt, input.Notes, input.Latitude, input.Longitude, input.Address), input.Parameters),
             ActorId, administrator: false, ct);
         return result.IsSuccess ? Ok(new { instanceId = result.Value }) : Failure(result.Error);
     }

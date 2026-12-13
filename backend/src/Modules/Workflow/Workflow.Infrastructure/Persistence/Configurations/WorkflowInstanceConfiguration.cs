@@ -44,6 +44,8 @@ public sealed class WorkflowInstanceConfiguration : IEntityTypeConfiguration<Wor
         builder.Property(x => x.Priority).HasMaxLength(10).IsRequired().HasDefaultValue("NORMAL");
         builder.Property(x => x.DueAt);
         builder.Property(x => x.Notes).HasMaxLength(WorkflowInstance.NotesMaxLength);
+        builder.Property(x => x.ParametersSchemaJson);
+        builder.Property(x => x.ParametersJson);
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.UpdatedAt);
         builder.Property(x => x.RowVersion).IsRowVersion();

@@ -23,4 +23,7 @@ public sealed record CreateLookupCommand : IRequest<Result<LookupItemDto>>
 
     /// <summary>Activity types only: the sources allowed to create one — at least one.</summary>
     public IReadOnlyList<string>? SourceCodes { get; init; }
+
+    /// <summary>Activity types only: the parameters asked for when one is started, as a form-builder schema; blank for none.</summary>
+    public string? ParametersSchemaJson { get; init; }
 }

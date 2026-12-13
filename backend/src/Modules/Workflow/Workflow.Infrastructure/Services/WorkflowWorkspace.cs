@@ -30,7 +30,8 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
     IWorkflowReferenceData? references = null, IWorkflowTaskTypeCatalog? taskTypes = null, IWorkflowRoleAssignments? roleAssignments = null,
     Microsoft.Extensions.Options.IOptions<Workflow.Application.Settings.WorkflowSettings>? routingSettings = null,
     NWFM.Shared.Integration.Forms.TrustedFormSubmissionActor? formSubmissionActor = null,
-    NWFM.Shared.Integration.Workflow.IWorkflowRoleDirectory? roleDirectory = null) : IWorkflowWorkspace
+    NWFM.Shared.Integration.Workflow.IWorkflowRoleDirectory? roleDirectory = null,
+    NWFM.Shared.Integration.Forms.IFormSchemaChecks? schemaChecks = null) : IWorkflowWorkspace
 {
     private OrgScopeSet? _scope;
 
@@ -148,6 +149,8 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
             if (placed.IsFailure) return Result.Failure<Guid>(placed.Error);
             var mainDataError = MainDataError(input.Reference, input.MainData);
             if (mainDataError is not null) return Result.Failure<Guid>(Invalid(mainDataError));
+            var parameters = await CheckParametersAsync(settings, input.Parameters, ct);
+            if (parameters.IsFailure) return Result.Failure<Guid>(parameters.Error);
             var screen = "workspace:" + definitionId + (input.IsDemo ? ":demo" : "");
             var binding = await db.WorkflowBindings.FirstOrDefaultAsync(b => b.ScreenKey == screen, ct);
             if (binding is null)
@@ -160,14 +163,44 @@ internal sealed partial class WorkflowWorkspace(WorkflowDbContext db, ICurrentTe
             var started = await engine.StartAsync(tenant.OrganizationId, binding.Id, input.RequestId.ToString(), "workspace:" + input.RequestId,
                 DateTime.UtcNow, input.Reference, actor, pinnedWorkflowVersionId: workflow.VersionId, cancellationToken: ct, executionLocation: location);
             if (started.IsFailure) return Result.Failure<Guid>(started.Error);
-            if (input.MainData is { } main)
+            if (input.MainData is not null || parameters.Value.SchemaJson is not null)
             {
                 var instance = await db.WorkflowInstances.FindAsync([started.Value.Id], ct);
-                instance!.SetMainData(input.Reference, main.Latitude, main.Longitude, main.Address, main.DepartmentCode, main.Priority, main.DueAt, main.Notes, DateTime.UtcNow);
+                if (input.MainData is { } data)
+                    instance!.SetMainData(input.Reference, data.Latitude, data.Longitude, data.Address, data.DepartmentCode, data.Priority, data.DueAt, data.Notes, DateTime.UtcNow);
+                if (parameters.Value.SchemaJson is not null)
+                    instance!.SetParameters(parameters.Value.SchemaJson, parameters.Value.ValuesJson, DateTime.UtcNow);
                 await db.SaveChangesAsync(ct);
             }
             return Result.Success(started.Value.Id);
         }, ct);
+
+    /// <summary>
+    /// What the activity type asks for when one is started: its parameters schema and the answers to it. Answers are checked
+    /// against the schema here, so a start from any client is held to the same rules; a type that asks for nothing takes none.
+    /// </summary>
+    private async Task<Result<(string? SchemaJson, string? ValuesJson)>> CheckParametersAsync(
+        WorkflowWorkspaceDefinition settings, Dictionary<string, System.Text.Json.JsonElement>? answers, CancellationToken ct)
+    {
+        var schema = settings.FieldActivityTypeId is Guid typeId && references is not null
+            ? await references.GetActivityTypeParametersSchemaAsync(typeId, ct) : null;
+        return CheckParameters(schema, answers, schemaChecks);
+    }
+
+    /// <summary>Checks a start's parameter answers against the type's schema; a type with no schema takes none.</summary>
+    internal static Result<(string? SchemaJson, string? ValuesJson)> CheckParameters(
+        string? schema, Dictionary<string, System.Text.Json.JsonElement>? answers, NWFM.Shared.Integration.Forms.IFormSchemaChecks? checks)
+    {
+        if (string.IsNullOrWhiteSpace(schema))
+            return answers is { Count: > 0 }
+                ? Result.Failure<(string?, string?)>(Invalid("This activity type takes no parameters."))
+                : Result.Success<(string? SchemaJson, string? ValuesJson)>((null, null));
+        var values = (answers ?? []).ToDictionary(a => a.Key, a => (object?)a.Value, StringComparer.Ordinal);
+        var issues = checks?.CheckAnswers(schema, values) ?? [];
+        if (issues.Count > 0)
+            return Result.Failure<(string?, string?)>(Invalid("Check the activity parameters: " + string.Join(" ", issues.Take(5).Select(i => $"{i.Field} {i.Message}"))));
+        return Result.Success<(string? SchemaJson, string? ValuesJson)>((schema, System.Text.Json.JsonSerializer.Serialize(answers ?? [])));
+    }
 
     public async Task<Result> CheckLocationAsync(Guid versionId, OrgLocation location, string? departmentCode, CancellationToken ct)
     {

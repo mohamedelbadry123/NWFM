@@ -391,6 +391,7 @@
   <ops-start-instance-dialog
     [workflows]="startable()"
     [activityTypeNames]="activityTypeNames()"
+    [activityTypeSchemas]="activityTypeSchemas()"
     [preselectedWorkflowId]="workflowFilter"
     (closed)="starting.set(false)"
     (started)="started($event)"

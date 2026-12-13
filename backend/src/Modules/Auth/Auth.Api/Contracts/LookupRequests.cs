@@ -18,6 +18,7 @@ public sealed class CreateLookupRequest
     public string? Kind { get; init; }
     public string? Url { get; init; }
     public IReadOnlyList<string>? SourceCodes { get; init; }
+    public string? ParametersSchemaJson { get; init; }
 }
 
 public sealed class UpdateLookupRequest
@@ -28,6 +29,7 @@ public sealed class UpdateLookupRequest
     public string? Kind { get; init; }
     public string? Url { get; init; }
     public IReadOnlyList<string>? SourceCodes { get; init; }
+    public string? ParametersSchemaJson { get; init; }
 }
 
 public sealed class SetLookupStatusRequest

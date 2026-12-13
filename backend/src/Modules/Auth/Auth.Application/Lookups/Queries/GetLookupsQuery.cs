@@ -32,4 +32,7 @@ public sealed class LookupItemDto
 
     /// <summary>Activity types only: the sources allowed to create one.</summary>
     public IReadOnlyList<string>? SourceCodes { get; set; }
+
+    /// <summary>Activity types only: the parameters asked for when one is started, as a form-builder schema.</summary>
+    public string? ParametersSchemaJson { get; set; }
 }

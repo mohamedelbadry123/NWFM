@@ -15,6 +15,7 @@ import type {
   ActivityMapEdge,
   ActivityMapNode,
 } from '@ops/core/api/operations.models';
+import { statusEntry } from '@ops/core/api/status-catalog';
 import { LocaleService } from '@ops/core/i18n/locale.service';
 
 interface GraphLayoutNode {
@@ -122,10 +123,10 @@ export function mapEdgeClass(
         }
         <ul class="flex flex-wrap gap-3 text-xs font-medium text-[var(--p-text-muted-color)]">
           <li class="flex items-center gap-1.5">
-            <span class="live-legend live-legend--completed"></span>{{ t('Completed', 'مكتملة') }}
+            <span class="live-legend live-legend--completed"></span>{{ stateLabel('Completed') }}
           </li>
           <li class="flex items-center gap-1.5">
-            <span class="live-legend live-legend--active"></span>{{ t('Current', 'حالية') }}
+            <span class="live-legend live-legend--active"></span>{{ stateLabel('Active') }}
           </li>
           @if (selection()) {
             <li class="flex items-center gap-1.5">
@@ -136,10 +137,10 @@ export function mapEdgeClass(
             <span class="live-legend live-legend--possible"></span>{{ t('May follow', 'قد تليها') }}
           </li>
           <li class="flex items-center gap-1.5">
-            <span class="live-legend live-legend--failed"></span>{{ t('Failed', 'فاشلة') }}
+            <span class="live-legend live-legend--failed"></span>{{ stateLabel('Failed') }}
           </li>
           <li class="flex items-center gap-1.5">
-            <span class="live-legend live-legend--pending"></span>{{ t('Not reached', 'لم تبدأ') }}
+            <span class="live-legend live-legend--pending"></span>{{ stateLabel('Pending') }}
           </li>
         </ul>
       </div>
@@ -321,6 +322,12 @@ export class LiveGraphComponent {
         requestAnimationFrame(() => this.fitView());
       });
     });
+  }
+
+  /** A map state's legend label, as the API words it. */
+  protected stateLabel(code: string): string {
+    const entry = statusEntry('map', code);
+    return entry ? this.locale.t(entry.nameEn, entry.nameAr) : code;
   }
 
   protected t(en: string, ar: string): string {

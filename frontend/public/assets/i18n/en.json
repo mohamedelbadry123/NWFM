@@ -1984,7 +1984,37 @@
     "sources": "Allowed sources",
     "sourcesPlaceholder": "Choose the sources",
     "sourcesRequired": "Choose at least one source.",
-    "sourcesHint": "Activities of this type can be created from any of these sources."
+    "sourcesHint": "Activities of this type can be created from any of these sources.",
+    "parameters": {
+      "title": "Parameters",
+      "hint": "What an operator fills in, besides the common fields, when starting an activity of this type.",
+      "add": "Add parameter",
+      "none": "This activity type asks for no parameters.",
+      "preview": "Preview",
+      "labelEn": "Label (EN)",
+      "labelAr": "Label (AR)",
+      "key": "Key",
+      "type": {
+        "text": "Text",
+        "numeric": "Number",
+        "memo": "Long text",
+        "date": "Date",
+        "yes_no": "Yes / No",
+        "single_choice": "Single choice"
+      },
+      "required": "Required",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "options": "Choices",
+      "optionsHint": "One choice per line.",
+      "problem": {
+        "label": "Enter an English label.",
+        "key": "The key starts with a lowercase letter and uses only lowercase letters, digits and underscores.",
+        "duplicate": "Another parameter already uses this key.",
+        "options": "Add at least one choice."
+      },
+      "typeLabel": "Type"
+    }
   },
   "users": {
     "title": "User accounts",

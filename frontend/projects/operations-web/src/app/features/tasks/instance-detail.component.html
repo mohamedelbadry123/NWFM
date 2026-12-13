@@ -27,7 +27,7 @@
     >
       <span class="font-mono text-lg font-semibold tracking-tight">{{ referenceText() }}</span>
       <p-tag [value]="label(main.status)" [severity]="severity(main.status)" />
-      @if (statusName(main.businessStatus); as activityStatus) {
+      @if (extraStatus(main.businessStatus, main.status); as activityStatus) {
         <p-tag
           [value]="activityStatus"
           severity="info"
@@ -143,6 +143,23 @@
           <span class="whitespace-pre-line font-medium">{{ main.notes }}</span>
         </div>
       </div>
+    }
+
+    @if (parameters(); as parameters) {
+      <section
+        class="rounded-xl border border-[var(--app-border)] p-3"
+        data-testid="activity-parameters"
+      >
+        <h4 class="ops-section-title">
+          <i class="pi pi-sliders-h text-[var(--p-primary-color)]"></i>
+          {{ t('Activity parameters', 'معاملات النشاط') }}
+        </h4>
+        <app-dynamic-form-renderer
+          [definition]="parameters.definition"
+          [answers]="parameters.answers"
+          [readOnly]="true"
+        />
+      </section>
     }
 
     <!-- The main activity: what it is, where it is and when. -->
@@ -486,7 +503,7 @@
       ></i>
       <span class="font-semibold">{{ step.name }}</span>
       <p-tag [value]="label(step.status)" [severity]="severity(step.status)" />
-      @if (statusName(step.businessStatus); as stepStatus) {
+      @if (extraStatus(step.businessStatus, step.status); as stepStatus) {
         <span class="app-badge app-badge--brand"
           ><i class="pi pi-flag text-[0.65rem]"></i> {{ stepStatus }}</span
         >

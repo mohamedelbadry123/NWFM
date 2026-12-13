@@ -204,8 +204,8 @@ export const routes: Routes = [
           ),
         ],
         data: { titleKey: 'lookups.title', subtitleKey: 'lookups.subtitle' },
-        loadComponent: () =>
-          import('./features/lookups/lookups.component').then((m) => m.LookupsComponent),
+        loadChildren: () =>
+          import('./features/lookups/lookups.routes').then((m) => m.LOOKUPS_ROUTES),
       },
       {
         path: 'forms',

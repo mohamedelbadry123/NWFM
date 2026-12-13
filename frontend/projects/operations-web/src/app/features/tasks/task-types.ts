@@ -6,7 +6,8 @@ import type {
   WorkspaceActivity,
   WorkspaceExecution,
 } from '@ops/core/api/operations.models';
-import { answerText, type TagSeverity } from './task-display';
+import { statusEntry } from '@ops/core/api/status-catalog';
+import { answerText, toneSeverity, type TagSeverity } from './task-display';
 
 type Lang = 'en' | 'ar';
 
@@ -84,17 +85,12 @@ export function taskTypeStateView(
   state: TaskTypeMoreInfo['state'],
   lang: Lang,
 ): { label: string; severity: TagSeverity } {
-  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
-  switch (state) {
-    case 'Active':
-      return { label: t('Current', 'الحالي'), severity: 'info' };
-    case 'Historical':
-      return { label: t('Finished', 'منتهٍ'), severity: 'secondary' };
-    case 'Unconfigured':
-      return { label: t('Not configured', 'غير مُعدّ'), severity: 'warn' };
-    default:
-      return { label: t('Unavailable', 'غير متوفر'), severity: 'secondary' };
-  }
+  const entry = statusEntry('taskTypeVisit', state);
+  if (!entry) return { label: state, severity: 'secondary' };
+  return {
+    label: lang === 'ar' ? entry.nameAr : entry.nameEn,
+    severity: toneSeverity(entry.tone),
+  };
 }
 
 /**

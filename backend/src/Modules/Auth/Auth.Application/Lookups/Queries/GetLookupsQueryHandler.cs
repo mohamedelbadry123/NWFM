@@ -110,8 +110,15 @@ public sealed class GetLookupsQueryHandler(IAuthDbContext context)
                 .Where(s => ids.Contains(s.FieldActivityTypeId))
                 .Select(s => new { s.FieldActivityTypeId, s.SourceCode })
                 .ToListAsync(ct);
+            var schemas = await context.FieldActivityTypes.AsNoTracking()
+                .Where(t => ids.Contains(t.Id))
+                .Select(t => new { t.Id, t.ParametersSchemaJson })
+                .ToDictionaryAsync(t => t.Id, t => t.ParametersSchemaJson, ct);
             foreach (var item in items)
+            {
+                item.ParametersSchemaJson = schemas.GetValueOrDefault(item.Id);
                 item.SourceCodes = sources.Where(s => s.FieldActivityTypeId == item.Id).Select(s => s.SourceCode).OrderBy(c => c).ToList();
+            }
         }
 
         return Result<PaginatedResult<LookupItemDto>>.Success(

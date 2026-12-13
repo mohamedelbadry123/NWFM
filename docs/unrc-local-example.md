@@ -29,7 +29,7 @@ It listens on `127.0.0.1:5091` (HTTP) and `127.0.0.1:2525` (the existing email s
 | Meter child      | Registration → Go to Location → Preliminary feedback → Release with contractor → Contractor form → Consultant form → Approve levels 1, 2, 3 → Close in other system → End |
 | Activation child | Confirm connection activation → End                                                                                                                                       |
 
-Every human step selects exactly one published form belonging to its Task Type. Approval levels are ordinary sequential Steps with review forms and Accept/Reject actions. They use **UNRC — Local reviewers**, containing the local administrator. The separate approval-level panel and multiple Roles/Assignment Groups remain pending the deferred assignment decision. Labels `1`, `1.1`–`1.8`, and `2.1` illustrate the requested status levels; they do not add a status numbering engine.
+Every human step selects exactly one published form belonging to its Task Type. Approval levels are ordinary sequential Steps with review forms and Accept/Reject actions. They are assigned to the Administrator role, which includes the local administrator. The separate approval-level panel remains pending. Labels `1`, `1.1`–`1.8`, and `2.1` illustrate the requested status levels; they do not add a status numbering engine.
 
 Reject returns to the preceding human step and requires a comment. The first step can return to itself. In Preliminary feedback, enter `yes` in “Ready to release?” to fire the release event. Other answers create a fresh feedback step; they cannot reach the contractor step.
 

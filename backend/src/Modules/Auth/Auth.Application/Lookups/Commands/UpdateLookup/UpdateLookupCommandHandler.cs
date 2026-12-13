@@ -7,11 +7,12 @@ using Microsoft.EntityFrameworkCore;
 using NWFM.Shared.Caching;
 using NWFM.Shared.Constants;
 using NWFM.Shared.Exceptions;
+using NWFM.Shared.Integration.Forms;
 using NWFM.Shared.Results;
 
 namespace Auth.Application.Lookups.Commands.UpdateLookup;
 
-public sealed class UpdateLookupCommandHandler(IAuthDbContext context, ICacheService cache)
+public sealed class UpdateLookupCommandHandler(IAuthDbContext context, ICacheService cache, IFormSchemaChecks? schemaChecks = null)
     : IRequestHandler<UpdateLookupCommand, Result<LookupItemDto>>
 {
     public async Task<Result<LookupItemDto>> Handle(UpdateLookupCommand request, CancellationToken ct)
@@ -103,7 +104,10 @@ public sealed class UpdateLookupCommandHandler(IAuthDbContext context, ICacheSer
         var current = entity.Sources.Select(s => s.SourceCode).ToList();
         if (await ActivityLookups.ValidateSourcesAsync(context, request.SourceCodes, current, ct) is { } error)
             return Result<LookupItemDto>.Failure(error);
+        if (ActivityLookups.CheckParametersSchema(schemaChecks, request.ParametersSchemaJson) is { } schemaError)
+            return Result<LookupItemDto>.Failure(schemaError);
         entity.Update(request.NameEn, request.NameAr, request.SourceCodes!);
+        entity.SetParametersSchema(request.ParametersSchemaJson);
         return ActivityLookups.Map(entity);
     }
 

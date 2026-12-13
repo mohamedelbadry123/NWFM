@@ -1,3 +1,4 @@
+import { statusEntry, type Tone } from '@ops/core/api/status-catalog';
 import type {
   BusinessStatus,
   OperationsCurrentStep,
@@ -8,10 +9,15 @@ import type {
   WorkspaceHistory,
 } from '@ops/core/api/operations.models';
 
-export type Tone = 'blue' | 'green' | 'amber' | 'red' | 'slate' | 'violet';
+export type { Tone } from '@ops/core/api/status-catalog';
 
 /** PrimeNG tag severities, as the management app colours its status tags. */
 export type TagSeverity = 'success' | 'info' | 'warn' | 'danger' | 'secondary' | 'contrast';
+
+/** The p-tag severity a catalog tone is drawn with. */
+export function toneSeverity(tone: Tone): TagSeverity {
+  return TONE_SEVERITY[tone];
+}
 
 const TONE_SEVERITY: Record<Tone, TagSeverity> = {
   blue: 'info',
@@ -22,30 +28,27 @@ const TONE_SEVERITY: Record<Tone, TagSeverity> = {
   violet: 'contrast',
 };
 
-const STATUS: Record<string, { en: string; ar: string; tone: Tone }> = {
-  Pending: { en: 'Pending', ar: 'قيد الانتظار', tone: 'amber' },
-  Running: { en: 'In progress', ar: 'قيد التنفيذ', tone: 'blue' },
-  Suspended: { en: 'Suspended', ar: 'موقوف', tone: 'amber' },
-  Completed: { en: 'Completed', ar: 'مكتمل', tone: 'green' },
-  Cancelled: { en: 'Cancelled', ar: 'ملغي', tone: 'slate' },
-  Failed: { en: 'Failed', ar: 'فشل', tone: 'red' },
-  Active: { en: 'Active', ar: 'نشط', tone: 'violet' },
-  Claimed: { en: 'In hand', ar: 'قيد العمل', tone: 'violet' },
-  Skipped: { en: 'Skipped', ar: 'تم التخطي', tone: 'slate' },
-  Preparing: { en: 'Preparing', ar: 'قيد التجهيز', tone: 'slate' },
-};
-
 /** Label and colour of an instance, activity or task status. Unknown values are shown as they are. */
 export function statusView(status: string, lang: 'en' | 'ar'): { label: string; tone: Tone } {
-  const known = STATUS[status];
+  const known = statusEntry('work', status);
   return known
-    ? { label: lang === 'ar' ? known.ar : known.en, tone: known.tone }
+    ? { label: lang === 'ar' ? known.nameAr : known.nameEn, tone: known.tone }
     : { label: status, tone: 'slate' };
 }
 
 /** The p-tag severity for a status, from the same tone as its label. */
 export function statusSeverity(status: string): TagSeverity {
-  return TONE_SEVERITY[STATUS[status]?.tone ?? 'slate'];
+  return TONE_SEVERITY[statusEntry('work', status)?.tone ?? 'slate'];
+}
+
+/** Whether the API marks this status as one that never changes again. */
+export function isTerminalStatus(status: string): boolean {
+  return !!statusEntry('work', status)?.isTerminal;
+}
+
+/** Whether the API marks this status as a terminal one that finished the work. */
+export function isSuccessStatus(status: string): boolean {
+  return !!statusEntry('work', status)?.isSuccess;
 }
 
 /** Who holds an open step: nobody yet, a person, or a field team. */
@@ -59,12 +62,6 @@ export interface AssignmentState {
   /** The person ("You" for the viewer) or the team; empty when unassigned. */
   name: string;
 }
-
-const ASSIGNMENT: Record<AssignmentKind, { en: string; ar: string; severity: TagSeverity }> = {
-  unassigned: { en: 'Unassigned', ar: 'غير مسندة', severity: 'secondary' },
-  assigned: { en: 'Assigned', ar: 'مسندة', severity: 'info' },
-  team: { en: 'FT assigned', ar: 'مسندة لفريق', severity: 'success' },
-};
 
 /**
  * How an open step is held, as the grids show it. A person who took it wins over the team it was
@@ -80,7 +77,7 @@ export function assignmentState(
       : step.assignedTeamName
         ? 'team'
         : 'unassigned';
-  const look = ASSIGNMENT[kind];
+  const look = statusEntry('assignment', kind);
   const name =
     kind === 'assigned'
       ? step.claimedByMe
@@ -91,7 +88,12 @@ export function assignmentState(
       : kind === 'team'
         ? (step.assignedTeamName ?? '')
         : '';
-  return { kind, label: lang === 'ar' ? look.ar : look.en, severity: look.severity, name };
+  return {
+    kind,
+    label: look ? (lang === 'ar' ? look.nameAr : look.nameEn) : kind,
+    severity: TONE_SEVERITY[look?.tone ?? 'slate'],
+    name,
+  };
 }
 
 /** The holder's name, for sorting the "Assigned to" column: the person or team, else empty. */
@@ -104,7 +106,7 @@ export function stepHolder(
 
 /** Whether a task is still waiting for a person: offered (Pending) or taken (Claimed). */
 export function isOpenTask(status: string): boolean {
-  return status === 'Pending' || status === 'Claimed';
+  return !!statusEntry('work', status)?.isOpen;
 }
 
 /** Whether the operator holds this task or may take it now. */
@@ -220,6 +222,19 @@ export function businessStatusName(
   if (!status) return null;
   const name = lang === 'ar' ? status.nameAr || status.nameEn : status.nameEn || status.nameAr;
   return name || status.code;
+}
+
+/**
+ * A business status worth showing beside the engine status: null when it only repeats it ("In progress"
+ * next to "In Progress"), so a badge row never says the same thing twice.
+ */
+export function distinctStatusName(
+  businessName: string | null | undefined,
+  engineLabel: string,
+): string | null {
+  if (!businessName) return null;
+  const norm = (s: string) => s.replace(/[\s_-]+/g, '').toLowerCase();
+  return norm(businessName) === norm(engineLabel) ? null : businessName;
 }
 
 /** Every business status the tree mentions, by code, to name the codes a status event records. */

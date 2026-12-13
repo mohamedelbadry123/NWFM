@@ -23,6 +23,9 @@ internal sealed class WorkflowReferenceData(AuthDbContext db) : IWorkflowReferen
         return rows.OrderBy(x => x.Code).ToList();
     }
 
+    public Task<string?> GetActivityTypeParametersSchemaAsync(Guid fieldActivityTypeId, CancellationToken ct) =>
+        db.FieldActivityTypes.AsNoTracking().Where(t => t.Id == fieldActivityTypeId).Select(t => t.ParametersSchemaJson).FirstOrDefaultAsync(ct);
+
     public Task<bool> IsValidFieldActivityAsync(string departmentCode, string fieldActivityCode, CancellationToken ct) =>
         db.Departments.AnyAsync(d => d.Code == departmentCode && d.IsActive && db.FieldActivityTypes.Any(f => f.Code == fieldActivityCode && f.IsActive), ct);
 }

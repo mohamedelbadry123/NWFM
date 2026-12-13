@@ -1,4 +1,6 @@
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
+import { StatusCatalogService } from './core/api/status-catalog';
 import { authGuard, guestGuard, operatorGuard } from './core/guards/auth.guard';
 import { ShellComponent } from './layout/shell.component';
 
@@ -17,6 +19,8 @@ export const routes: Routes = [
     path: '',
     component: ShellComponent,
     canActivate: [authGuard, operatorGuard],
+    // Status labels, colours and open/closed flags come from the API once the operator is signed in.
+    resolve: { statuses: () => inject(StatusCatalogService).load() },
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {

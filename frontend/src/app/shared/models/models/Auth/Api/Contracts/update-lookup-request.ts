@@ -5,6 +5,7 @@ export interface UpdateLookupRequest {
   kind?: string | null;
   nameAr?: string | null;
   nameEn?: string | null;
+  parametersSchemaJson?: string | null;
   parentCode?: string | null;
   sourceCodes?: Array<string> | null;
   url?: string | null;

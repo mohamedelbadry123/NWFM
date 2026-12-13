@@ -1551,6 +1551,12 @@ namespace Workflow.Infrastructure.Persistence.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ParametersJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ParametersSchemaJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid?>("ParentActivityInstanceId")
                         .HasColumnType("uniqueidentifier");
 

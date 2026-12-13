@@ -53,6 +53,7 @@ public static class DependencyInjection
 
         // How other modules — Tasks, a workflow task screen — read and fill forms without referencing this one.
         builder.Services.AddScoped<IFormGateway, FormGateway>();
+        builder.Services.AddSingleton<IFormSchemaChecks, FormSchemaChecks>();
 
         builder.Services.AddScoped<FormEngineDatabaseInitializer>();
     }

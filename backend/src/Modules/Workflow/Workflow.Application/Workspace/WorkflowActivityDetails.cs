@@ -11,7 +11,8 @@ namespace Workflow.Application.Workspace;
 public sealed record ActivityHeaderDto(Guid Id, Guid DefinitionId, string WorkflowName, string? WorkflowNameAr, string Status,
     WorkflowLookupItem? BusinessStatus, string? Reference, string Priority, string? DepartmentCode, string? DepartmentNameEn,
     string? DepartmentNameAr, DateTime? DueAt, string? Notes, decimal? Latitude, decimal? Longitude, string? Address,
-    IReadOnlyList<WorkspaceLocationPart> Location, DateTime StartedAt, string? StartedByName, DateTime? CompletedAt, bool Editable);
+    IReadOnlyList<WorkspaceLocationPart> Location, DateTime StartedAt, string? StartedByName, DateTime? CompletedAt, bool Editable,
+    string? ParametersSchemaJson = null, string? ParametersJson = null);
 
 /// <summary>
 /// One visit of a Task Type (a main activity execution of the root): who it is and its status, nothing more.

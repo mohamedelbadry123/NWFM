@@ -63,6 +63,7 @@ import {
   narrowestCode,
   needsMe,
   businessStatusName,
+  isTerminalStatus,
   statusSeverity,
   statusView,
 } from './task-display';
@@ -97,8 +98,6 @@ interface GridRow {
   needsMe: boolean;
   active: boolean;
 }
-
-const ACTIVE = ['Pending', 'Running', 'Suspended'];
 
 /** The "All" tab: active field activities of every workflow and type. */
 const DEFAULT_FILTER: FieldActivityViewFilter = { status: 'active' };
@@ -249,6 +248,10 @@ export class FieldActivitiesPageComponent implements OnInit {
     STARTED_PRESETS.map((p) => ({ label: presetLabel(p, this.locale.locale()), value: p })),
   );
 
+  protected readonly activityTypeSchemas = computed(
+    () => new Map(this.activityTypes().map((a) => [a.code, a.parametersSchemaJson ?? null])),
+  );
+
   protected readonly activityTypeNames = computed(
     () => new Map(this.activityTypes().map((a) => [a.code, this.locale.name(a.nameEn, a.nameAr)])),
   );
@@ -290,7 +293,7 @@ export class FieldActivitiesPageComponent implements OnInit {
         startedBy: row.startedByName ?? '',
         location: locationText(row.location),
         needsMe: needsMe(row),
-        active: ACTIVE.includes(row.status),
+        active: !isTerminalStatus(row.status),
       };
     });
   });

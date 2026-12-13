@@ -212,7 +212,8 @@ public sealed class LookupsController(ISender sender) : ControllerBase
             ParentCode = request.ParentCode,
             Kind = request.Kind,
             Url = request.Url,
-            SourceCodes = request.SourceCodes
+            SourceCodes = request.SourceCodes,
+            ParametersSchemaJson = request.ParametersSchemaJson
         }, ct);
         return result.IsSuccess ? StatusCode(StatusCodes.Status201Created, result) : BadRequest(result);
     }
@@ -228,7 +229,8 @@ public sealed class LookupsController(ISender sender) : ControllerBase
             ParentCode = request.ParentCode,
             Kind = request.Kind,
             Url = request.Url,
-            SourceCodes = request.SourceCodes
+            SourceCodes = request.SourceCodes,
+            ParametersSchemaJson = request.ParametersSchemaJson
         }, ct);
         return result.IsSuccess ? Ok(result) : BadRequest(result);
     }

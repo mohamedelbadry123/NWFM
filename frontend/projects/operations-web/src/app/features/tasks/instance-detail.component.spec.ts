@@ -1,3 +1,4 @@
+import { seedTestStatuses } from '@ops/core/api/status-catalog.testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, model, output, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -30,6 +31,7 @@ import {
   pendingForms,
   topSteps,
 } from './instance-detail.component';
+import { DynamicFormRendererComponent } from '@nwfm/shared/components/dynamic-form/dynamic-form-renderer.component';
 import { StepFormDialogComponent, type StepFormView } from './step-form-dialog.component';
 
 const ROOT = 'root-1';
@@ -390,6 +392,17 @@ class CancelDialogStub {
   readonly cancelled = output<void>();
 }
 
+@Component({
+  selector: 'app-dynamic-form-renderer',
+  standalone: true,
+  template: '<span data-testid="renderer-stub"></span>',
+})
+class RendererStub {
+  readonly definition = input<Record<string, unknown> | null>(null);
+  readonly answers = input<Record<string, unknown> | null>(null);
+  readonly readOnly = input(false);
+}
+
 @Component({ selector: 'ops-assign-team-dialog', standalone: true, template: '' })
 class AssignDialogStub {
   readonly visible = model(false);
@@ -431,9 +444,18 @@ describe('InstanceDetailComponent', () => {
           EditInstanceDialogComponent,
           CancelInstanceDialogComponent,
           AssignTeamDialogComponent,
+          DynamicFormRendererComponent,
         ],
       },
-      add: { imports: [StepFormDialogStub, EditDialogStub, CancelDialogStub, AssignDialogStub] },
+      add: {
+        imports: [
+          StepFormDialogStub,
+          EditDialogStub,
+          CancelDialogStub,
+          AssignDialogStub,
+          RendererStub,
+        ],
+      },
     });
     await TestBed.compileComponents();
   });
@@ -906,6 +928,32 @@ describe('InstanceDetailComponent', () => {
     });
   });
 
+  describe('activity parameters', () => {
+    it('shows what the activity type asked for when it was started', async () => {
+      api.answer(
+        'details:' + ROOT,
+        of({
+          ...details(),
+          activity: {
+            ...HEADER,
+            parametersSchemaJson: JSON.stringify({
+              elements: [{ type: 'text', data_name: 'meter_no' }],
+            }),
+            parametersJson: JSON.stringify({ meter_no: 'M-1' }),
+          },
+        }),
+      );
+      const { el } = await render();
+      expect(el.querySelector('[data-testid="activity-parameters"]')).not.toBeNull();
+      expect(el.querySelector('[data-testid="renderer-stub"]')).not.toBeNull();
+    });
+
+    it('shows no section when the type asked for none', async () => {
+      const { el } = await render();
+      expect(el.querySelector('[data-testid="activity-parameters"]')).toBeNull();
+    });
+  });
+
   describe('when the selection changes', () => {
     it('drops a late answer for the previous visit', async () => {
       const surveyAnswer = new Subject<ActivityTaskTypeView>();
@@ -995,3 +1043,6 @@ describe('visit helpers', () => {
     ]);
   });
 });
+
+// The app reads the status catalog from the API; specs seed the same entries.
+beforeEach(() => seedTestStatuses());

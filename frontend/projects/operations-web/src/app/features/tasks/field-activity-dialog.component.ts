@@ -35,8 +35,11 @@ import {
   TagSeverity,
   assignmentState,
   isOpenTask,
+  isSuccessStatus,
+  isTerminalStatus,
   locationText,
   businessStatusName,
+  distinctStatusName,
   statusSeverity,
   statusView,
   taskNeedsMe,
@@ -385,10 +388,12 @@ export class FieldActivityDialogComponent {
   protected readonly workflowName = computed(() => this.tasks()?.[0]?.workflowName ?? '');
   /** Cancelled tasks never ran, so they count neither as work nor as progress. */
   protected readonly countable = computed(
-    () => (this.tasks() ?? []).filter((t) => t.status !== 'Cancelled').length,
+    () =>
+      (this.tasks() ?? []).filter((t) => !isTerminalStatus(t.status) || isSuccessStatus(t.status))
+        .length,
   );
   protected readonly doneCount = computed(
-    () => (this.tasks() ?? []).filter((t) => t.status === 'Completed').length,
+    () => (this.tasks() ?? []).filter((t) => isSuccessStatus(t.status)).length,
   );
   protected readonly progress = computed(() =>
     this.countable() ? Math.round((this.doneCount() / this.countable()) * 100) : 0,
@@ -503,13 +508,18 @@ export class FieldActivityDialogComponent {
   );
 
   /** The field activity's status, as the workflow runtime last set it; every task row carries it. */
-  protected readonly requestStatus = computed(() =>
-    businessStatusName(this.tasks()?.[0]?.requestBusinessStatus, this.locale.locale()),
-  );
+  protected readonly requestStatus = computed(() => {
+    const name = businessStatusName(this.tasks()?.[0]?.requestBusinessStatus, this.locale.locale());
+    const engine = this.main()?.status;
+    return engine ? distinctStatusName(name, this.label(engine)) : name;
+  });
 
   /** The task's step status, as the workflow last set it. */
   protected stepStatus(task: OperationsTaskRow): string | null {
-    return businessStatusName(task.businessStatus, this.locale.locale());
+    return distinctStatusName(
+      businessStatusName(task.businessStatus, this.locale.locale()),
+      this.label(task.status),
+    );
   }
 
   protected showMoreInfo(task: OperationsTaskRow): boolean {

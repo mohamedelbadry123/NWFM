@@ -1,3 +1,4 @@
+import { seedTestStatuses } from '@ops/core/api/status-catalog.testing';
 import type {
   OperationsCurrentStep,
   OperationsInstanceRow,
@@ -15,6 +16,7 @@ import {
   statusSeverity,
   statusView,
   stepHolder,
+  distinctStatusName,
 } from './task-display';
 
 function step(overrides: Partial<OperationsCurrentStep> = {}): OperationsCurrentStep {
@@ -162,3 +164,18 @@ describe('task display', () => {
     expect(statusSeverity('SomethingNew')).toBe('secondary');
   });
 });
+
+describe('distinctStatusName', () => {
+  it('hides an activity status that only repeats the engine status', () => {
+    expect(distinctStatusName('In Progress', 'In progress')).toBeNull();
+    expect(distinctStatusName('In_progress', 'In progress')).toBeNull();
+  });
+
+  it('keeps a status that says something else, and nothing when there is none', () => {
+    expect(distinctStatusName('Waiting for parts', 'In progress')).toBe('Waiting for parts');
+    expect(distinctStatusName(null, 'In progress')).toBeNull();
+  });
+});
+
+// The app reads the status catalog from the API; specs seed the same entries.
+beforeEach(() => seedTestStatuses());
